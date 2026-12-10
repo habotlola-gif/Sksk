@@ -543,7 +543,7 @@ function gkUpdate(p,dt,s,D){
   const inBox=(ball.x-gx)*s<9&&Math.abs(ball.z)<9;
   if(!own&&inBox&&Math.hypot(ball.vx,ball.vz)<7&&ball.y<1){tx=ball.x;tz=ball.z;spd=8}
   else if(!own&&ball.vx*s<-4){const t=(gx+s*1.1-ball.x)/ball.vx;if(t>0&&t<1.6){tz=clamp(ball.z+ball.vz*t,-GW-.4,GW+.4);spd=11;if(t<.45&&Math.abs(tz-p.z)>.9)p.dive=Math.sign(tz-p.z)*Math.sign(s)}}
-  if(own&&own.team!==p.team&&(own.x-gx)*s<6){tx=own.x;tz=own.z;spd=7.5;if(p.stealCd<=0&&d2(p,own)<1.1){p.stealCd=.5;if(Math.random()<.45*D.gk)steal(p,own)}}
+  if(own&&own.team!==p.team&&(own.x-gx)*s<6){tx=own.x;tz=own.z;spd=7.5;}
   p.tgx=tx;p.tgz=tz;p.tspd=spd;
   // сейв
   if(!own&&p.saveCd<=0&&p.kickCd<=0&&ball.y<GH+.3&&!(G.lastTouch&&G.lastTouch.team===p.team)){const dx=ball.x-p.x,dz=ball.z-p.z,dh=Math.hypot(dx,dz),reach=1+(p.dive?.6:0);
@@ -553,7 +553,7 @@ function gkUpdate(p,dt,s,D){
 }
 // ---------- физика ----------
 function movePlayer(p,dt){
-  p.jumpT=(p.jumpT||0)-dt;if(p.recv<=0)p.rx=null;p.kickCd-=dt;p.stun-=dt;p.stealCd-=dt;p.recv-=dt;p.lunge-=dt;p.lungeCd-=dt;p.kickT-=dt;p.saveCd-=dt;
+  p.jumpT=(p.jumpT||0)-dt;p.blockCd=(p.blockCd||0)-dt;if(p.recv<=0)p.rx=null;p.kickCd-=dt;p.stun-=dt;p.stealCd-=dt;p.recv-=dt;p.lunge-=dt;p.lungeCd-=dt;p.kickT-=dt;p.saveCd-=dt;
   let dx=p.tgx-p.x,dz=p.tgz-p.z;const d=Math.hypot(dx,dz);let sp=p.stun>0?2:p.tspd;
   let wx=0,wz=0;if(d>.15){const v=Math.min(sp,d*4);wx=dx/d*v;wz=dz/d*v}
   const a=Math.min(1,dt*(p.lunge>0?14:7));p.vx+=(wx-p.vx)*a;p.vz+=(wz-p.vz)*a;
@@ -599,6 +599,13 @@ function ballUpdate(dt){
     if(best.i===0){if(!(sp>9&&G.lastTouch&&G.lastTouch.team!==best.team))giveBall(best);return}
     if(sp>21&&Math.random()<.5){ball.vx*=-.35;ball.vz=ball.vz*.3+rnd(-5,5);ball.vy=rnd(2,4);best.kickCd=.3;G.lastTouch=best;SFX.kick(.4)}else giveBall(best)}
 }
+// столкновение атакующего с мячом и вратаря: мяч отлетает от атакующего
+function gkBlock(){const o=ball.owner;if(!o||o.i===0)return;
+  for(const g of P){if(g.i!==0||g.team===o.team||g.blockCd>0||g.stun>0)continue;if(d2(g,o)>1.05&&Math.hypot(ball.x-g.x,ball.z-g.z)>.85)continue;
+    g.blockCd=.8;let dx=ball.x-g.x,dz=ball.z-g.z;const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+    const a=rnd(-.8,.8),c=Math.cos(a),sn=Math.sin(a),rx=dx*c-dz*sn,rz=dx*sn+dz*c,sp=rnd(7,11);
+    ball.owner=null;ball.vx=rx*sp+o.vx*.25;ball.vz=rz*sp+o.vz*.25;ball.vy=rnd(1.5,3.5);ball.y=Math.max(ball.y,.4);
+    o.stun=.6;o.kickCd=.55;g.kickCd=.35;g.dive=(Math.random()<.5?-1:1)*.7;G.lastTouch=g;G.shake=.25;SFX.tackle();SFX.kick(.45);return}}
 function goal(t){
   G.score[t]++;updScore();G.state='goal';G.t=3.4;
   const lt=G.lastTouch,og=lt&&lt.team!==t;let sc=og?P.find(p=>p.team===t&&p.i===4):lt;if(!sc)sc=P.find(p=>p.team===t&&p.i===4);G.scorer=sc;
@@ -619,7 +626,7 @@ function update(dt){
   humanUpdate(0,dt);if(S.mode!=='cpu')humanUpdate(1,dt);else{C[1].p=null}
   for(const p of P)if(p.ctrl<0)aiUpdate(p,dt);
   for(const p of P)movePlayer(p,dt);
-  separate();ballUpdate(dt);
+  separate();gkBlock();ballUpdate(dt);
 }
 function endMatch(){NET.send({t:'gl',g:G.goals});G.state='end';G.t=1.8;SFX.whistle(2);const w=G.score[0]===G.score[1]?-1:G.score[0]>G.score[1]?0:1;for(const p of P)setMood(p,w<0?'n':p.team===w?'h':'s');SFX.crowd(false)}
 function showOver(){
