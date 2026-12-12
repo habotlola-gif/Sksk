@@ -7,6 +7,8 @@ import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.opengl.GLES20;
+import android.opengl.GLSurfaceView;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -15,6 +17,11 @@ import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.opengles.GL10;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -31,7 +38,7 @@ public class MainActivity extends Activity {
     static final int[] MINS = {5, 10, 15, 30};
     static volatile double sink;
 
-    int lv = 1, mi = 1;
+    int lv = 1, mi = 1, mode = 1;     // mode: 0 — процессор, 1 — процессор + видеокарта
     boolean on = false;
     long t0, total;
     float temp = -1;
@@ -45,7 +52,9 @@ public class MainActivity extends Activity {
     ProgressBar bar;
     FrameLayout btn;
     GradientDrawable circle;
-    Button[] lvB, mnB;
+    Button[] lvB, mnB, mdB;
+    GLSurfaceView gl;
+    static volatile float gpuLoad = 0f;
     ValueAnimator pulse;
 
     final Runnable tick = new Runnable() {
@@ -69,7 +78,7 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    Button[] row(LinearLayout parent, String[] names, final boolean isLevel) {
+    Button[] row(LinearLayout parent, String[] names, final int kind) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER);
@@ -89,7 +98,7 @@ public class MainActivity extends Activity {
             b.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     if (on) return;
-                    if (isLevel) lv = idx; else mi = idx;
+                    if (kind == 0) lv = idx; else if (kind == 1) mi = idx; else mode = idx;
                     styleRows();
                     update();
                 }
@@ -104,6 +113,7 @@ public class MainActivity extends Activity {
     void styleRows() {
         for (int i = 0; i < lvB.length; i++) style(lvB[i], i == lv);
         for (int i = 0; i < mnB.length; i++) style(mnB[i], i == mi);
+        for (int i = 0; i < mdB.length; i++) style(mdB[i], i == mode);
     }
 
     void style(Button b, boolean sel) {
@@ -121,7 +131,6 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setBackgroundColor(BG);
         root.setPadding(dp(20), dp(36), dp(20), dp(20));
 
         root.addView(text("Грелка для рук", 26, TXT, true));
@@ -167,20 +176,35 @@ public class MainActivity extends Activity {
         TextView l1 = text("Режим (целевая температура батареи 35 / 38 / 41 °C)", 12, 0x99FFE9D6, false);
         l1.setPadding(0, dp(4), 0, dp(6));
         root.addView(l1);
-        lvB = row(root, LV_NAMES, true);
+        lvB = row(root, LV_NAMES, 0);
 
         TextView l2 = text("Сколько греть", 12, 0x99FFE9D6, false);
         l2.setPadding(0, dp(12), 0, dp(6));
         root.addView(l2);
         String[] mn = new String[MINS.length];
         for (int i = 0; i < MINS.length; i++) mn[i] = MINS[i] + " мин";
-        mnB = row(root, mn, false);
+        mnB = row(root, mn, 1);
+
+        TextView l3 = text("Чем греть", 12, 0x99FFE9D6, false);
+        l3.setPadding(0, dp(12), 0, dp(6));
+        root.addView(l3);
+        mdB = row(root, new String[]{"Процессор", "Процессор + видеокарта"}, 2);
 
         TextView warn = text("Не накрывайте телефон одеялом и чехлом-«варежкой», не греите на зарядке и не оставляйте без присмотра. Остановка: перегрев батареи (43 °C), заряд ниже 15 %, выход из приложения.", 12, 0x88FFE9D6, false);
         warn.setPadding(0, dp(16), 0, 0);
         root.addView(warn);
 
-        setContentView(root);
+        FrameLayout fl = new FrameLayout(this);
+        fl.setBackgroundColor(BG);
+        gl = new GLSurfaceView(this);
+        gl.setEGLContextClientVersion(2);
+        gl.setRenderer(new Heater());
+        gl.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+        gl.setVisibility(View.GONE);
+        gl.onPause();
+        fl.addView(gl, new FrameLayout.LayoutParams(-1, -1));
+        fl.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(fl);
         styleRows();
     }
 
@@ -226,6 +250,7 @@ public class MainActivity extends Activity {
         } else {
             duty = FIXED_DUTY[lv];
         }
+        gpuLoad = mode == 1 ? (float) duty : 0f;
     }
 
     String fmt(float v) { return String.format(java.util.Locale.US, "%.1f", v); }
@@ -236,7 +261,7 @@ public class MainActivity extends Activity {
             long el = SystemClock.elapsedRealtime() - t0, left = Math.max(0, total - el) / 1000;
             bar.setProgress((int) Math.min(1000, el * 1000 / total));
             String s = "Греем… осталось " + (left / 60) + ":" + String.format("%02d", left % 60);
-            if (temp > 0) s += "\nцель " + (int) TARGET[lv] + " °C, нагрузка " + Math.round(duty * 100) + " %";
+            if (temp > 0) s += "\nцель " + (int) TARGET[lv] + " °C, нагрузка " + Math.round(duty * 100) + " %" + (mode == 1 ? " (+видеокарта)" : "");
             else s += "\nдатчик температуры недоступен — греем вслепую";
             tStatus.setText(s);
         } else if (level >= 0 && tStatus.getText().length() == 0) {
@@ -254,6 +279,8 @@ public class MainActivity extends Activity {
         duty = temp > 0 ? .9 : FIXED_DUTY[lv];
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         startThreads();
+        gpuLoad = mode == 1 ? (float) duty : 0f;
+        if (mode == 1) { gl.setVisibility(View.VISIBLE); gl.onResume(); }
         circle.setColor(HOT);
         tBtn.setText("СТОП");
         styleRows();
@@ -276,6 +303,9 @@ public class MainActivity extends Activity {
     void stop(String msg) {
         on = false;
         killThreads();
+        gpuLoad = 0f;
+        gl.onPause();
+        gl.setVisibility(View.GONE);
         if (pulse != null) { pulse.cancel(); pulse = null; }
         btn.setScaleX(1f);
         btn.setScaleY(1f);
@@ -320,5 +350,58 @@ public class MainActivity extends Activity {
         run = false;
         for (Thread t : threads) if (t != null) t.interrupt();
         threads = new Thread[0];
+    }
+
+    /** Нагружает видеокарту: на весь экран считается тяжёлый шейдер; число итераций задаёт нагрузка. */
+    static class Heater implements GLSurfaceView.Renderer {
+        static final String VS = "attribute vec4 a;void main(){gl_Position=a;}";
+        static final String FS = "precision highp float;uniform float t;uniform float n;uniform vec2 r;"
+                + "void main(){vec2 p=(gl_FragCoord.xy/r-.5)*3.;float a=0.;"
+                + "for(int i=0;i<240;i++){if(float(i)>=n)break;"
+                + "p=vec2(sin(p.y*1.3+t+float(i)*.1),cos(p.x*1.7-t))*1.5+p*.3;a+=sin(p.x*p.y+float(i));}"
+                + "float v=.5+.5*sin(a*.05);gl_FragColor=vec4(.38*v+.04,.13*v+.02,.02*v,1.);}";
+        int prog, aLoc, tLoc, nLoc, rLoc, w = 1, h = 1;
+        FloatBuffer quad;
+        long start = System.nanoTime();
+
+        int compile(int type, String src) {
+            int sh = GLES20.glCreateShader(type);
+            GLES20.glShaderSource(sh, src);
+            GLES20.glCompileShader(sh);
+            return sh;
+        }
+
+        @Override public void onSurfaceCreated(GL10 g, EGLConfig c) {
+            prog = GLES20.glCreateProgram();
+            GLES20.glAttachShader(prog, compile(GLES20.GL_VERTEX_SHADER, VS));
+            GLES20.glAttachShader(prog, compile(GLES20.GL_FRAGMENT_SHADER, FS));
+            GLES20.glLinkProgram(prog);
+            aLoc = GLES20.glGetAttribLocation(prog, "a");
+            tLoc = GLES20.glGetUniformLocation(prog, "t");
+            nLoc = GLES20.glGetUniformLocation(prog, "n");
+            rLoc = GLES20.glGetUniformLocation(prog, "r");
+            float[] v = {-1, -1, 1, -1, -1, 1, 1, 1};
+            quad = ByteBuffer.allocateDirect(v.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+            quad.put(v).position(0);
+        }
+
+        @Override public void onSurfaceChanged(GL10 g, int width, int height) {
+            w = Math.max(1, width);
+            h = Math.max(1, height);
+            GLES20.glViewport(0, 0, w, h);
+        }
+
+        @Override public void onDrawFrame(GL10 g) {
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+            float load = gpuLoad;
+            if (load <= 0f) return;
+            GLES20.glUseProgram(prog);
+            GLES20.glUniform1f(tLoc, (System.nanoTime() - start) / 1e9f);
+            GLES20.glUniform1f(nLoc, Math.max(1f, load * 240f));
+            GLES20.glUniform2f(rLoc, w, h);
+            GLES20.glEnableVertexAttribArray(aLoc);
+            GLES20.glVertexAttribPointer(aLoc, 2, GLES20.GL_FLOAT, false, 0, quad);
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        }
     }
 }
