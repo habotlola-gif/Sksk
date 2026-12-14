@@ -391,7 +391,7 @@ function buildPlayer(team,i,kit,spec,photo,name,ps){
   const tx={n:tex(fc.n),h:photo?null:tex(fc.h),s:photo?null:tex(fc.s)};tx.h=tx.h||tx.n;tx.s=tx.s||tx.n;
   const head=new THREE.Mesh(geo.head,new THREE.MeshLambertMaterial({map:tx.n}));head.position.y=2.0;head.rotation.y=-Math.PI/2;body.add(head);
   scene.add(root);
-  return{team,i,role:ROLE[i],name,x:0,z:0,vx:0,vz:0,ang:0,phase:Math.random()*6,kickCd:0,stun:0,stealCd:0,think:0,dx:1,dz:0,recv:0,hold:0,slide:0,slideCd:0,plant:0,sdx:0,sdz:1,slideV:0,sta:1,tired:false,ps:ps||[],kickT:0,saveCd:0,dive:0,mood:'n',root,body,legs,arms,head,tx,fc,sh:mkShadow(1.5),ctrl:-1,tgx:0,tgz:0,tspd:0};
+  return{team,i,role:ROLE[i],name,x:0,z:0,vx:0,vz:0,ang:0,phase:Math.random()*6,kickCd:0,stun:0,stealCd:0,think:0,dx:1,dz:0,recv:0,hold:0,slide:0,slideCd:0,plant:0,juke:0,jukeCd:0,turn:0,sdx:0,sdz:1,slideV:0,sta:1,tired:false,ps:ps||[],kickT:0,saveCd:0,dive:0,mood:'n',root,body,legs,arms,head,tx,fc,sh:mkShadow(1.5),ctrl:-1,tgx:0,tgz:0,tspd:0};
 }
 function setMood(p,m){if(p.mood===m)return;p.mood=m;p.head.material.map=p.tx[m];p.head.material.needsUpdate=true}
 function clearPlayers(){for(const p of P){scene.remove(p.root);scene.remove(p.sh);p.tx.n.dispose();if(p.tx.h!==p.tx.n)p.tx.h.dispose();if(p.tx.s!==p.tx.n)p.tx.s.dispose()}P=[]}
@@ -400,7 +400,7 @@ const G={state:'menu',t:0,time:180,score:[0,0],kick:0,goals:[],paused:false,scor
 const NET={nat:window.LanNative||null,role:null,remote:null,snap:null,snapT:0,acc:0,lastIn:'',
   send(o){if(this.nat&&this.role&&this.live){try{this.nat.send(JSON.stringify(o))}catch(e){}}},
   close(){if(this.nat){try{this.nat.close()}catch(e){}}this.role=null;this.live=false;this.remote=null;this.snap=null}};
-const C=[{team:0,auto:1,p:null,swCd:0,charge:0,charging:false,pk:false,pp:false,press:false,pm:null},{team:1,auto:1,p:null,swCd:0,charge:0,charging:false,pk:false,pp:false,press:false,pm:null}];
+const C=[{team:0,auto:1,p:null,swCd:0,charge:0,charging:false,pk:false,pp:false,press:false,pm:null,prev:null,prevT:0,lock:0,flash:0},{team:1,auto:1,p:null,swCd:0,charge:0,charging:false,pk:false,pp:false,press:false,pm:null,prev:null,prevT:0,lock:0,flash:0}];
 const IN=[{x:0,y:0,kick:false,pass:false,sprint:false},{x:0,y:0,kick:false,pass:false,sprint:false}];
 const KEY={};
 const side=t=>t===0?1:-1;
@@ -433,7 +433,7 @@ function kickoff(team){
   G.kick=team;G.cross=null;G.state='kickoff';G.t=1.4;G.scorer=null;
   for(const p of P){const s=side(p.team);let[bx,bz]=BASE[p.i];
     if(p.i===4)bx=p.team===team?-.9:-6.5;if(p.i===3)bx=p.team===team?-7:-10;if(p.i===1||p.i===2)bx=-14;
-    p.x=bx*s;p.z=bz;p.vx=p.vz=0;p.ang=s>0?Math.PI/2:-Math.PI/2;p.stun=p.kickCd=p.recv=p.hold=p.slide=p.plant=0;p.dive=0;p.sta=Math.min(1,p.sta+.35);if(p.sta>.25)p.tired=false;setMood(p,'n')}
+    p.x=bx*s;p.z=bz;p.vx=p.vz=0;p.ang=s>0?Math.PI/2:-Math.PI/2;p.stun=p.kickCd=p.recv=p.hold=p.slide=p.plant=p.juke=0;p.dive=0;p.sta=Math.min(1,p.sta+.35);if(p.sta>.25)p.tired=false;setMood(p,'n')}
   ball.x=0;ball.z=0;ball.y=BR;ball.vx=ball.vy=ball.vz=0;ball.owner=null;
   const f=P.find(p=>p.team===team&&p.i===4);giveBall(f);
   banner('Начали!','',null,1100);
@@ -476,7 +476,7 @@ function bestMate(p,dx,dz,fw){
   return best;
 }
 function passTo(p,m){const tx=m.x+m.vx*.45,tz=m.z+m.vz*.45,d=Math.hypot(tx-p.x,tz-p.z);const lob=d>20;kickBall(p,tx-p.x,tz-p.z,lob?clamp(d*.75,14,22):clamp(7+d*.95,10,24),lob?5.5:.4);m.recv=1.3;m.rx=null;
-  C.forEach((c,ci)=>{if(c.p===p&&isHuman(m.team)&&m.i!==0){p.ctrl=-1;c.p=m;m.ctrl=ci;c.swCd=1}})}
+  C.forEach((c,ci)=>{if(c.p===p&&isHuman(m.team)&&m.i!==0){p.ctrl=-1;c.p=m;m.ctrl=ci;c.swCd=1;c.flash=.5}})}
 function loft(p,tx,tz,yT){const dx=tx-p.x,dz=tz-p.z,d=Math.hypot(dx,dz)||1,T=clamp(.5+d*.04,.75,1.55);
   kickBall(p,dx,dz,d/T,0);ball.y=Math.max(ball.y,.5);ball.vy=(yT-ball.y+GRAV*T*T/2)/T;return T}
 function cross(p,ax,az,human){p.plant=.2;
@@ -487,21 +487,37 @@ function cross(p,ax,az,human){p.plant=.2;
   const ce=has(p,'crs')?.3:1;if(!(human&&S.aim)&&human){tx+=rnd(-1.5,1.5)*ce;tz+=rnd(-1.5,1.5)*ce}else if(!human){tx+=rnd(-1,1)*G.D.err*.6*ce;tz+=rnd(-1,1)*G.D.err*.6*ce}
   tx=clamp(tx,-FL+1,FL-1);tz=clamp(tz,-FW+1,FW-1);
   const T=loft(p,tx,tz,yT);G.cross={t:T+.6,team:p.team,x:tx,z:tz};
-  if(m){m.recv=T+.8;m.rx=tx;m.rz=tz;C.forEach((c,ci)=>{if(c.p===p&&isHuman(m.team)){p.ctrl=-1;c.p=m;m.ctrl=ci;c.swCd=1.2}})}
+  if(m){m.recv=T+.8;m.rx=tx;m.rz=tz;C.forEach((c,ci)=>{if(c.p===p&&isHuman(m.team)){p.ctrl=-1;c.p=m;m.ctrl=ci;c.swCd=1.2;c.flash=.5}})}
 }
 function header(p){const s=side(p.team),gx=s*FL,dg=Math.hypot(gx-p.x,p.z),og=Math.hypot(-gx-p.x,p.z);p.jumpT=.45;
   if(dg<17&&(gx-p.x)*s>0){let zA=(Math.random()<.5?-1:1)*(GW-.7)+rnd(-1,1)*(isHuman(p.team)&&p.ctrl>=0?(S.aim?.5:1.6):G.D.err*.7)*(has(p,'air')?.5:1);kickBall(p,gx-p.x,zA-p.z,rnd(15,20),rnd(-2,.5));return}
   if(og<20){kickBall(p,s,rnd(-.7,.7),17,5);return}
   if(Math.hypot(ball.vx,ball.vz)<22){giveBall(p);ball.y=BR;SFX.catch_();p.kickCd=0}}
 // ---------- управление человеком ----------
+// кого брать под управление: учитываем, кто быстрее дойдёт до мяча или встанет на пути соперника
+function swScore(q,team,own,bx,bz){
+  if(own&&own.team!==team){const gx=-side(team)*FL,ox=own.x+own.vx*.3,oz=own.z+own.vz*.3;let d=Math.hypot(q.x-ox,q.z-oz);
+    if(Math.abs(q.x-gx)<Math.abs(ox-gx)-.5)d-=1.6;// игрок между соперником и своими воротами
+    return d/(has(q,'spd')?1.1:1)}
+  return Math.hypot(q.x-bx,q.z-bz)/(has(q,'spd')?1.1:1)}
+function pickSwitch(c,p,dx,dz){const team=c.team,own=ball.owner,bx=ball.x+ball.vx*.25,bz=ball.z+ball.vz*.25,dm=Math.hypot(dx,dz);let best=null,bs=1e9;
+  for(const q of P){if(q.team!==team||q.i===0||q===p||q===c.prev&&c.prevT>0)continue;
+    let sc;
+    if(dm>.35&&p){const vx=q.x-p.x,vz=q.z-p.z,d=Math.hypot(vx,vz)||1,dot=(vx*dx+vz*dz)/(d*dm);if(dot<.25)continue;sc=d*(1.7-dot)}// джойстиком выбираем игрока в нужную сторону
+    else sc=swScore(q,team,own,bx,bz);
+    if(sc<bs){bs=sc;best=q}}
+  if(!best&&dm>.35)return pickSwitch(c,p,0,0);
+  return best}
+function doSwitch(c,ci,p,q,lock){if(!q||q===p)return;if(p){p.ctrl=-1;c.prev=p;c.prevT=1.6}c.p=q;q.ctrl=ci;c.swCd=lock;c.lock=2.2;c.flash=.5}
 function humanUpdate(ci,dt){
-  const c=C[ci],inp=IN[ci],D=G.D;let p=c.p;c.swCd-=dt;
+  const c=C[ci],inp=IN[ci],D=G.D;let p=c.p;c.swCd-=dt;c.lock-=dt;c.prevT-=dt;c.flash-=dt;
   const team=c.team,own=ball.owner;
   if(own&&own.team===team)p=own;
-  else if(!own||own.team!==team){let best=null,bd=1e9;const bx=ball.x+ball.vx*.25,bz=ball.z+ball.vz*.25;
-    for(const q of P){if(q.team!==team||q.i===0)continue;const d=Math.hypot(q.x-bx,q.z-bz);if(d<bd){bd=d;best=q}}
-    if(!p||p.i===0)p=best;else if((ci===1&&S.mode==='lan'?C[1].auto:S.auto)&&best!==p&&c.swCd<=0&&Math.hypot(p.x-bx,p.z-bz)>bd+2){p=best;c.swCd=.6}}
-  if(c.p&&c.p!==p){c.p.ctrl=-1}c.p=p;if(!p)return;p.ctrl=ci;for(const q of P)if(q.ctrl===ci&&q!==p)q.ctrl=-1;
+  else if(!own||own.team!==team){let best=null,bs=1e9;const bx=ball.x+ball.vx*.25,bz=ball.z+ball.vz*.25;
+    for(const q of P){if(q.team!==team||q.i===0)continue;const d=swScore(q,team,own,bx,bz);if(d<bs){bs=d;best=q}}
+    if(!p||p.i===0)p=best;
+    else if((ci===1&&S.mode==='lan'?C[1].auto:S.auto)&&best&&best!==p&&c.swCd<=0&&c.lock<=0&&swScore(p,team,own,bx,bz)>bs+.9){p=best;c.swCd=.3;c.flash=.5}}
+  if(c.p&&c.p!==p){c.p.ctrl=-1;if(own&&own.team===team&&own===p)c.flash=.4}c.p=p;if(!p)return;p.ctrl=ci;for(const q of P)if(q.ctrl===ci&&q!==p)q.ctrl=-1;
   if(p.i===0&&ball.owner===p){p.hold+=dt;if(p.hold>6){const m=bestMate(p,side(team),0,true);if(m){passTo(p,m);return}}}
   let jx=inp.x,jz=inp.y;const kb=!(S.mode==='lan'&&ci===1),one=S.mode!=='2p';
   const kx=kb?(KEY[ci?'ArrowRight':'KeyD']||(one&&KEY.ArrowRight)?1:0)-(KEY[ci?'ArrowLeft':'KeyA']||(one&&KEY.ArrowLeft)?1:0):0,kz=kb?(KEY[ci?'ArrowDown':'KeyS']||(one&&KEY.ArrowDown)?1:0)-(KEY[ci?'ArrowUp':'KeyW']||(one&&KEY.ArrowUp)?1:0):0;
@@ -515,20 +531,21 @@ function humanUpdate(ci,dt){
   p.tspd=spd*jm;p.tgx=p.x+jx*4;p.tgz=p.z+jz*4;
   const ax=jm>.15?jx:Math.sin(p.ang),az=jm>.15?jz:Math.cos(p.ang);
   // удар
+  const inc=!ball.owner&&ball.y>.45&&Math.hypot(ball.x-p.x,ball.z-p.z)<7&&(ball.vx*(p.x-ball.x)+ball.vz*(p.z-ball.z))>0;// мяч летит в игрока: кнопка = удар с лёта
   if(kick&&!c.pk){const near=!ball.owner&&Math.hypot(ball.x-p.x,ball.z-p.z)<2.2;
-    if(ball.owner===p||near){c.charging=true;c.charge=0}
+    if(ball.owner===p||near||inc){c.charging=true;c.charge=0}
     else if(p.slideCd<=0&&p.slide<=0&&p.stun<=0){let sx=ax,sz=az;const o=ball.owner;
       // лёгкая помощь: подкат доводится в сторону соперника с мячом
       if(o&&o.team!==team){const ox=o.x+o.vx*.18-p.x,oz=o.z+o.vz*.18-p.z,od=Math.hypot(ox,oz);if(od<4&&(ox*sx+oz*sz)/od>.2){sx=ox;sz=oz}}
       startSlide(p,sx,sz)}}
   if(c.charging){c.charge=Math.min(1,c.charge+dt/.75);
     if(!kick){c.charging=false;if(ball.owner===p||(!ball.owner&&Math.hypot(ball.x-p.x,ball.z-p.z)<1.7&&ball.y<1.6)){shoot(p,Math.max(.2,c.charge),ax,az,true,shotType(p,jx,jz))}c.charge=0}
-    else if(!(ball.owner===p||(!ball.owner&&Math.hypot(ball.x-p.x,ball.z-p.z)<2.6))){c.charging=false;c.charge=0}}
+    else if(!(ball.owner===p||inc||(!ball.owner&&Math.hypot(ball.x-p.x,ball.z-p.z)<2.6))){c.charging=false;c.charge=0}}
   c.pk=kick;
   // пас / смена игрока
   if(pass&&!c.pp){
     if(ball.owner===p){const m=bestMate(p,ax,az,false);if(m)passTo(p,m);else kickBall(p,ax,az,15,.4)}
-    else{let best=null,bd=1e9;for(const q of P){if(q.team!==team||q.i===0||q===p)continue;const d=d2(q,ball);if(d<bd){bd=d;best=q}}if(best){p.ctrl=-1;c.p=best;best.ctrl=ci;c.swCd=1.2}}}
+    else{const q=pickSwitch(c,p,jm>.35?jx:0,jm>.35?jz:0);if(q)doSwitch(c,ci,p,q,1.5)}}
   c.pp=pass;
   if(crs&&!c.pc&&ball.owner===p){c.charging=false;c.charge=0;cross(p,ax,az,true)}
   c.pc=crs;
@@ -543,13 +560,13 @@ function kickLabel(ci,has,lab){const b=document.querySelector('#pad'+(ci+1)+' .k
 function startSlide(p,dx,dz){const l=Math.hypot(dx,dz)||1;p.sdx=dx/l;p.sdz=dz/l;p.slide=.5;p.slideCd=1.2;p.tried=false;p.won=false;p.ang=Math.atan2(p.sdx,p.sdz);p.slideV=Math.max(11,Math.hypot(p.vx,p.vz)+3);p.sta=Math.max(0,p.sta-.08);SFX.slide()}
 function slideHit(p){if(p.tried)return;const reach=has(p,'tkl')?1.5:1.15,o=ball.owner;
   if(o&&o!==p){if(o.team===p.team||d2(p,o)>reach||o.i===0)return;p.tried=true;
-    const ch=(has(p,'tkl')?.95:.75)*(has(o,'jok')?.72:1);
+    const ch=(has(p,'tkl')?.95:.75)*(has(o,'jok')?.72:1)*(o.juke>0?.6:1);
     if(Math.random()<ch){p.won=true;o.stun=.9;o.kickCd=.5;G.shake=.15;SFX.tackle();
       if(Math.random()<.55){giveBall(p);p.kickCd=0;p.slide=Math.min(p.slide,.15)}
       else{ball.owner=null;ball.vx=p.sdx*7+rnd(-3,3);ball.vz=p.sdz*7+rnd(-3,3);ball.vy=1.2;ball.y=.4;G.lastTouch=p;p.kickCd=.35}}
     return}
   if(!o&&ball.y<1&&Math.hypot(ball.x-p.x,ball.z-p.z)<reach*.85&&p.kickCd<=0){p.tried=true;p.won=true;ball.vx=p.sdx*9+rnd(-2,2);ball.vz=p.sdz*9+rnd(-2,2);ball.vy=1.5;G.lastTouch=p;p.kickCd=.35;SFX.kick(.4)}}
-function stealP(t,o,base){return base*(has(t,'tkl')?1.5:1)*(has(o,'jok')?.6:1)}
+function stealP(t,o,base){return base*(has(t,'tkl')?1.5:1)*(has(o,'jok')?.6:1)*(o.juke>0?.4:1)}
 function passLabel(ci,has){const pad='#pad'+(ci+1),b=document.querySelector(pad+' [data-a=pass]'),x=document.querySelector(pad+' [data-a=cross]');if(!b)return;
   const t=has?'ПАС':'СМЕНА';if(b.textContent!==t){b.textContent=t;b.setAttribute('aria-label',(has?'Пас':'Сменить игрока')+(ci?' игрока 2':''))}
   const u=has?'НАВЕС':'ПРЕСС';if(x&&x.textContent!==u){x.textContent=u;x.classList.toggle('pr',!has);x.setAttribute('aria-label',(has?'Навес':'Прессинг партнёром')+(ci?' игрока 2':''))}}
@@ -565,6 +582,10 @@ function aiUpdate(p,dt){
   if(p.recv>0&&!own){if(p.rx!=null&&ball.y>1){p.tgx=p.rx;p.tgz=p.rz}else{p.tgx=ball.x+ball.vx*.3;p.tgz=ball.z+ball.vz*.3}p.tspd=8.5*sm;return}
   if(G.cross&&G.cross.t>0&&!own&&p.role!=='DEF'&&G.cross.team===p.team){p.tgx=G.cross.x+rnd(-.5,.5);p.tgz=G.cross.z+(p.role==='MID'?2.5:0);p.tspd=8.5*sm;return}
   if(G.cross&&G.cross.t>0&&!own&&p.role==='DEF'&&G.cross.team!==p.team){p.tgx=G.cross.x;p.tgz=G.cross.z+(p.i===1?-1.5:1.5);p.tspd=8.5*sm;return}
+  // летящий мяч: ближайший к точке падения подстраивается под него
+  if(!own&&p.i&&ball.y>.45&&Math.hypot(ball.vx,ball.vz)>6){const t=clamp((ball.vy+Math.sqrt(ball.vy*ball.vy+2*GRAV*Math.max(0,ball.y-.8)))/GRAV,0,1.6),lx=ball.x+ball.vx*t,lz=ball.z+ball.vz*t;
+    if(Math.abs(lx)<FL-1&&Math.abs(lz)<FW-1){const myd=Math.hypot(p.x-lx,p.z-lz);let near=myd<7;if(near)for(const q of P)if(q.team===p.team&&q.i&&q!==p&&q.ctrl<0&&Math.hypot(q.x-lx,q.z-lz)<myd)near=false;
+      if(near){p.tgx=lx;p.tgz=lz;p.tspd=8.8*sm;return}}}
   // кто прессингует
   if(!ours&&!isHumanCtrlTeamChaser(p.team)){
     const bx=ball.x+ball.vx*.3,bz=ball.z+ball.vz*.3;let r=0;const myd=Math.hypot(p.x-bx,p.z-bz);
@@ -620,22 +641,47 @@ function gkUpdate(p,dt,s,D){
 }
 // ---------- физика ----------
 function movePlayer(p,dt){
-  p.jumpT=(p.jumpT||0)-dt;p.blockCd=(p.blockCd||0)-dt;if(p.recv<=0)p.rx=null;p.kickCd-=dt;p.stun-=dt;p.stealCd-=dt;p.recv-=dt;p.kickT-=dt;p.saveCd-=dt;p.slideCd-=dt;p.plant-=dt;
+  p.jumpT=(p.jumpT||0)-dt;p.blockCd=(p.blockCd||0)-dt;if(p.recv<=0)p.rx=null;p.kickCd-=dt;p.stun-=dt;p.stealCd-=dt;p.recv-=dt;p.kickT-=dt;p.saveCd-=dt;p.slideCd-=dt;p.plant-=dt;p.juke-=dt;p.jukeCd-=dt;
   if(p.slide>0){p.slide-=dt;const v=p.slideV*(.35+.65*Math.max(0,p.slide)/.5);p.vx=p.sdx*v;p.vz=p.sdz*v;p.ang=Math.atan2(p.sdx,p.sdz);slideHit(p);if(p.slide<=0&&!p.won)p.stun=.4}
   else{let dx=p.tgx-p.x,dz=p.tgz-p.z;const d=Math.hypot(dx,dz);let sp=p.stun>0?2:p.plant>0?0:p.tspd;
   if(p.stun<=0&&p.plant<=0&&p.i){if(has(p,'spd'))sp*=1.1;if(ball.owner===p&&has(p,'jok'))sp*=1.09;if(p.tired)sp=Math.min(sp,6.6)}
   let wx=0,wz=0;if(d>.15){const v=Math.min(sp,d*4);wx=dx/d*v;wz=dz/d*v}
-  const a=Math.min(1,dt*(p.plant>0?13:7));p.vx+=(wx-p.vx)*a;p.vz+=(wz-p.vz)*a}
+  if(p.i===0){const a=Math.min(1,dt*(p.plant>0?13:7));p.vx+=(wx-p.vx)*a;p.vz+=(wz-p.vz)*a}
+  else{// полевой игрок: бежит туда, куда смотрит; разворот и смена направления занимают время
+    const vm=Math.hypot(wx,wz),cv=Math.hypot(p.vx,p.vz);let fac=1,tr=0;
+    if(vm>.3){const want=Math.atan2(wx,wz),diff=wrap(want-p.ang);
+      // обводка: резкий разворот с мячом на скорости — рывок в сторону, соперник теряет мяч реже
+      if(Math.abs(diff)>1.05&&cv>4.5&&ball.owner===p&&p.jukeCd<=0&&p.stun<=0){p.juke=has(p,'jok')?.45:.32;p.jukeCd=.9}
+      const rate=(p.juke>0?(has(p,'jok')?22:16):10.5)-Math.min(cv,9)*.55;
+      const st=clamp(diff,-rate*dt,rate*dt);tr=st/dt;p.ang=wrap(p.ang+st);
+      const ad=Math.abs(wrap(want-p.ang));fac=clamp(1.05-ad*.55,.18,1)*(p.juke>0?1.1:1)}
+    else fac=0;
+    const k=Math.min(1,dt*(p.plant>0?13:vm*fac>cv?5.5:9));
+    p.vx+=(Math.sin(p.ang)*vm*fac-p.vx)*k;p.vz+=(Math.cos(p.ang)*vm*fac-p.vz)*k;p.turn+=(tr-p.turn)*Math.min(1,dt*12)}}
   // выносливость: рывок (быстрее 7.6) тратит, обычный бег и стояние восстанавливают
   if(G.state==='play'&&p.i){const sv=Math.hypot(p.vx,p.vz),eng=has(p,'eng');if(sv>7.6&&p.slide<=0)p.sta-=dt*(eng?.11:.2);else p.sta+=dt*(sv<1?.22:.12)*(eng?1.4:1);p.sta=clamp(p.sta,0,1);if(p.sta<=0)p.tired=true;else if(p.tired&&p.sta>.25)p.tired=false}
   p.x+=p.vx*dt;p.z+=p.vz*dt;p.z=clamp(p.z,-FW+.4,FW-.4);
   if(p.i===0){const s=side(p.team),a=-s*FL+s*.7,b=-s*FL+s*8.5;p.x=clamp(p.x,Math.min(a,b),Math.max(a,b));p.z=clamp(p.z,-9,9)}
   else if(Math.abs(p.x)>FL-.35){if(Math.abs(p.x)>FL||Math.abs(p.z)<GW-.3){p.x=clamp(p.x,-(FL+GD-.4),FL+GD-.4);if(Math.abs(p.x)>FL)p.z=clamp(p.z,-(GW-.3),GW-.3)}else p.x=clamp(p.x,-(FL-.35),FL-.35)}
   const v=Math.hypot(p.vx,p.vz);
-  if(v>.4)p.ang=lerpAng(p.ang,Math.atan2(p.vx,p.vz),Math.min(1,dt*12));
-  else if(G.state==='play'&&!(p.ctrl>=0)){p.ang=lerpAng(p.ang,Math.atan2(ball.x-p.x,ball.z-p.z),Math.min(1,dt*5))}
+  if(p.i===0&&v>.4)p.ang=lerpAng(p.ang,Math.atan2(p.vx,p.vz),Math.min(1,dt*12));
+  else if(v<=.4&&G.state==='play'&&!(p.ctrl>=0)){p.ang=lerpAng(p.ang,Math.atan2(ball.x-p.x,ball.z-p.z),Math.min(1,dt*5))}
 }
 function separate(){for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++){const a=P[i],b=P[j],dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);if(d<.75&&d>1e-4){const k=(.75-d)/2/d;a.x-=dx*k;a.z-=dz*k;b.x+=dx*k;b.z+=dz*k}}}
+// удар с лёта: качество зависит от того, успел ли игрок развернуться к мячу и поймать его по высоте
+function tryVolley(p,d,sp){
+  const s=side(p.team),ci=p.ctrl,human=ci>=0&&isHuman(p.team),c=human?C[ci]:null,ours=G.lastTouch&&G.lastTouch.team===p.team,att=(p.x*s)>FL-20;
+  if(human){if(!(c.charging||c.pk))return false}
+  else{if(ours&&!att)return false;if(Math.random()>.75)return false}
+  const bx=ball.vx/sp,bz=ball.vz/sp,face=-(Math.sin(p.ang)*bx+Math.cos(p.ang)*bz);
+  const q=.46+.4*face-(d/.95)*.2-Math.abs(ball.y-.7)*.45-clamp((sp-12)/28,0,.4)-clamp(Math.hypot(p.vx,p.vz)/40,0,.2)+rnd(-.14,.14)+(has(p,'fin')?.12:0)+(has(p,'air')?.05:0)-(p.tired?.1:0);
+  if(human){c.charging=false;c.charge=0}
+    if(q<.3){p.kickT=.28;p.stun=.3;p.kickCd=.5;return true}// не подстроился — промах, мяч летит дальше
+  const power=human?Math.max(.35,c.charge||0):clamp(.4+q*.45,.45,.85);
+  if(att||human){shoot(p,power,Math.sin(p.ang),Math.cos(p.ang),human,human?'d':'n')}
+  else{const m=bestMate(p,s,0,true);if(m)kickBall(p,m.x-p.x,m.z-p.z,14,1.5);else kickBall(p,s,rnd(-.4,.4),17,3)}
+  const a=rnd(-1,1)*(1-q)*.8,cs=Math.cos(a),sn=Math.sin(a),vx=ball.vx;ball.vx=vx*cs-ball.vz*sn;ball.vz=vx*sn+ball.vz*cs;ball.vy+=(1-q)*rnd(0,4.5);
+  return true}
 function ballUpdate(dt){
   const o=ball.owner;
   if(o){ball.fx=null;const fx=Math.sin(o.ang),fz=Math.cos(o.ang),tx=o.x+fx*.62,tz=o.z+fz*.62,k=Math.min(1,dt*18);
@@ -668,6 +714,7 @@ function ballUpdate(dt){
   if(G.state!=='play'&&G.state!=='kickoff')return;
   if(G.cross)G.cross.t-=dt;
   if(G.state==='play'&&ball.y>1.2&&ball.y<2.7){for(const p of P){if(p.i===0||p.kickCd>0||p.stun>0)continue;if(Math.hypot(ball.x-p.x,ball.z-p.z)<(has(p,'air')?1.25:.9)){header(p);return}}}
+  if(G.state==='play'&&!ball.owner&&ball.y>.45&&ball.y<1.3){const sp=Math.hypot(ball.vx,ball.vz);if(sp>8)for(const p of P){if(p.i===0||p.kickCd>0||p.stun>0)continue;const d=Math.hypot(ball.x-p.x,ball.z-p.z);if(d>.95)continue;if(tryVolley(p,d,sp))return}}
   let best=null,bd=.8;
   for(const p of P){if(p.kickCd>0||p.stun>0)continue;const d=Math.hypot(ball.x-p.x,ball.z-p.z);if(d<bd&&ball.y<(p.i===0?2.2:1.05)){bd=d;best=p}}
   if(best){const sp=Math.hypot(ball.vx,ball.vz);
@@ -718,7 +765,7 @@ function render(dt,now){
   for(const p of P){
     p.root.position.set(p.x,0,p.z);p.root.rotation.y=p.ang;
     const v=Math.hypot(p.vx,p.vz),amp=Math.min(1,v/7)*.95;p.phase+=v*dt*1.9;
-    const sw=Math.sin(p.phase)*amp;let l0=sw,l1=-sw,a0=-sw*.8,a1=sw*.8,by=Math.abs(Math.cos(p.phase))*.07*amp,tz=0;
+    const sw=Math.sin(p.phase)*amp;let l0=sw,l1=-sw,a0=-sw*.8,a1=sw*.8,by=Math.abs(Math.cos(p.phase))*.07*amp,tz=p.i&&p.slide<=0?clamp(-p.turn*.04*Math.min(1,v/6),-.32,.32):0;
     if(p.kickT>0){const k=1-p.kickT/.28;l1=k<.35?.9*k/.35:.9-2.4*(k-.35)/.65;}
     if(G.state==='goal'&&p.mood==='h'){a0=a1=-2.7;by=Math.abs(Math.sin(now*.009+p.i))*.45;l0=l1=0}
     if(G.state==='end'&&p.mood==='h'){a0=a1=-2.7;by=Math.abs(Math.sin(now*.008+p.i))*.35}
@@ -735,7 +782,7 @@ function render(dt,now){
   ball.mesh.position.set(ball.x,ball.y,ball.z);const h=Math.hypot(ball.vx,ball.vz);
   if(h>.05){axis.set(ball.vz,0,-ball.vx).normalize();ball.mesh.rotateOnWorldAxis(axis,h*dt/BR)}
   ball.sh.position.set(ball.x,.025,ball.z);const ss=Math.max(.35,.9-ball.y*.08);ball.sh.scale.set(ss,1,ss);
-  for(let i=0;i<2;i++){const p=C[i].p,r=rings[i];r.visible=!!p&&(G.state==='play'||G.state==='kickoff')&&(i===0||S.mode!=='cpu');if(r.visible){r.position.set(p.x,.03,p.z);r.rotation.y=p.ang}}
+  for(let i=0;i<2;i++){const p=C[i].p,r=rings[i];r.visible=!!p&&(G.state==='play'||G.state==='kickoff')&&(i===0||S.mode!=='cpu');if(r.visible){r.position.set(p.x,.03,p.z);r.rotation.y=p.ang;r.scale.setScalar(1+Math.max(0,C[i].flash)*2.4)}}
   // камера
   const portraitMode=camera.aspect<1;
   if(G.state==='menu'||!P.length){menuA+=dt*.08;camT.set(0,0,0);camP.set(Math.sin(menuA)*44,20,Math.cos(menuA)*44)}
@@ -802,7 +849,7 @@ function openSet(){setFrom=$('#pause').classList.contains('hide')?'#menu':'#paus
 $('#bSet').onclick=openSet;$('#bSet2').onclick=openSet;$('#bSetOk').onclick=()=>show(setFrom||'#menu');
 function modeUI(){$('#sDiff').classList.toggle('hide',S.mode!=='cpu');$('#lDiff').classList.toggle('hide',S.mode!=='cpu');const lan=S.mode==='lan';$('#lanBox').classList.toggle('hide',!lan);$('#bPlay').classList.toggle('hide',lan);
   if(lan&&!NET.nat){$('#lanNote').textContent='Игра по Wi‑Fi работает в Android-приложении (APK): установите его на оба телефона. В браузере доступны режимы против компьютера и вдвоём на одном экране.';for(const id of['#lanBtns','#ip','#bJoin'])$(id).closest('.row').classList.add('hide');$('label[for=ip]').classList.add('hide')}
-  $('#keys').innerHTML=TOUCH?(S.mode==='2p'?'Игрок 1 — левая половина экрана, игрок 2 — правая. Джойстик до упора — рывок. Удерживайте «Удар», чтобы набрать силу; направление джойстика в момент удара меняет тип удара.':'Джойстик слева, кнопки справа. Удерживайте «Удар», чтобы набрать силу; без мяча «Удар» — подкат. «Пас» без мяча — сменить игрока. «Навес» — подача мяча верхом, с фланга — в штрафную под удар головой. Рывок тратит выносливость — полоска внизу экрана. Тип удара — по джойстику в момент удара (виден на кнопке): к воротам — прямой, вбок — кручёный, назад — наклбол, джойстик отпущен — в угол. Без мяча «Пас» — смена игрока, «Пресс» (держать) — партнёр идёт отбирать.')
+  $('#keys').innerHTML=TOUCH?(S.mode==='2p'?'Игрок 1 — левая половина экрана, игрок 2 — правая. Джойстик до упора — рывок. Удерживайте «Удар», чтобы набрать силу; направление джойстика в момент удара меняет тип удара.':'Джойстик слева, кнопки справа. Удерживайте «Удар», чтобы набрать силу; без мяча «Удар» — подкат. «Пас» без мяча — сменить игрока. «Навес» — подача мяча верхом, с фланга — в штрафную под удар головой. Рывок тратит выносливость — полоска внизу экрана. Игроки разворачиваются не мгновенно: резкий разворот с мячом на скорости — обводка. Летит мяч — держите «Удар»: удар с лёта, но если не успели развернуться, промажете. Тип удара — по джойстику в момент удара (виден на кнопке): к воротам — прямой, вбок — кручёный, назад — наклбол, джойстик отпущен — в угол. Без мяча «Пас» — смена игрока, «Пресс» (держать) — партнёр идёт отбирать.')
   :(S.mode==='2p'?'Игрок 1: <kbd>WASD</kbd> бег, <kbd>Пробел</kbd> удар, <kbd>E</kbd> пас, <kbd>Q</kbd> навес, <kbd>Shift</kbd> рывок. Игрок 2: <kbd>стрелки</kbd>, <kbd>Enter</kbd> удар, <kbd>/</kbd> пас, <kbd>&#39;</kbd> навес, <kbd>правый Shift</kbd> рывок.':'<kbd>WASD</kbd> или <kbd>стрелки</kbd> — бег, <kbd>Пробел</kbd> — удар (держите для силы), <kbd>E</kbd> — пас или смена игрока, <kbd>Q</kbd> — навес, <kbd>Shift</kbd> — рывок (тратит выносливость), <kbd>Esc</kbd> — пауза; без мяча <kbd>Пробел</kbd> — подкат. Состав и плейстайлы — в паузе. Тип удара — по клавишам направления в момент удара: к воротам — прямой, вбок — кручёный, назад — наклбол, без направления — в угол. Без мяча <kbd>Q</kbd> (держать) — прессинг партнёром.')}
 function kitUI(t){const el=$('#k'+t);el.textContent='';KITS.forEach((k,i)=>{const b=document.createElement('button');b.className='sw';b.setAttribute('aria-label',k.n);b.style.background=k.shirt;const s=document.createElement('i');s.style.background=k.shorts;b.append(s);b.setAttribute('aria-pressed',S['k'+t]===i);b.onclick=()=>{S['k'+t]=i;if(S.k0===S.k1){S['k'+(1-t)]=(i+1)%KITS.length;store.set('k'+(1-t),S['k'+(1-t)]);kitUI(1-t)}store.set('k'+t,i);kitUI(t)};el.append(b)})}
 kitUI(0);kitUI(1);modeUI();
