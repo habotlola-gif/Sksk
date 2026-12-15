@@ -491,6 +491,8 @@ const SCENES = [
   { title: 'Рассвет', dur: 14, draw: s7, rule: null,
     caps: [{ at: 0.3, who: '', text: 'К утру Миша вернулся домой.' }, { at: 3.0, who: 'Бабушка', text: 'Садись, внучек. Чайку попьём.' }, { at: 6.4, who: '', text: 'Из чайника не шёл пар.' }, { at: 8.8, who: '', text: 'Почему всё резко стало таким холодным?' }, { at: 12.0, who: '', text: '' }] }
 ];
+if (window.TL) SCENES.forEach((sc, k) => { const d = TL.scenes[k]; sc.dur = d.dur; if (sc.rule && d.rule_at != null) sc.rule.at = d.rule_at; sc.caps = d.caps; });
+const INTRO_END = window.TL ? TL.introEnd : 4.0;
 const STARTS = []; let TOTAL = 0;
 for (const s of SCENES) { STARTS.push(TOTAL); TOTAL += s.dur; }
 const COLORS = { 'Миша': '#ffd84d', 'Дядя Коля': '#b6f0c9', 'Из-за двери': '#b6f0c9', 'Голос бабушки': '#b6f0c9', 'Бабушка': '#ffb3d1' };
@@ -498,14 +500,14 @@ const COLORS = { 'Миша': '#ffd84d', 'Дядя Коля': '#b6f0c9', 'Из-з
 for (const sc of SCENES) {
   sc.chunks = [];
   sc.caps.forEach((c, k) => {
-    const end = (k + 1 < sc.caps.length ? sc.caps[k + 1].at : sc.dur) - 0.15;
+    const end = c.end !== undefined ? c.end : (k + 1 < sc.caps.length ? sc.caps[k + 1].at : sc.dur) - 0.15;
     if (!c.text) return;
     const words = c.text.split(' '), parts = []; let cur = '';
     for (const w of words) { const test = cur ? cur + ' ' + w : w; if (test.length > 17 && cur) { parts.push(cur); cur = w; } else cur = test; }
     if (cur) parts.push(cur);
     if (parts.length > 1 && parts[parts.length - 1].length < 7) parts[parts.length - 2] += ' ' + parts.pop();
     const totalLen = parts.reduce((a, p) => a + p.length + 4, 0);
-    const span = Math.min(end - c.at, totalLen * 0.085 + 0.6 * parts.length);
+    const span = c.end !== undefined ? end - c.at : Math.min(end - c.at, totalLen * 0.085 + 0.6 * parts.length);
     let tt = c.at;
     parts.forEach((p, i) => { const d = span * (p.length + 4) / totalLen; sc.chunks.push({ at: tt, end: i === parts.length - 1 ? end : tt + d, who: c.who, text: p }); tt += d; });
   });
@@ -545,7 +547,7 @@ function overlay(sc, lt, i, g) {
   const fa = Math.max(fin, fout); if (fa > 0) { ctx.fillStyle = `rgba(0,0,0,${fa})`; ctx.fillRect(0, 0, W, H); }
 }
 function intro(g) {
-  const a = seg(g, 0.5, 1.0) * (1 - seg(g, 3.4, 4.0));
+  const a = seg(g, 0.5, 1.0) * (1 - seg(g, INTRO_END - 0.6, INTRO_END));
   if (a <= 0) return;
   ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = 'rgba(10,10,30,0.45)'; ctx.fillRect(0, 0, W, H);
   const k = pop(seg(g, 0.5, 0.9));
@@ -564,7 +566,7 @@ function frame(g) {
   sc.draw(lt / sc.dur, g);
   ctx.restore();
   ctx.save();
-  if (i === 0 && g < 4.0) { intro(g); const fin = 1 - seg(lt, 0, 0.5); if (fin > 0) { ctx.fillStyle = `rgba(0,0,0,${fin})`; ctx.fillRect(0, 0, W, H); } }
+  if (i === 0 && g < INTRO_END) { intro(g); const fin = 1 - seg(lt, 0, 0.5); if (fin > 0) { ctx.fillStyle = `rgba(0,0,0,${fin})`; ctx.fillRect(0, 0, W, H); } }
   else overlay(sc, lt, i, g);
   ctx.restore();
 }
