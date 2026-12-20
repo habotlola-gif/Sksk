@@ -1,0 +1,55 @@
+from base_plugin import BasePlugin, MethodHook
+from hook_utils import find_class
+from ui.bulletin import BulletinHelper
+import re
+
+__id__ = "direct_channel_link"
+__name__ = "Direct Channel Link"
+__description__ = "Клик по каналу в поисковике каналов открывает канал сразу, без бота"
+__author__ = "me"
+__version__ = "0.5.0"
+__app_version__ = ">=12.5.1"
+__sdk_version__ = ">=1.4.3.6"
+
+BOTS = {"findyouradultchannelbot"}
+URL_RE = re.compile(
+    r"^https?://t\.me/([A-Za-z0-9_]+)\?start=c-([A-Za-z0-9_]{4,32})(?:-|$)",
+    re.IGNORECASE,
+)
+BROWSER = "org.telegram.messenger.browser.Browser"
+
+_redirecting = False
+
+
+class OpenUrlHook(MethodHook):
+    def before_hooked_method(self, param):
+        global _redirecting
+        if _redirecting:
+            return  # наш собственный повторный вызов, пропускаем
+        try:
+            args = param.args
+            if len(args) < 2 or not args[1]:
+                return
+            url = str(args[1])
+            m = URL_RE.match(url)
+            if not m or m.group(1).lower() not in BOTS:
+                return  # чужие ссылки не трогаем
+            target = "https://t.me/" + m.group(2)
+            _redirecting = True
+            try:
+                find_class(BROWSER).openUrl(args[0], target)
+            finally:
+                _redirecting = False
+            param.setResult(None)
+        except Exception as e:
+            try:
+                BulletinHelper.show_error("ошибка: " + str(e)[:100])
+            except Exception:
+                pass
+
+
+class DirectChannelLinkPlugin(BasePlugin):
+    def on_plugin_load(self):
+        cls = find_class(BROWSER)
+        res = self.hook_all_methods(cls, "openUrl", OpenUrlHook())
+        BulletinHelper.show_info("плагин v0.5 запущен, хуков: " + str(len(res)))
