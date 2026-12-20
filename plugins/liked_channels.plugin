@@ -1,0 +1,136 @@
+from base_plugin import BasePlugin, MethodHook, MenuItemData, MenuItemType
+from hook_utils import find_class
+from ui.bulletin import BulletinHelper
+from ui.alert import AlertDialogBuilder
+import json
+import time
+
+__id__ = "liked_channels"
+__name__ = "Liked Channels"
+__description__ = "Понравившиеся каналы: хранятся на телефоне, даже если канал удалили"
+__author__ = "me"
+__version__ = "0.6.0"
+__app_version__ = ">=12.5.1"
+__sdk_version__ = ">=1.4.3.6"
+
+SETTINGS_CLASS = "org.telegram.ui.SettingsActivity"
+UITEM_CLASS = "org.telegram.ui.Components.UItem"
+BROWSER = "org.telegram.messenger.browser.Browser"
+ROW_ID = 32417
+STORE_KEY = "liked_channels"
+ROW_TEXT = "Понравилось"
+
+
+def load_items(plugin):
+    try:
+        data = json.loads(plugin.get_setting(STORE_KEY, "[]") or "[]")
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def save_items(plugin, items):
+    plugin.set_setting(STORE_KEY, json.dumps(items, ensure_ascii=False))
+
+
+def show_error(e):
+    try:
+        BulletinHelper.show_error("ошибка: " + str(e)[:100])
+    except Exception:
+        pass
+
+
+def show_list(plugin, fragment):
+    items = load_items(plugin)
+    if not items:
+        BulletinHelper.show_info("Пока пусто. Откройте канал и выберите «Понравился канал»", fragment)
+        return
+
+    names = []
+    for i in items:
+        if i.get("title"):
+            names.append(i["title"])
+        elif i.get("username"):
+            names.append("@" + i["username"])
+        else:
+            names.append(str(i.get("id")))
+
+    context = fragment.getParentActivity()
+
+    def on_pick(builder, which):
+        item = items[which]
+        username = item.get("username")
+        if username:
+            find_class(BROWSER).openUrl(context, "https://t.me/" + username)
+        else:
+            BulletinHelper.show_info("У канала нет юзернейма, открыть нельзя", fragment)
+
+    AlertDialogBuilder(context) \
+        .set_title(ROW_TEXT) \
+        .set_items(names, on_pick) \
+        .set_negative_button("Закрыть", None) \
+        .show()
+
+
+class AddRowHook(MethodHook):
+    def after_hooked_method(self, param):
+        try:
+            items = param.args[0]
+            items.add(find_class(UITEM_CLASS).asButton(ROW_ID, ROW_TEXT))
+        except Exception as e:
+            show_error(e)
+
+
+class ClickRowHook(MethodHook):
+    def __init__(self, plugin):
+        super().__init__()
+        self.plugin = plugin
+
+    def before_hooked_method(self, param):
+        try:
+            item = param.args[0]
+            if item is None or int(item.id) != ROW_ID:
+                return
+            param.setResult(None)
+            show_list(self.plugin, param.thisObject)
+        except Exception as e:
+            show_error(e)
+
+
+class LikedChannelsPlugin(BasePlugin):
+    def on_plugin_load(self):
+        self.add_menu_item(MenuItemData(
+            menu_type=MenuItemType.CHAT_ACTION_MENU,
+            text="Понравился канал",
+            on_click=self.on_like,
+        ))
+        cls = find_class(SETTINGS_CLASS)
+        self.hook_all_methods(cls, "fillItems", AddRowHook())
+        self.hook_all_methods(cls, "onClick", ClickRowHook(self))
+
+    def on_like(self, ctx):
+        try:
+            chat = ctx.get("chat")
+            if chat is None:
+                BulletinHelper.show_error("Это не канал или группа")
+                return
+            chat_id = int(chat.id)
+            title = str(chat.title) if chat.title else ""
+            username = str(chat.username) if chat.username else ""
+
+            items = load_items(self)
+            if any(i.get("id") == chat_id for i in items):
+                items = [i for i in items if i.get("id") != chat_id]
+                msg = "Убрано из понравившихся"
+            else:
+                items.append({
+                    "id": chat_id,
+                    "title": title,
+                    "username": username,
+                    "saved": int(time.time()),
+                })
+                msg = "Добавлено в понравившиеся"
+            save_items(self, items)
+            BulletinHelper.show_info(msg)
+        except Exception as e:
+            show_error(e)
