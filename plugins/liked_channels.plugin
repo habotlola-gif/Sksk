@@ -10,7 +10,7 @@ __id__ = "liked_channels"
 __name__ = "Liked Channels"
 __description__ = "Понравившиеся каналы: хранятся на телефоне, даже если канал удалили"
 __author__ = "me"
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 __app_version__ = ">=12.5.1"
 __sdk_version__ = ">=1.4.3.6"
 
@@ -19,6 +19,7 @@ UITEM_CLASS = "org.telegram.ui.Components.UItem"
 BROWSER = "org.telegram.messenger.browser.Browser"
 ROW_ID = 32417
 STORE_KEY = "liked_channels"
+MSG_STORE_KEY = "liked_messages"
 ROW_TEXT = "Понравилось"
 
 
@@ -32,6 +33,18 @@ def load_items(plugin):
 
 def save_items(plugin, items):
     plugin.set_setting(STORE_KEY, json.dumps(items, ensure_ascii=False))
+
+
+def load_msgs(plugin):
+    try:
+        data = json.loads(plugin.get_setting(MSG_STORE_KEY, "[]") or "[]")
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def save_msgs(plugin, items):
+    plugin.set_setting(MSG_STORE_KEY, json.dumps(items, ensure_ascii=False))
 
 
 def fmt_date(ts):
@@ -112,6 +125,11 @@ class LikedChannelsPlugin(BasePlugin):
             text="Понравился канал",
             on_click=self.on_like,
         ))
+        self.add_menu_item(MenuItemData(
+            menu_type=MenuItemType.MESSAGE_CONTEXT_MENU,
+            text="Понравилось сообщение",
+            on_click=self.on_like_message,
+        ))
         try:
             cls = find_class(SETTINGS_CLASS)
             self.hook_all_methods(cls, "fillItems", AddRowHook())
@@ -120,15 +138,97 @@ class LikedChannelsPlugin(BasePlugin):
             BulletinHelper.show_error("liked: хуки не встали: " + str(e)[:120])
 
     def create_settings(self):
-        items = load_items(self)
         return [
             Header("Понравилось"),
             Text(
-                text="Список каналов",
-                subtext="%d шт." % len(items),
+                text="Каналы",
+                subtext="%d шт." % len(load_items(self)),
                 create_sub_fragment=self.build_list_page,
             ),
+            Text(
+                text="Сообщения",
+                subtext="%d шт." % len(load_msgs(self)),
+                create_sub_fragment=self.build_messages_page,
+            ),
         ]
+
+    def build_messages_page(self):
+        items = load_msgs(self)
+        if not items:
+            return [Header("Пока пусто. Нажмите на сообщение и выберите «Понравилось сообщение»")]
+        rows = []
+        for item in items:
+            text = (item.get("text") or "").strip().replace("\n", " ")
+            title = text[:60] + ("…" if len(text) > 60 else "") or "[без текста]"
+            parts = []
+            if item.get("chat_title"):
+                parts.append(item["chat_title"])
+            if item.get("saved"):
+                parts.append(fmt_date(item["saved"]))
+            rows.append(Text(
+                text=title,
+                subtext=" · ".join(parts) or None,
+                on_click=self._make_open_msg(item),
+                on_long_click=self._make_remove_msg(item),
+            ))
+        rows.append(Header("Долгое нажатие — убрать. Нажатие — открыть сообщение (если у канала есть юзернейм)"))
+        return rows
+
+    def _make_open_msg(self, item):
+        def open_msg(view):
+            username = item.get("username")
+            msg_id = item.get("msg_id")
+            if not username or not msg_id:
+                BulletinHelper.show_info("Открыть нельзя: у чата нет юзернейма")
+                return
+            try:
+                find_class(BROWSER).openUrl(view.getContext(), "https://t.me/%s/%s" % (username, msg_id))
+            except Exception as e:
+                show_error(e)
+        return open_msg
+
+    def _make_remove_msg(self, item):
+        def remove_msg(view):
+            try:
+                rest = [i for i in load_msgs(self)
+                        if not (i.get("msg_id") == item.get("msg_id") and i.get("dialog_id") == item.get("dialog_id"))]
+                save_msgs(self, rest)
+                BulletinHelper.show_info("Убрано. Откройте список заново, чтобы обновить")
+            except Exception as e:
+                show_error(e)
+        return remove_msg
+
+    def on_like_message(self, ctx):
+        try:
+            message = ctx.get("message")
+            if message is None:
+                BulletinHelper.show_error("Не удалось прочитать сообщение")
+                return
+            owner = message.messageOwner
+            msg_id = int(owner.id)
+            dialog_id = int(ctx.get("dialog_id") or 0)
+            text = str(owner.message) if owner.message else ""
+            if not text:
+                text = "[медиа без подписи]"
+            chat = ctx.get("chat")
+            chat_title = str(chat.title) if chat is not None and chat.title else ""
+            username = str(chat.username) if chat is not None and chat.username else ""
+            items = load_msgs(self)
+            if any(i.get("msg_id") == msg_id and i.get("dialog_id") == dialog_id for i in items):
+                BulletinHelper.show_info("Уже в понравившихся")
+                return
+            items.append({
+                "msg_id": msg_id,
+                "dialog_id": dialog_id,
+                "text": text,
+                "chat_title": chat_title,
+                "username": username,
+                "saved": int(time.time()),
+            })
+            save_msgs(self, items)
+            BulletinHelper.show_info("Сообщение добавлено в понравившиеся")
+        except Exception as e:
+            show_error(e)
 
     def build_list_page(self):
         items = load_items(self)
