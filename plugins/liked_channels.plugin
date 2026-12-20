@@ -9,7 +9,7 @@ __id__ = "liked_channels"
 __name__ = "Liked Channels"
 __description__ = "Понравившиеся каналы: хранятся на телефоне, даже если канал удалили"
 __author__ = "me"
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 __app_version__ = ">=12.5.1"
 __sdk_version__ = ">=1.4.3.6"
 
@@ -104,9 +104,13 @@ class LikedChannelsPlugin(BasePlugin):
             text="Понравился канал",
             on_click=self.on_like,
         ))
-        cls = find_class(SETTINGS_CLASS)
-        self.hook_all_methods(cls, "fillItems", AddRowHook())
-        self.hook_all_methods(cls, "onClick", ClickRowHook(self))
+        try:
+            cls = find_class(SETTINGS_CLASS)
+            fill = self.hook_all_methods(cls, "fillItems", AddRowHook())
+            click = self.hook_all_methods(cls, "onClick", ClickRowHook(self))
+            BulletinHelper.show_info("liked v0.6.1: fillItems=%d onClick=%d" % (len(fill), len(click)))
+        except Exception as e:
+            BulletinHelper.show_error("liked: хуки не встали: " + str(e)[:120])
 
     def on_like(self, ctx):
         try:
