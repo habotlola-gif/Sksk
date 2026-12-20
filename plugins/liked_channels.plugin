@@ -2,6 +2,7 @@ from base_plugin import BasePlugin, MethodHook, MenuItemData, MenuItemType
 from hook_utils import find_class
 from ui.bulletin import BulletinHelper
 from ui.alert import AlertDialogBuilder
+from ui.settings import Text, Header
 import json
 import time
 
@@ -9,7 +10,7 @@ __id__ = "liked_channels"
 __name__ = "Liked Channels"
 __description__ = "Понравившиеся каналы: хранятся на телефоне, даже если канал удалили"
 __author__ = "me"
-__version__ = "0.6.1"
+__version__ = "0.7.0"
 __app_version__ = ">=12.5.1"
 __sdk_version__ = ">=1.4.3.6"
 
@@ -31,6 +32,13 @@ def load_items(plugin):
 
 def save_items(plugin, items):
     plugin.set_setting(STORE_KEY, json.dumps(items, ensure_ascii=False))
+
+
+def fmt_date(ts):
+    try:
+        return time.strftime("%d.%m.%Y", time.localtime(int(ts)))
+    except Exception:
+        return ""
 
 
 def show_error(e):
@@ -106,11 +114,64 @@ class LikedChannelsPlugin(BasePlugin):
         ))
         try:
             cls = find_class(SETTINGS_CLASS)
-            fill = self.hook_all_methods(cls, "fillItems", AddRowHook())
-            click = self.hook_all_methods(cls, "onClick", ClickRowHook(self))
-            BulletinHelper.show_info("liked v0.6.1: fillItems=%d onClick=%d" % (len(fill), len(click)))
+            self.hook_all_methods(cls, "fillItems", AddRowHook())
+            self.hook_all_methods(cls, "onClick", ClickRowHook(self))
         except Exception as e:
             BulletinHelper.show_error("liked: хуки не встали: " + str(e)[:120])
+
+    def create_settings(self):
+        items = load_items(self)
+        return [
+            Header("Понравилось"),
+            Text(
+                text="Список каналов",
+                subtext="%d шт." % len(items),
+                create_sub_fragment=self.build_list_page,
+            ),
+        ]
+
+    def build_list_page(self):
+        items = load_items(self)
+        if not items:
+            return [Header("Пока пусто. Откройте канал и выберите «Понравился канал»")]
+        rows = []
+        for item in items:
+            title = item.get("title") or ("@" + item.get("username", "")) or str(item.get("id"))
+            parts = []
+            if item.get("username"):
+                parts.append("@" + item["username"])
+            if item.get("saved"):
+                parts.append(fmt_date(item["saved"]))
+            rows.append(Text(
+                text=title,
+                subtext=" · ".join(parts) or None,
+                on_click=self._make_open(item),
+                on_long_click=self._make_remove(item),
+            ))
+        rows.append(Header("Долгое нажатие — убрать из списка"))
+        return rows
+
+    def _make_open(self, item):
+        def open_channel(view):
+            username = item.get("username")
+            if not username:
+                BulletinHelper.show_info("У канала нет юзернейма, открыть нельзя")
+                return
+            try:
+                find_class(BROWSER).openUrl(view.getContext(), "https://t.me/" + username)
+            except Exception as e:
+                show_error(e)
+        return open_channel
+
+    def _make_remove(self, item):
+        def remove_channel(view):
+            try:
+                rest = [i for i in load_items(self) if i.get("id") != item.get("id")]
+                save_items(self, rest)
+                BulletinHelper.show_info("Убрано. Откройте список заново, чтобы обновить")
+            except Exception as e:
+                show_error(e)
+        return remove_channel
 
     def on_like(self, ctx):
         try:
