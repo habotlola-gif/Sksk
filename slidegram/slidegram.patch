@@ -6252,6 +6252,486 @@ index 3ef2e12c..b32244a3 100644
          items.add(UItem.asHeader("Google"))
          items.add(uCheck(OtherItem.CRASHLYTICS, "Crashlytics", useGoogleCrashlytics, icon = R.drawable.msg_report, linkAlias = "crashlytics"))
          items.add(uCheck(OtherItem.ANALYTICS, "Analytics", useGoogleAnalytics, icon = R.drawable.msg_data, linkAlias = "analytics"))
+diff --git a/TMessagesProj/src/main/java/com/slidegram/ghost/SlideDeleted.kt b/TMessagesProj/src/main/java/com/slidegram/ghost/SlideDeleted.kt
+new file mode 100644
+index 00000000..c55d8cca
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/ghost/SlideDeleted.kt
+@@ -0,0 +1,200 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.ghost
++
++import android.text.SpannableStringBuilder
++import android.text.Spanned
++import androidx.collection.LongSparseArray
++import org.telegram.SQLite.SQLiteDatabase
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dp
++import org.telegram.messenger.FileLog
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.MessagesStorage
++import org.telegram.messenger.NotificationCenter
++import org.telegram.messenger.NotificationsController
++import org.telegram.messenger.R
++import org.telegram.messenger.UserConfig
++import org.telegram.messenger.UserObject
++import org.telegram.tgnet.TLRPC
++import org.telegram.ui.Components.ColoredImageSpan
++import java.util.concurrent.ConcurrentHashMap
++
++/**
++ * Keeps messages that others delete. The message simply stays in the app's own database; a table beside it remembers
++ * which ones are gone for everybody else, and the chat shows a bin next to their time.
++ *
++ * Messages with a timer are not kept: they are meant to disappear.
++ */
++object SlideDeleted {
++
++    @JvmField
++    val WIDTH = 13f
++
++    private val prefs get() = MessagesController.getGlobalMainSettings()
++
++    @JvmStatic
++    var enabled: Boolean
++        get() = prefs.getBoolean("slide_keep_deleted", false)
++        set(value) = prefs.edit().putBoolean("slide_keep_deleted", value).apply()
++
++    /** Bots often delete their own menus, which would only pile up. */
++    var withBots: Boolean
++        get() = prefs.getBoolean("slide_keep_deleted_bots", false)
++        set(value) = prefs.edit().putBoolean("slide_keep_deleted_bots", value).apply()
++
++    /** account → chat → messages */
++    private val kept = ConcurrentHashMap<Int, ConcurrentHashMap<Long, MutableSet<Int>>>()
++
++    private fun of(account: Int): ConcurrentHashMap<Long, MutableSet<Int>> {
++        kept[account]?.let { return it }
++        val fresh = ConcurrentHashMap<Long, MutableSet<Int>>()
++        kept.putIfAbsent(account, fresh)?.let { return it }
++        val storage = MessagesStorage.getInstance(account)
++        storage.storageQueue.postRunnable {
++            try {
++                val database = storage.database ?: return@postRunnable
++                prepare(database)
++                val cursor = database.queryFinalized("SELECT uid, mid FROM slide_deleted")
++                while (cursor.next()) add(fresh, cursor.longValue(0), cursor.intValue(1))
++                cursor.dispose()
++            } catch (e: Exception) {
++                FileLog.e(e)
++            }
++            if (fresh.isNotEmpty()) announce(account, 0L, null)
++        }
++        return fresh
++    }
++
++    private fun prepare(database: SQLiteDatabase) =
++        database.executeFast("CREATE TABLE IF NOT EXISTS slide_deleted(uid INTEGER, mid INTEGER, date INTEGER, PRIMARY KEY(uid, mid))").stepThis().dispose()
++
++    private fun add(map: ConcurrentHashMap<Long, MutableSet<Int>>, dialogId: Long, id: Int) {
++        map.getOrPut(dialogId) { ConcurrentHashMap.newKeySet() }.add(id)
++    }
++
++    @JvmStatic
++    fun isDeleted(account: Int, dialogId: Long, id: Int): Boolean = id > 0 && of(account)[dialogId]?.contains(id) == true
++
++    fun count(account: Int): Int = of(account).values.sumOf { it.size }
++
++    private fun announce(account: Int, dialogId: Long, ids: ArrayList<Int>?) = AndroidUtilities.runOnUIThread {
++        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.slideMessagesKept, dialogId, ids)
++    }
++
++    /**
++     * The server reports deletions; key 0 stands for private chats and small groups, whose message numbers are common.
++     * Call after the new messages of the same update have been put in the storage queue.
++     */
++    @JvmStatic
++    fun onServerDeleted(account: Int, deleted: LongSparseArray<ArrayList<Int>>) {
++        val storage = MessagesStorage.getInstance(account)
++        of(account)
++        storage.storageQueue.postRunnable {
++            for (i in 0 until deleted.size()) {
++                val key = deleted.keyAt(i)
++                val ids = deleted.valueAt(i)
++                try {
++                    val keep = sort(account, storage, key, ids)
++                    if (keep.isNotEmpty()) mark(account, storage, keep)
++                    val gone = ArrayList(ids.filter { id -> keep.values.none { id in it } })
++                    if (gone.isNotEmpty()) remove(account, storage, key, gone)
++                } catch (e: Exception) {
++                    FileLog.e(e)
++                    remove(account, storage, key, ids)
++                }
++            }
++        }
++    }
++
++    /** Chat → messages worth keeping. */
++    private fun sort(account: Int, storage: MessagesStorage, key: Long, ids: List<Int>): Map<Long, ArrayList<Int>> {
++        val result = HashMap<Long, ArrayList<Int>>()
++        val self = UserConfig.getInstance(account).getClientUserId()
++        val controller = MessagesController.getInstance(account)
++        val where = if (key == 0L) "is_channel = 0" else "uid = $key"
++        val cursor = storage.database.queryFinalized("SELECT uid, mid, data FROM messages_v2 WHERE mid IN(${ids.joinToString(",")}) AND $where")
++        try {
++            while (cursor.next()) {
++                val dialogId = cursor.longValue(0)
++                val data = cursor.byteBufferValue(2) ?: continue
++                val message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false)
++                data.reuse()
++                if (message == null || message is TLRPC.TL_messageService || message is TLRPC.TL_messageEmpty) continue
++                if (message.ttl != 0 || message.ttl_period != 0 || (message.media?.ttl_seconds ?: 0) != 0) continue
++                if (dialogId == self || dialogId > 0 && !withBots && UserObject.isBot(controller.getUser(dialogId))) continue
++                result.getOrPut(dialogId) { ArrayList() }.add(cursor.intValue(1))
++            }
++        } finally {
++            cursor.dispose()
++        }
++        return result
++    }
++
++    private fun mark(account: Int, storage: MessagesStorage, keep: Map<Long, ArrayList<Int>>) {
++        prepare(storage.database)
++        val now = (System.currentTimeMillis() / 1000).toInt()
++        val state = storage.database.executeFast("REPLACE INTO slide_deleted VALUES(?, ?, ?)")
++        for ((dialogId, ids) in keep) for (id in ids) {
++            state.requery()
++            state.bindLong(1, dialogId)
++            state.bindInteger(2, id)
++            state.bindInteger(3, now)
++            state.step()
++            add(of(account), dialogId, id)
++        }
++        state.dispose()
++        for ((dialogId, ids) in keep) announce(account, dialogId, ids)
++    }
++
++    /** What Telegram itself does with a deletion. */
++    private fun remove(account: Int, storage: MessagesStorage, key: Long, ids: ArrayList<Int>) {
++        val dialogs = storage.markMessagesAsDeleted(key, ids, false, true, 0, 0)
++        storage.updateDialogsWithDeletedMessages(key, -key, ids, dialogs)
++        AndroidUtilities.runOnUIThread {
++            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.messagesDeleted, ids, -key, false)
++            val controller = MessagesController.getInstance(account)
++            if (key == 0L) {
++                for (id in ids) controller.dialogMessagesByIds.get(id)?.deleted = true
++            } else {
++                controller.dialogMessage.get(key)?.forEach { if (it != null && it.id in ids) it.deleted = true }
++            }
++            NotificationsController.getInstance(account).removeDeletedMessagesFromNotifications(LongSparseArray<ArrayList<Int>>().apply { put(key, ids) }, false)
++        }
++    }
++
++    /** Lets go of everything that was kept. */
++    fun clear(account: Int, done: Runnable) {
++        val storage = MessagesStorage.getInstance(account)
++        val all = HashMap(of(account))
++        storage.storageQueue.postRunnable {
++            try {
++                for ((dialogId, ids) in all) {
++                    val list = ArrayList(ids)
++                    remove(account, storage, if (org.telegram.messenger.ChatObject.isChannel(MessagesController.getInstance(account).getChat(-dialogId))) dialogId else 0L, list)
++                }
++                prepare(storage.database)
++                storage.database.executeFast("DELETE FROM slide_deleted").stepThis().dispose()
++            } catch (e: Exception) {
++                FileLog.e(e)
++            }
++            AndroidUtilities.runOnUIThread {
++                all.keys.forEach { of(account).remove(it) }
++                done.run()
++            }
++        }
++    }
++
++    /** Puts a bin before the time of a message. The caller adds [WIDTH] dp to the measured text. */
++    @JvmStatic
++    fun mark(time: CharSequence?): SpannableStringBuilder {
++        val text = SpannableStringBuilder("\u2009 ").append(time ?: "")
++        val bin = ColoredImageSpan(R.drawable.msg_delete)
++        bin.setSize(dp(12f))
++        text.setSpan(bin, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++        return text
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/ghost/SlideGhost.kt b/TMessagesProj/src/main/java/com/slidegram/ghost/SlideGhost.kt
+new file mode 100644
+index 00000000..3ee94506
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/ghost/SlideGhost.kt
+@@ -0,0 +1,188 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.ghost
++
++import android.content.Context
++import android.content.SharedPreferences
++import org.telegram.messenger.ApplicationLoader
++import org.telegram.messenger.ChatObject
++import org.telegram.messenger.DialogObject
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.UserConfig
++import org.telegram.messenger.UserObject
++import org.telegram.messenger.Utilities
++import org.telegram.tgnet.ConnectionsManager
++import org.telegram.tgnet.TLObject
++import org.telegram.tgnet.TLRPC
++import org.telegram.tgnet.tl.TL_account
++import org.telegram.tgnet.tl.TL_stories
++import java.util.Collections
++import java.util.IdentityHashMap
++
++/**
++ * Ghost mode. Every request to the server passes through [onRequest]; those that would tell others what you do are
++ * held back there, so no screen of the app can forget about it.
++ *
++ * Never held back: secret chats and media that disappears after viewing. Their timers start from the reading, and
++ * holding it back would keep alive what the sender meant to vanish.
++ */
++object SlideGhost {
++
++    private const val DELAY = 900L
++
++    private val prefs get() = MessagesController.getGlobalMainSettings()
++
++    private fun flag(key: String, default: Boolean) = prefs.getBoolean("slide_ghost_$key", default)
++    private fun save(key: String, value: Boolean) = prefs.edit().putBoolean("slide_ghost_$key", value).apply()
++
++    @JvmStatic
++    var enabled: Boolean
++        get() = flag("enabled", false)
++        set(value) = save("enabled", value)
++
++    var messages: Boolean
++        get() = flag("messages", true)
++        set(value) = save("messages", value)
++
++    var stories: Boolean
++        get() = flag("stories", true)
++        set(value) = save("stories", value)
++
++    var online: Boolean
++        get() = flag("online", true)
++        set(value) = save("online", value)
++
++    var typing: Boolean
++        get() = flag("typing", true)
++        set(value) = save("typing", value)
++
++    /** Someone who gets an answer knows that they were read anyway. */
++    var readOnReply: Boolean
++        get() = flag("reply", true)
++        set(value) = save("reply", value)
++
++    private val allowed: MutableSet<TLObject> = Collections.synchronizedSet(Collections.newSetFromMap(IdentityHashMap()))
++
++    /** Lets one request through. */
++    @JvmStatic
++    fun allow(request: TLObject) {
++        if (enabled) allowed.add(request)
++    }
++
++    /** The request to send, perhaps changed, or null to hold it back. */
++    @JvmStatic
++    fun onRequest(account: Int, request: TLObject): TLObject? {
++        if (allowed.remove(request) || !enabled) return request
++        when (request) {
++            is TLRPC.TL_messages_readHistory -> {
++                val dialogId = DialogObject.getPeerDialogId(request.peer)
++                if (hidesReading(account, dialogId)) {
++                    remember(account, dialogId, request.max_id)
++                    return null
++                }
++            }
++            is TLRPC.TL_channels_readHistory -> {
++                val dialogId = -(request.channel?.channel_id ?: 0L)
++                if (hidesReading(account, dialogId)) {
++                    remember(account, dialogId, request.max_id)
++                    return null
++                }
++            }
++            is TLRPC.TL_messages_readDiscussion -> if (hidesReading(account, DialogObject.getPeerDialogId(request.peer))) return null
++            is TLRPC.TL_messages_readSavedHistory -> if (messages) return null
++            is TLRPC.TL_messages_reportReadMetrics -> if (messages) return null
++            is TLRPC.TL_messages_readMentions -> if (hidesReading(account, DialogObject.getPeerDialogId(request.peer))) return null
++            is TLRPC.TL_messages_readMessageContents -> if (messages) return null
++            is TLRPC.TL_channels_readMessageContents -> if (hidesReading(account, -(request.channel?.channel_id ?: 0L))) return null
++            is TL_stories.TL_stories_readStories, is TL_stories.TL_stories_incrementStoryViews -> if (stories) return null
++            is TL_account.updateStatus -> if (online) request.offline = true
++            is TLRPC.TL_messages_setTyping -> if (typing && request.action !is TLRPC.TL_speakingInGroupCallAction) return null
++            is TLRPC.TL_messages_sendMessage -> if (request.schedule_date == 0) afterSending(account, request.peer)
++            is TLRPC.TL_messages_sendMedia -> if (request.schedule_date == 0) afterSending(account, request.peer)
++            is TLRPC.TL_messages_sendMultiMedia -> if (request.schedule_date == 0) afterSending(account, request.peer)
++            is TLRPC.TL_messages_sendInlineBotResult -> if (request.schedule_date == 0) afterSending(account, request.peer)
++            is TLRPC.TL_messages_forwardMessages -> if (request.schedule_date == 0) afterSending(account, request.to_peer)
++            is TLRPC.TL_messages_sendReaction -> afterSending(account, request.peer)
++        }
++        return request
++    }
++
++    /** People and groups. In a channel nobody sees who has read a post, and with bots there is nobody to hide from. */
++    @JvmStatic
++    fun hidesReading(account: Int, dialogId: Long): Boolean {
++        if (!enabled || !messages || dialogId == 0L || dialogId == 777000L || DialogObject.isEncryptedDialog(dialogId)) return false
++        val controller = MessagesController.getInstance(account)
++        return if (dialogId > 0) {
++            dialogId != UserConfig.getInstance(account).getClientUserId() && !UserObject.isBot(controller.getUser(dialogId))
++        } else {
++            !ChatObject.isChannelAndNotMegaGroup(controller.getChat(-dialogId))
++        }
++    }
++
++    private fun afterSending(account: Int, peer: TLRPC.InputPeer?) {
++        val dialogId = if (peer == null) 0L else DialogObject.getPeerDialogId(peer)
++        Utilities.stageQueue.postRunnable({
++            if (readOnReply) readNow(account, dialogId)
++            // the server marks the sender as online by itself
++            if (enabled && online) {
++                ConnectionsManager.getInstance(account).sendRequest(TL_account.updateStatus().apply { offline = true }, null)
++            }
++        }, DELAY)
++    }
++
++    /** Reports what has been read here so far. */
++    @JvmStatic
++    fun readNow(account: Int, dialogId: Long) {
++        val read = read(account).getInt(dialogId.toString(), 0)
++        if (read == 0) return
++        val controller = MessagesController.getInstance(account)
++        val peer = controller.getInputPeer(dialogId) ?: return
++        val request: TLObject = if (peer is TLRPC.TL_inputPeerChannel) {
++            TLRPC.TL_channels_readHistory().apply { channel = controller.getInputChannel(-dialogId); max_id = read }
++        } else {
++            TLRPC.TL_messages_readHistory().apply { this.peer = peer; max_id = read }
++        }
++        allow(request)
++        read(account).edit().remove(dialogId.toString()).apply()
++        ConnectionsManager.getInstance(account).sendRequest(request) { response, error ->
++            if (error == null && response is TLRPC.TL_messages_affectedMessages) {
++                controller.processNewDifferenceParams(-1, response.pts, -1, response.pts_count)
++            }
++        }
++    }
++
++    private fun read(account: Int): SharedPreferences =
++        ApplicationLoader.applicationContext.getSharedPreferences("slide_ghost_read_$account", Context.MODE_PRIVATE)
++
++    private fun remember(account: Int, dialogId: Long, maxId: Int) {
++        val key = dialogId.toString()
++        if (maxId > read(account).getInt(key, 0)) read(account).edit().putInt(key, maxId).apply()
++    }
++
++    /** The server still counts those messages as unread and would bring the counters back with every list of chats. */
++    @JvmStatic
++    fun onResponse(account: Int, response: TLObject?) {
++        val dialogs = when (response) {
++            is TLRPC.TL_messages_peerDialogs -> response.dialogs
++            is TLRPC.messages_Dialogs -> response.dialogs
++            else -> return
++        } ?: return
++        val read = read(account)
++        for (dialog in dialogs) {
++            val peer = dialog?.peer ?: continue
++            val key = DialogObject.getPeerDialogId(peer).toString()
++            val seen = read.getInt(key, 0)
++            if (seen == 0) continue
++            if (dialog.read_inbox_max_id >= seen) {
++                // read on another device
++                read.edit().remove(key).apply()
++                continue
++            }
++            dialog.read_inbox_max_id = seen
++            dialog.unread_count = if (dialog.top_message <= seen) 0 else minOf(dialog.unread_count, dialog.top_message - seen)
++        }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/ghost/SlideGhostActivity.kt b/TMessagesProj/src/main/java/com/slidegram/ghost/SlideGhostActivity.kt
+new file mode 100644
+index 00000000..de056e1e
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/ghost/SlideGhostActivity.kt
+@@ -0,0 +1,74 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.ghost
++
++import android.view.View
++import com.exteragram.messenger.preferences.BasePreferencesActivity
++import org.telegram.messenger.LocaleController.formatString
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import org.telegram.ui.ActionBar.AlertDialog
++import org.telegram.ui.Components.UItem
++import org.telegram.ui.Components.UniversalAdapter
++
++/** Settings > Ghost. */
++class SlideGhostActivity : BasePreferencesActivity() {
++
++    private enum class Item { GHOST, MESSAGES, STORIES, ONLINE, TYPING, REPLY, KEEP, BOTS, CLEAR }
++
++    override fun getTitle(): String = getString(R.string.SlideGhost)
++
++    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
++        items.add(uCheck(Item.GHOST, getString(R.string.SlideGhostMode), SlideGhost.enabled, searchable = false))
++        items.add(UItem.asShadow(getString(R.string.SlideGhostModeInfo)))
++        if (SlideGhost.enabled) {
++            items.add(UItem.asHeader(getString(R.string.SlideGhostHide)))
++            items.add(uCheck(Item.MESSAGES, getString(R.string.SlideGhostMessages), SlideGhost.messages, searchable = false))
++            items.add(uCheck(Item.STORIES, getString(R.string.SlideGhostStories), SlideGhost.stories, searchable = false))
++            items.add(uCheck(Item.ONLINE, getString(R.string.SlideGhostOnline), SlideGhost.online, searchable = false))
++            items.add(uCheck(Item.TYPING, getString(R.string.SlideGhostTyping), SlideGhost.typing, searchable = false))
++            items.add(UItem.asShadow(null))
++            if (SlideGhost.messages) {
++                items.add(uCheck(Item.REPLY, getString(R.string.SlideGhostReply), SlideGhost.readOnReply, searchable = false))
++                items.add(UItem.asShadow(getString(R.string.SlideGhostReplyInfo)))
++            }
++        }
++        items.add(UItem.asHeader(getString(R.string.SlideDeleted)))
++        items.add(uCheck(Item.KEEP, getString(R.string.SlideDeletedKeep), SlideDeleted.enabled, searchable = false))
++        if (SlideDeleted.enabled) {
++            items.add(uCheck(Item.BOTS, getString(R.string.SlideDeletedBots), SlideDeleted.withBots, searchable = false))
++        }
++        val count = SlideDeleted.count(currentAccount)
++        if (count > 0) {
++            items.add(UItem.asButton(Item.CLEAR.ordinal + 1, R.drawable.msg_delete, formatString(R.string.SlideDeletedClear, count)).red())
++        }
++        items.add(UItem.asShadow(getString(R.string.SlideDeletedInfo)))
++    }
++
++    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
++        when (Item.entries.getOrNull(item.id - 1)) {
++            Item.GHOST -> toggleBooleanSettingAndRefresh(item) { SlideGhost.enabled = it }
++            Item.MESSAGES -> toggleBooleanSettingAndRefresh(item) { SlideGhost.messages = it }
++            Item.STORIES -> toggleBooleanSettingAndRefresh(item) { SlideGhost.stories = it }
++            Item.ONLINE -> toggleBooleanSettingAndRefresh(item) { SlideGhost.online = it }
++            Item.TYPING -> toggleBooleanSettingAndRefresh(item) { SlideGhost.typing = it }
++            Item.REPLY -> toggleBooleanSettingAndRefresh(item) { SlideGhost.readOnReply = it }
++            Item.KEEP -> toggleBooleanSettingAndRefresh(item) { SlideDeleted.enabled = it }
++            Item.BOTS -> toggleBooleanSettingAndRefresh(item) { SlideDeleted.withBots = it }
++            Item.CLEAR -> showDialog(
++                AlertDialog.Builder(parentActivity ?: return)
++                    .setTitle(getString(R.string.SlideDeleted))
++                    .setMessage(getString(R.string.SlideDeletedClearAsk))
++                    .setPositiveButton(getString(R.string.Delete)) { _, _ ->
++                        SlideDeleted.clear(currentAccount) { if (!isFinished) listView.adapter?.update(true) }
++                    }
++                    .setNegativeButton(getString(R.string.Cancel), null)
++                    .create()
++            )
++            null -> {}
++        }
++    }
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/smooth/SlideFrames.kt b/TMessagesProj/src/main/java/com/slidegram/smooth/SlideFrames.kt
 new file mode 100644
 index 00000000..d2b16644
@@ -9098,6 +9578,119 @@ index 583313b1..7392863c 100644
      }
  
      public static void setPreferredMaxRefreshRate(Window window, float rate) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+index a5cb716f..31728979 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+@@ -14738,6 +14738,7 @@ public class MessagesController extends BaseController implements NotificationCe
+             TLRPC.TL_channels_readMessageContents req = new TLRPC.TL_channels_readMessageContents();
+             req.channel = inputChannel;
+             req.id.add(mid);
++            com.slidegram.ghost.SlideGhost.allow(req);
+             getConnectionsManager().sendRequest(req, (response, error) -> {
+                 if (newTaskId != 0) {
+                     getMessagesStorage().removePendingTask(newTaskId);
+@@ -14746,6 +14747,7 @@ public class MessagesController extends BaseController implements NotificationCe
+         } else {
+             TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
+             req.id.add(mid);
++            com.slidegram.ghost.SlideGhost.allow(req);
+             getConnectionsManager().sendRequest(req, (response, error) -> {
+                 if (error == null) {
+                     TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
+@@ -18720,6 +18722,8 @@ public class MessagesController extends BaseController implements NotificationCe
+         LongSparseArray<ArrayList<Integer>> markContentAsReadMessages = null;
+         SparseIntArray markAsReadEncrypted = null;
+         LongSparseArray<ArrayList<Integer>> deletedMessages = null;
++        final boolean keepDeleted = com.slidegram.ghost.SlideDeleted.getEnabled();
++        final LongSparseArray<ArrayList<Integer>> deletedToKeep = new LongSparseArray<>();
+         LongSparseArray<ArrayList<Integer>> deletedQuickReplyMessages = null;
+         LongSparseArray<ArrayList<Integer>> scheduledDeletedMessages = null;
+         LongSparseArray<ArrayList<Integer>> scheduledDeletedMessagesSent = null;
+@@ -19117,6 +19121,13 @@ public class MessagesController extends BaseController implements NotificationCe
+                 dialogs_read_outbox_max.put(dialogId, Math.max(value, update.max_id));
+             } else if (baseUpdate instanceof TL_update.TL_updateDeleteMessages) {
+                 TL_update.TL_updateDeleteMessages update = (TL_update.TL_updateDeleteMessages) baseUpdate;
++                if (keepDeleted) {
++                    if (deletedToKeep.get(0) == null) {
++                        deletedToKeep.put(0, new ArrayList<>());
++                    }
++                    deletedToKeep.get(0).addAll(update.messages);
++                    continue;
++                }
+                 if (deletedMessages == null) {
+                     deletedMessages = new LongSparseArray<>();
+                 }
+@@ -19646,6 +19657,13 @@ public class MessagesController extends BaseController implements NotificationCe
+                 if (BuildVars.LOGS_ENABLED) {
+                     FileLog.d(baseUpdate + " channelId = " + update.channel_id);
+                 }
++                if (keepDeleted) {
++                    if (deletedToKeep.get(-update.channel_id) == null) {
++                        deletedToKeep.put(-update.channel_id, new ArrayList<>());
++                    }
++                    deletedToKeep.get(-update.channel_id).addAll(update.messages);
++                    continue;
++                }
+                 if (deletedMessages == null) {
+                     deletedMessages = new LongSparseArray<>();
+                 }
+@@ -21550,6 +21568,9 @@ public class MessagesController extends BaseController implements NotificationCe
+                 getMessagesStorage().markMessagesContentAsRead(key, arrayList, currentTime2, markContentAsReadMessagesDate);
+             }
+         }
++        if (deletedToKeep.size() != 0) {
++            com.slidegram.ghost.SlideDeleted.onServerDeleted(currentAccount, deletedToKeep);
++        }
+         if (deletedMessages != null) {
+             for (int a = 0, size = deletedMessages.size(); a < size; a++) {
+                 long key = deletedMessages.keyAt(a);
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/NotificationCenter.java b/TMessagesProj/src/main/java/org/telegram/messenger/NotificationCenter.java
+index e3dfb4f0..06936b0f 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/NotificationCenter.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/NotificationCenter.java
+@@ -406,6 +406,7 @@ public class NotificationCenter {
+     public static int pluginCatalogUpdated = totalEvents++;
+     public static int playerColorsChanged = totalEvents++;
+     public static int exportStateChanged = totalEvents++;
++    public static int slideMessagesKept = totalEvents++;
+ 
+     public static boolean alreadyLogged;
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java b/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
+index 55d2cdda..a26761f8 100644
+--- a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
++++ b/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
+@@ -490,7 +490,20 @@ public class ConnectionsManager extends BaseController {
+                 });
+                 return;
+             }
+-            object = modifiedRequest;
++            object = com.slidegram.ghost.SlideGhost.onRequest(currentAccount, modifiedRequest);
++            if (object == null) {
++                // an error, so that nobody looks for the server's counters in the answer
++                final TLRPC.TL_error held = new TLRPC.TL_error();
++                held.text = "SLIDE_GHOST";
++                Utilities.stageQueue.postRunnable(() -> {
++                    if (onComplete != null) {
++                        onComplete.run(null, held);
++                    } else if (onCompleteTimestamp != null) {
++                        onCompleteTimestamp.run(null, held, 0);
++                    }
++                });
++                return;
++            }
+             object = FeedRequestNormalizer.normalize(currentAccount, object);
+ 
+             NativeByteBuffer buffer = new NativeByteBuffer(object.getObjectSize());
+@@ -552,6 +565,7 @@ public class ConnectionsManager extends BaseController {
+                     }
+                     if (resp != null) {
+                         resp.networkType = networkType;
++                        com.slidegram.ghost.SlideGhost.onResponse(currentAccount, resp);
+                     }
+                     if (BuildVars.LOGS_ENABLED) {
+                         FileLog.d("java received " + resp + (error != null ? " error = " + error : "") + " messageId = 0x" + Long.toHexString(requestMsgId));
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
 index 1d14d4e1..b2eaf8e1 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
@@ -9164,6 +9757,81 @@ index 1d14d4e1..b2eaf8e1 100644
          if (!overrideTheme) {
              int backgroundColor = defaultTheme ? 0 : currentColors.get(key_chat_wallpaper);
              int gradientToColor3 = currentColors.get(key_chat_wallpaper_gradient_to3);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+index 40e64228..e6e65169 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+@@ -16730,6 +16730,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+             }
+             currentTimeString = SpannableStringBuilder.valueOf(repeatString);
+         }
++        if (!currentMessageObject.notime && com.slidegram.ghost.SlideDeleted.isDeleted(currentAccount, currentMessageObject.getDialogId(), currentMessageObject.getId())) {
++            currentTimeString = com.slidegram.ghost.SlideDeleted.mark(currentTimeString);
++            additionalDrawableWidth += dp(com.slidegram.ghost.SlideDeleted.WIDTH);
++        }
+         timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));
+         if (additionalDrawableWidth != 0) {
+             timeTextWidth = timeWidth += additionalDrawableWidth;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index 0ba93f84..8a5bf0cd 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -1919,6 +1919,7 @@ public class ChatActivity extends BaseFragment implements
+     private final static int tag_message = 28;
+     private final static int boost_group = 29;
+     private final static int to_beginning = 95;
++    private final static int slide_read = 4210;
+ 
+     private final static int bot_help = 30;
+     private final static int bot_settings = 31;
+@@ -3252,6 +3253,7 @@ public class ChatActivity extends BaseFragment implements
+             .add(NotificationCenter.didLoadSendAsPeers)
+             .add(NotificationCenter.closeChatActivity)
+             .add(NotificationCenter.messagesDeleted)
++            .add(NotificationCenter.slideMessagesKept)
+             .add(NotificationCenter.historyCleared)
+             .add(NotificationCenter.messageReceivedByServer)
+             .add(NotificationCenter.messageReceivedByAck)
+@@ -4373,6 +4375,9 @@ public class ChatActivity extends BaseFragment implements
+                     } else {
+                         getNotificationCenter().postNotificationName(NotificationCenter.openBoostForUsersDialog, dialog_id);
+                     }
++                } else if (id == slide_read) {
++                    com.slidegram.ghost.SlideGhost.readNow(currentAccount, dialog_id);
++                    BulletinFactory.of(ChatActivity.this).createSimpleBulletin(R.raw.contact_check, LocaleController.getString(R.string.SlideGhostReadDone)).show();
+                 } else if (id == to_beginning) {
+                     scrollToMessageId(1, 0, false, 0, true, 0);
+                 } else if (id == show_pinned) {
+@@ -4854,6 +4859,9 @@ public class ChatActivity extends BaseFragment implements
+             }
+             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
+             updateTranslateItemVisibility();
++            if (com.slidegram.ghost.SlideGhost.hidesReading(currentAccount, dialog_id)) {
++                headerItem.lazilyAddSubItem(slide_read, R.drawable.msg_markread, LocaleController.getString(R.string.SlideGhostRead));
++            }
+             headerItem.lazilyAddSubItem(to_beginning, R.drawable.msg_to_beginning, LocaleController.getString(R.string.ToBeginning));
+ 
+             boolean allowShowPinned = currentChat != null ? (ChatObject.canUserDoAction(currentChat, ChatObject.ACTION_PIN) || ChatObject.isChannel(currentChat)) : (currentEncryptedChat == null ? (currentUser != null) : false);
+@@ -26146,6 +26154,19 @@ public class ChatActivity extends BaseFragment implements
+                     }
+                 }
+             }
++        } else if (id == NotificationCenter.slideMessagesKept) {
++            final long did = (Long) args[0];
++            final ArrayList<Integer> ids = (ArrayList<Integer>) args[1];
++            if (did != 0 && did != dialog_id && did != mergeDialogId || chatAdapter == null) {
++                return;
++            }
++            for (int a = 0, N = messages.size(); a < N; a++) {
++                final MessageObject message = messages.get(a);
++                if (message != null && (ids != null ? ids.contains(message.getId()) : com.slidegram.ghost.SlideDeleted.isDeleted(currentAccount, message.getDialogId(), message.getId()))) {
++                    message.forceUpdate = true;
++                    chatAdapter.updateRowWithMessageObject(message, false, false);
++                }
++            }
+         } else if (id == NotificationCenter.messagesReadContent) {
+             long did = (Long) args[0];
+             if (did != dialog_id && (ChatObject.isChannel(currentChat) || did != 0)) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java
 index 489a06af..a0b1e52d 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java
@@ -9217,10 +9885,10 @@ index 7a1aa408..8782cad9 100644
          if (onResumeStaticCallback != null) {
              onResumeStaticCallback.run();
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-index 8cc29bd8..b2902466 100644
+index 8cc29bd8..8c43cc38 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-@@ -852,7 +852,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -852,7 +852,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              items.add(UItem.asShadow(null));
          }
  
@@ -9228,13 +9896,17 @@ index 8cc29bd8..b2902466 100644
 +        items.add(SettingCell.Factory.of(-1, 0xFFA47AF0, 0xFFA47AF0, Theme.isCurrentThemeMonet() ? R.drawable.ic_foreground_solid : R.drawable.ic_foreground, getString(R.string.Preferences)));
 +        items.add(SettingCell.Factory.of(30, 0xFFF0719B, 0xFF8A5CF0, R.drawable.settings_themes, getString(R.string.SlideThemes), getString(R.string.SlideThemesSubtitle)));
 +        items.add(SettingCell.Factory.of(31, 0xFF39C6B0, 0xFF2790E0, R.drawable.settings_smooth, getString(R.string.SlideSmooth), getString(R.string.SlideSmoothSubtitle)));
++        items.add(SettingCell.Factory.of(32, 0xFF8E8E96, 0xFF55555E, R.drawable.settings_ghost, getString(R.string.SlideGhost), getString(R.string.SlideGhostSubtitle)));
  
          items.add(UItem.asShadow(null));
  
-@@ -994,6 +996,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -994,6 +997,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              case -1:
                  presentSettingFragment(new MainPreferencesActivity());
                  break;
++            case 32:
++                presentSettingFragment(new com.slidegram.ghost.SlideGhostActivity());
++                break;
 +            case 31:
 +                presentSettingFragment(new com.slidegram.smooth.SlideSmoothActivity());
 +                break;
@@ -12354,6 +13026,23 @@ index ff4261ba..5faac1e8 100644
              <aapt:attr name="android:fillColor">
                  <gradient
                      android:type="linear"
+diff --git a/TMessagesProj/src/main/res/drawable/settings_ghost.xml b/TMessagesProj/src/main/res/drawable/settings_ghost.xml
+new file mode 100644
+index 00000000..d3b950cb
+--- /dev/null
++++ b/TMessagesProj/src/main/res/drawable/settings_ghost.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#FFFFFF"
++        android:fillType="evenOdd"
++        android:pathData="M12,3C7.9,3 4.8,6.1 4.8,10.2L4.8,19.6C4.8,20.6 5.9,21.1 6.7,20.5L8,19.5C8.4,19.2 8.9,19.2 9.3,19.5L11.2,20.9C11.7,21.3 12.3,21.3 12.8,20.9L14.7,19.5C15.1,19.2 15.6,19.2 16,19.5L17.3,20.5C18.1,21.1 19.2,20.6 19.2,19.6L19.2,10.2C19.2,6.1 16.1,3 12,3ZM9.3,12.3A1.5,1.8 0,1 1,9.3 8.7A1.5,1.8 0,1 1,9.3 12.3ZM14.7,12.3A1.5,1.8 0,1 1,14.7 8.7A1.5,1.8 0,1 1,14.7 12.3Z"/>
++</vector>
 diff --git a/TMessagesProj/src/main/res/drawable/settings_smooth.xml b/TMessagesProj/src/main/res/drawable/settings_smooth.xml
 new file mode 100644
 index 00000000..52d2ae71
@@ -12393,10 +13082,10 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..ff431af9 100644
+index 9107df3f..950c5687 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
-@@ -1414,4 +1414,37 @@
+@@ -1414,4 +1414,56 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -12433,6 +13122,25 @@ index 9107df3f..ff431af9 100644
 +    <string name="SlideSmoothLightInfo">Отключает стекло, размытие и частицы. Помогает больше всего, если приложение подтормаживает.</string>
 +    <string name="SlideSmoothCounter">Показывать FPS</string>
 +    <string name="SlideSmoothCounterInfo">Счётчик вверху экрана: частота экрана, кадры в секунду, время кадра и доля опоздавших кадров. Если на экране ничего не движется, будет «idle». Это нормально, полистайте чаты.</string>
++    <string name="SlideGhost">Призрак</string>
++    <string name="SlideGhostSubtitle">Читать незаметно, хранить удалённое</string>
++    <string name="SlideGhostMode">Режим призрака</string>
++    <string name="SlideGhostModeInfo">Другие не видят, что вы прочитали и посмотрели. Секретные чаты и исчезающие фото и видео работают как обычно.</string>
++    <string name="SlideGhostHide">Что скрывать</string>
++    <string name="SlideGhostMessages">Прочтение сообщений</string>
++    <string name="SlideGhostStories">Просмотр историй</string>
++    <string name="SlideGhostOnline">«В сети»</string>
++    <string name="SlideGhostTyping">«Печатает…»</string>
++    <string name="SlideGhostReply">Отмечать прочитанным, когда отвечаю</string>
++    <string name="SlideGhostReplyInfo">Отметить чат прочитанным можно и вручную: пункт «Отправить прочтение» в меню чата. До этого на других ваших устройствах он останется непрочитанным.</string>
++    <string name="SlideGhostRead">Отправить прочтение</string>
++    <string name="SlideGhostReadDone">Отмечено прочитанным</string>
++    <string name="SlideDeleted">Удалённые сообщения</string>
++    <string name="SlideDeletedKeep">Сохранять удалённые</string>
++    <string name="SlideDeletedBots">И в чатах с ботами</string>
++    <string name="SlideDeletedClear">Удалить сохранённые (%1$d)</string>
++    <string name="SlideDeletedClearAsk">Удалить с этого телефона все сохранённые сообщения? Вернуть их не получится.</string>
++    <string name="SlideDeletedInfo">Если кто-то удалит сообщение, у вас оно останется, с корзиной рядом со временем. Сохраняется только то, что успело прийти на этот телефон, и только здесь. Очистка локальной базы удалит и их.</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/colors.xml b/TMessagesProj/src/main/res/values/colors.xml
 index 7f9cb866..bc9c5cfb 100755
@@ -12448,7 +13156,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..3e1843b1 100644
+index 3c57d0cd..963d2f5c 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,7 +12,7 @@
@@ -12460,7 +13168,7 @@ index 3c57d0cd..3e1843b1 100644
      <string name="Preferences">exteraGram Preferences</string>
  
      <!-- Main Menu -->
-@@ -1460,4 +1460,37 @@
+@@ -1460,4 +1460,56 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -12497,6 +13205,25 @@ index 3c57d0cd..3e1843b1 100644
 +    <string name="SlideSmoothLightInfo">Turns off glass, blur and particle effects. Helps most if the app stutters.</string>
 +    <string name="SlideSmoothCounter">Show FPS</string>
 +    <string name="SlideSmoothCounterInfo">A counter at the top of the screen: the screen\'s rate, frames per second, time per frame and the share of late frames. On a still screen it shows “idle”: that is normal, scroll something.</string>
++    <string name="SlideGhost">Ghost</string>
++    <string name="SlideGhostSubtitle">Read unseen, keep deleted messages</string>
++    <string name="SlideGhostMode">Ghost mode</string>
++    <string name="SlideGhostModeInfo">Others do not see what you read or watch. Secret chats and disappearing media work as usual.</string>
++    <string name="SlideGhostHide">What to hide</string>
++    <string name="SlideGhostMessages">Reading messages</string>
++    <string name="SlideGhostStories">Viewing stories</string>
++    <string name="SlideGhostOnline">Being online</string>
++    <string name="SlideGhostTyping">Typing</string>
++    <string name="SlideGhostReply">Mark as read when I reply</string>
++    <string name="SlideGhostReplyInfo">You can also mark a chat as read yourself: “Send read receipt” in its menu. Until then it stays unread on your other devices.</string>
++    <string name="SlideGhostRead">Send read receipt</string>
++    <string name="SlideGhostReadDone">Marked as read</string>
++    <string name="SlideDeleted">Deleted messages</string>
++    <string name="SlideDeletedKeep">Keep deleted messages</string>
++    <string name="SlideDeletedBots">In chats with bots too</string>
++    <string name="SlideDeletedClear">Remove kept messages (%1$d)</string>
++    <string name="SlideDeletedClearAsk">Remove all kept messages from this phone? This cannot be undone.</string>
++    <string name="SlideDeletedInfo">A message that someone deletes stays with you, with a bin next to its time. Only messages that reached this phone before the deletion are kept, and only here. Clearing the local database removes them.</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/strings.xml b/TMessagesProj/src/main/res/values/strings.xml
 index 0a4eef0f..637c971f 100644
