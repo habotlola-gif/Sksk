@@ -7332,12 +7332,144 @@ index 00000000..25645ac4
 +        const val RATE_ID = 1000
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideCover.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideCover.kt
+new file mode 100644
+index 00000000..387117aa
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideCover.kt
+@@ -0,0 +1,126 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.space
++
++import android.annotation.SuppressLint
++import android.app.Activity
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Paint
++import android.graphics.RenderEffect
++import android.graphics.Shader
++import android.os.Build
++import android.os.SystemClock
++import android.view.Gravity
++import android.view.MotionEvent
++import android.view.View
++import android.view.ViewGroup
++import android.widget.FrameLayout
++import android.widget.LinearLayout
++import android.widget.TextView
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dp
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import org.telegram.ui.Components.LayoutHelper
++import org.telegram.ui.Components.RLottieImageView
++
++/**
++ * What the second side looks like from outside, in the list of recent apps and right after coming back from it: an app
++ * that is busy updating. Three taps on the duck ask for the password; otherwise the "update" ends in the first side.
++ */
++@SuppressLint("ViewConstructor", "ClickableViewAccessibility")
++class SlideCover private constructor(activity: Activity, private val behind: View, private val onSecret: () -> Unit) : FrameLayout(activity) {
++
++    private var taps = 0
++    private var lastTap = 0L
++    private val duck = RLottieImageView(activity)
++
++    init {
++        elevation = 900f
++        // without blur (before Android 12) nothing of the chats may show through
++        setBackgroundColor(if (Build.VERSION.SDK_INT >= 31) 0xB80B0B0D.toInt() else 0xFF0B0B0D.toInt())
++
++        val column = LinearLayout(activity).apply {
++            orientation = LinearLayout.VERTICAL
++            gravity = Gravity.CENTER_HORIZONTAL
++        }
++        duck.setAutoRepeat(true)
++        duck.setAnimation(R.raw.utyan_cache, 150, 150)
++        duck.setOnClickListener { tap() }
++        column.addView(duck, LayoutHelper.createLinear(150, 150, Gravity.CENTER_HORIZONTAL))
++        column.addView(TextView(activity).apply {
++            text = getString(R.string.SlideCoverTitle)
++            setTextColor(Color.WHITE)
++            textSize = 20f
++            typeface = AndroidUtilities.bold()
++            gravity = Gravity.CENTER
++        }, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 18, 32, 0))
++        column.addView(TextView(activity).apply {
++            text = getString(R.string.SlideCoverText)
++            setTextColor(0xB3FFFFFF.toInt())
++            textSize = 15f
++            gravity = Gravity.CENTER
++        }, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 6, 32, 0))
++        column.addView(Bar(activity), LayoutHelper.createLinear(180, 4, Gravity.CENTER_HORIZONTAL, 0, 22, 0, 0))
++        addView(column, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER))
++    }
++
++    private fun tap() {
++        val now = SystemClock.uptimeMillis()
++        taps = if (now - lastTap < 700) taps + 1 else 1
++        lastTap = now
++        if (taps >= 3) {
++            taps = 0
++            onSecret()
++        }
++    }
++
++    /** The last tap is recent: more may follow, so the "update" should not end this very moment. */
++    val touched: Boolean get() = SystemClock.uptimeMillis() - lastTap < 900
++
++    override fun onTouchEvent(event: MotionEvent?) = true
++
++    override fun onAttachedToWindow() {
++        super.onAttachedToWindow()
++        if (Build.VERSION.SDK_INT >= 31) {
++            behind.setRenderEffect(RenderEffect.createBlurEffect(dp(26f).toFloat(), dp(26f).toFloat(), Shader.TileMode.CLAMP))
++        }
++        duck.playAnimation()
++    }
++
++    fun remove() {
++        if (Build.VERSION.SDK_INT >= 31) behind.setRenderEffect(null)
++        (parent as? ViewGroup)?.removeView(this)
++    }
++
++    /** A light that runs along a thin line and never gets anywhere. */
++    private class Bar(activity: Activity) : View(activity) {
++        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
++
++        override fun onDraw(canvas: Canvas) {
++            val w = width.toFloat(); val h = height.toFloat()
++            paint.color = 0x33FFFFFF
++            canvas.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, paint)
++            val t = SystemClock.uptimeMillis() % 1400 / 1400f
++            val ease = t * t * (3 - 2 * t)
++            val left = w * (-.4f + 1.4f * ease)
++            canvas.clipRect(0f, 0f, w, h)
++            paint.color = 0xF2FFFFFF.toInt()
++            canvas.drawRoundRect(maxOf(0f, left), 0f, minOf(w, left + w * .4f), h, h / 2, h / 2, paint)
++            postInvalidateOnAnimation()
++        }
++    }
++
++    companion object {
++        fun attach(activity: Activity, onSecret: () -> Unit): SlideCover {
++            val content = activity.findViewById<ViewGroup>(android.R.id.content)
++            val cover = SlideCover(activity, content, onSecret)
++            (activity.window.decorView as ViewGroup).addView(cover, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
++            return cover
++        }
++    }
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideDarkActivity.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideDarkActivity.kt
 new file mode 100644
-index 00000000..5fe3e9d6
+index 00000000..bb5c5e8d
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideDarkActivity.kt
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,238 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -7358,16 +7490,25 @@ index 00000000..5fe3e9d6
 +import android.os.IBinder
 +import android.os.Looper
 +import android.os.Process
++import android.view.View
 +import android.view.WindowManager
++import android.view.inspector.WindowInspector
 +import androidx.core.content.FileProvider
++import org.telegram.messenger.AndroidUtilities
 +import org.telegram.messenger.ApplicationLoader
 +import org.telegram.ui.LaunchActivity
 +
-+/** The app itself, shown from the second side. Closes as soon as it is out of sight. */
++/**
++ * The app itself, shown from the second side. A dark screen or a minute or two out of sight close it; when it is only
++ * put aside, it hides behind [SlideCover].
++ */
 +class SlideDarkActivity : LaunchActivity() {
 +
 +    private val handler = Handler(Looper.getMainLooper())
 +    private val lock = Runnable { if (!isFinishing) finish() }
++    private var cover: SlideCover? = null
++    private var stopped = false
++    private var asking = false
 +
 +    /** We opened something ourselves: a picker, the camera, a browser. */
 +    private var away = false
@@ -7376,22 +7517,34 @@ index 00000000..5fe3e9d6
 +        override fun onReceive(context: Context?, intent: Intent?) = lock.run()
 +    }
 +
++    /** The "update" is over: on to the first side. */
++    private val updated = object : Runnable {
++        override fun run() {
++            if (cover == null || asking || isFinishing) return
++            if (cover?.touched == true) {
++                handler.postDelayed(this, 500)
++                return
++            }
++            fade = true
++            finish()
++        }
++    }
++    private var fade = false
++
 +    override fun attachBaseContext(base: Context) = super.attachBaseContext(SlideSpace.wrap(base))
 +
 +    override fun onCreate(savedInstanceState: Bundle?) {
 +        alive++
 +        super.onCreate(savedInstanceState)
-+        if (Build.VERSION.SDK_INT >= 33) {
-+            setRecentsScreenshotEnabled(false)
-+        } else {
-+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-+        }
 +        registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF))
 +        if (savedInstanceState == null) {
 +            val metrics = resources.displayMetrics
 +            val x = intent.getFloatExtra(SlideDoor.EXTRA_X, metrics.widthPixels / 2f)
 +            val y = intent.getFloatExtra(SlideDoor.EXTRA_Y, metrics.heightPixels / 4f)
 +            SlideFlood.attach(this, x, y, Color.BLACK).reveal()
++        } else {
++            // brought back by the system: nobody has entered a password for this one
++            lock.run()
 +        }
 +    }
 +
@@ -7403,30 +7556,108 @@ index 00000000..5fe3e9d6
 +        }
 +    }
 +
++    /**
++     * The focus goes as soon as the finger starts to swipe the app away, before the system takes its picture for the
++     * list of recent apps. Our own dialogs take it too, and those are not a reason to hide.
++     */
++    override fun onWindowFocusChanged(hasFocus: Boolean) {
++        super.onWindowFocusChanged(hasFocus)
++        if (hasFocus) {
++            away = false
++            if (!stopped && !asking) uncover()
++        } else if (!away && !isFinishing) {
++            window.decorView.post { if (!hasWindowFocus() && !ownWindowOpen()) cover() }
++        }
++    }
++
++    /** Dialogs, menus and sheets of ours that lie over the activity. */
++    private fun ownWindows(): List<View> =
++        if (Build.VERSION.SDK_INT < 29) emptyList()
++        else WindowInspector.getGlobalWindowViews().filter { it !== window.decorView && it.visibility == View.VISIBLE }
++
++    /** Whether the focus went to one of them; where the system can't tell, [onPause] does the hiding. */
++    private fun ownWindowOpen(): Boolean = Build.VERSION.SDK_INT < 29 || ownWindows().any {
++        val params = it.layoutParams as? WindowManager.LayoutParams
++        params != null && params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
++    }
++
++    private var hiddenWindows = emptyList<View>()
++
++    private fun cover() {
++        if (cover != null || isFinishing) return
++        AndroidUtilities.hideKeyboard(currentFocus)
++        cover = SlideCover.attach(this) {
++            handler.removeCallbacks(updated)
++            asking = true
++            SlideDoor.askPassword(this, onCancel = {
++                asking = false
++                handler.post(updated)
++            }) {
++                asking = false
++                stopped = false
++                uncover()
++            }
++        }
++    }
++
++    private fun uncover() {
++        handler.removeCallbacks(updated)
++        cover?.remove()
++        cover = null
++        hiddenWindows.forEach { it.visibility = View.VISIBLE }
++        hiddenWindows = emptyList()
++    }
++
++    override fun onPause() {
++        super.onPause()
++        if (away || isFinishing) return
++        cover()
++        if (!asking) ownWindows().let { open ->
++            open.forEach { it.visibility = View.INVISIBLE }
++            hiddenWindows = hiddenWindows + open
++        }
++    }
++
 +    override fun onResume() {
 +        super.onResume()
-+        away = false
 +        handler.removeCallbacks(lock)
++        if (stopped && cover != null && !asking) {
++            handler.removeCallbacks(updated)
++            handler.postDelayed(updated, 3200)
++        } else {
++            if (away) stopped = false
++            // a link back into the app pauses it without taking the focus
++            if (!stopped && !asking && hasWindowFocus()) uncover()
++        }
++        away = false
 +    }
 +
 +    override fun onStop() {
 +        super.onStop()
 +        if (isFinishing || isChangingConfigurations || Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode) return
-+        // time to pick a photo or read a page, but not to forget the phone with this side open
-+        if (away) handler.postDelayed(lock, 120_000) else lock.run()
++        stopped = !away
++        handler.removeCallbacks(updated)
++        if (asking) {
++            // nobody finished typing the password, and the question itself would give the place away
++            lock.run()
++            return
++        }
++        handler.postDelayed(lock, 120_000)
 +    }
 +
 +    @Deprecated("Deprecated in Java")
 +    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
 +        val target = SlideDoor.redirect(this, intent) ?: intent
-+        away = target.component?.className != SlideDarkActivity::class.java.name
++        // what opens over this very screen and comes back to it; anything else means the app is being left
++        away = target.component?.className != SlideDarkActivity::class.java.name &&
++            (requestCode >= 0 || target.hasExtra("android.support.customtabs.extra.SESSION"))
 +        super.startActivityForResult(target, requestCode, options)
 +    }
 +
 +    override fun finish() {
 +        super.finish()
 +        @Suppress("DEPRECATION")
-+        overridePendingTransition(0, 0)
++        overridePendingTransition(0, if (fade) android.R.anim.fade_out else 0)
 +    }
 +
 +    override fun onDestroy() {
@@ -7479,10 +7710,10 @@ index 00000000..5fe3e9d6
 +class SlideVaultProvider : FileProvider()
 diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideDoor.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideDoor.kt
 new file mode 100644
-index 00000000..8eaefdd7
+index 00000000..dc5ff178
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideDoor.kt
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,271 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -7506,6 +7737,7 @@ index 00000000..8eaefdd7
 +import android.view.ViewGroup
 +import android.view.inputmethod.EditorInfo
 +import android.widget.FrameLayout
++import android.widget.Toast
 +import org.telegram.messenger.AndroidUtilities
 +import org.telegram.messenger.LocaleController.formatString
 +import org.telegram.messenger.LocaleController.getString
@@ -7554,45 +7786,51 @@ index 00000000..8eaefdd7
 +        warmUp(activity)
 +        val open = { enter(activity, x, y) }
 +        if (SlideVault.exists(SlideSpace.real)) {
-+            prompt(fragment, getString(R.string.SlideDoorPassword), null, onCancel = { coolDown(activity) }) { dialog, field, text ->
-+                val wait = SlideVault.wait(SlideSpace.real)
-+                if (wait > 0) {
-+                    BulletinFactory.of(fragment).createErrorBulletin(formatString(R.string.SlideDoorWait, wait)).show()
-+                    return@prompt
-+                }
-+                field.isEnabled = false
-+                Utilities.globalQueue.postRunnable {
-+                    val right = SlideVault.check(SlideSpace.real, text)
-+                    AndroidUtilities.runOnUIThread {
-+                        field.isEnabled = true
-+                        if (right) {
-+                            dialog.setOnDismissListener(null)
-+                            AndroidUtilities.hideKeyboard(field)
-+                            dialog.dismiss()
-+                            open()
-+                        } else {
-+                            field.setText("")
-+                            AndroidUtilities.shakeViewSpring(field, 4f)
-+                            field.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-+                        }
-+                    }
-+                }
-+            }
++            askPassword(activity, onCancel = { coolDown(activity) }, onRight = open)
 +        } else {
 +            newPassword(fragment, onCancel = { coolDown(activity) }, done = open)
 +        }
 +    }
 +
++    fun askPassword(activity: Activity, onCancel: () -> Unit, onRight: () -> Unit) {
++        prompt(activity, getString(R.string.SlideDoorPassword), null, onCancel) { dialog, field, text ->
++            val wait = SlideVault.wait(SlideSpace.real)
++            if (wait > 0) {
++                field.setText("")
++                Toast.makeText(activity, formatString(R.string.SlideDoorWait, wait), Toast.LENGTH_SHORT).show()
++                return@prompt
++            }
++            field.isEnabled = false
++            Utilities.globalQueue.postRunnable {
++                val right = SlideVault.check(SlideSpace.real, text)
++                AndroidUtilities.runOnUIThread {
++                    field.isEnabled = true
++                    if (right) {
++                        dialog.setOnDismissListener(null)
++                        AndroidUtilities.hideKeyboard(field)
++                        dialog.dismiss()
++                        onRight()
++                    } else {
++                        field.setText("")
++                        AndroidUtilities.shakeViewSpring(field, 4f)
++                        field.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
++                    }
++                }
++            }
++        }
++    }
++
 +    /** Asks for a new password twice and stores it. */
 +    fun newPassword(fragment: BaseFragment, onCancel: () -> Unit = {}, done: () -> Unit) {
-+        prompt(fragment, getString(R.string.SlideDoorNew), getString(R.string.SlideDoorNewInfo), onCancel) { first, field, text ->
++        val activity = fragment.parentActivity ?: return
++        prompt(activity, getString(R.string.SlideDoorNew), getString(R.string.SlideDoorNewInfo), onCancel) { first, field, text ->
 +            if (text.length < 4) {
 +                AndroidUtilities.shakeViewSpring(field, 4f)
 +                return@prompt
 +            }
 +            first.setOnDismissListener(null)
 +            first.dismiss()
-+            prompt(fragment, getString(R.string.SlideDoorRepeat), null, onCancel) { second, again, repeated ->
++            prompt(activity, getString(R.string.SlideDoorRepeat), null, onCancel) { second, again, repeated ->
 +                if (repeated != text) {
 +                    again.setText("")
 +                    AndroidUtilities.shakeViewSpring(again, 4f)
@@ -7610,8 +7848,7 @@ index 00000000..8eaefdd7
 +        }
 +    }
 +
-+    private fun prompt(fragment: BaseFragment, title: String, message: String?, onCancel: () -> Unit, onText: (AlertDialog, EditTextBoldCursor, String) -> Unit) {
-+        val activity = fragment.parentActivity ?: return
++    private fun prompt(activity: Activity, title: String, message: String?, onCancel: () -> Unit, onText: (AlertDialog, EditTextBoldCursor, String) -> Unit) {
 +        val field = EditTextBoldCursor(activity).apply {
 +            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
 +            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
@@ -7711,6 +7948,9 @@ index 00000000..8eaefdd7
 +                val intent = Intent(activity, SlideDarkActivity::class.java).putExtra(EXTRA_X, x).putExtra(EXTRA_Y, y)
 +                @Suppress("DEPRECATION")
 +                activity.startActivityForResult(intent, REQUEST, ActivityOptions.makeCustomAnimation(activity, 0, 0).toBundle())
++                // from here on the screen itself keeps the process; a bound service would bring it back after closing
++                val used = warm
++                AndroidUtilities.runOnUIThread({ if (warm === used) coolDown(activity) }, 6000)
 +            }
 +        }
 +    }
@@ -14785,7 +15025,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..bc8ba567 100644
+index 9107df3f..df4967da 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -14797,7 +15037,7 @@ index 9107df3f..bc8ba567 100644
  
      <!-- Главное меню -->
      <string name="Links">Ссылки</string>
-@@ -1414,4 +1414,68 @@
+@@ -1414,4 +1414,70 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -14863,8 +15103,10 @@ index 9107df3f..bc8ba567 100644
 +    <string name="SlideDoorChanged">Пароль изменён</string>
 +    <string name="SlideDoorWipe">Удалить вторую сторону</string>
 +    <string name="SlideDoorWipeAsk">Удалить с этого телефона аккаунты, чаты и файлы второй стороны? На серверах Telegram они останутся, но войти придётся заново.</string>
-+    <string name="SlideDoorInfo">Эта сторона сама закрывается, когда вы выходите из приложения или гаснет экран. Обратно ведут три нажатия на иконку. Уведомлений здесь нет, звонки не работают, в галерею ничего не сохраняется.</string>
++    <string name="SlideDoorInfo">Эта сторона сама закрывается, когда гаснет экран. Если её свернуть, она притворится, что обновляется: трижды нажмите на утку за три секунды, чтобы вернуться, иначе откроется первая сторона. Обратно ведут три нажатия на иконку. Уведомлений здесь нет, звонки не работают, в галерею ничего не сохраняется.</string>
 +    <string name="SlideDoorNoGallery">На этой стороне сохранение в галерею отключено</string>
++    <string name="SlideCoverTitle">Подождите немного</string>
++    <string name="SlideCoverText">Идёт обновление…</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/colors.xml b/TMessagesProj/src/main/res/values/colors.xml
 index 7f9cb866..bc9c5cfb 100755
@@ -14880,7 +15122,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..7a0f9ef8 100644
+index 3c57d0cd..c9f10110 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -14894,7 +15136,7 @@ index 3c57d0cd..7a0f9ef8 100644
  
      <!-- Main Menu -->
      <string name="Links">Links</string>
-@@ -1460,4 +1460,68 @@
+@@ -1460,4 +1460,70 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -14960,8 +15202,10 @@ index 3c57d0cd..7a0f9ef8 100644
 +    <string name="SlideDoorChanged">Password changed</string>
 +    <string name="SlideDoorWipe">Delete the second side</string>
 +    <string name="SlideDoorWipeAsk">Delete the accounts, chats and files of the second side from this phone? They stay on Telegram\'s servers, but you will have to log in again.</string>
-+    <string name="SlideDoorInfo">This side closes by itself when you leave the app or the screen turns off. Three taps on the icon lead back. There are no notifications here, calls do not work, and nothing is saved to the gallery.</string>
++    <string name="SlideDoorInfo">This side closes by itself when the screen turns off. Put aside, it pretends to be updating: tap the duck three times within three seconds to come back, or the first side opens. Three taps on the icon lead back. There are no notifications here, calls do not work, and nothing is saved to the gallery.</string>
 +    <string name="SlideDoorNoGallery">Saving to the gallery is off on this side</string>
++    <string name="SlideCoverTitle">Please wait a moment</string>
++    <string name="SlideCoverText">Updating…</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/strings.xml b/TMessagesProj/src/main/res/values/strings.xml
 index 0a4eef0f..637c971f 100644
