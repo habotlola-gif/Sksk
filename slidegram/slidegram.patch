@@ -22,6 +22,25 @@ index 00000000..653e0392
 @@ -0,0 +1 @@
 +<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108"><path fill="#fff" d="M70.10 40.98A2.41 2.41 0 0 0 67.01 37.88L34.09 49.88A2.78 2.78 0 0 0 34.23 55.16L45.27 58.50A6.57 6.57 0 0 1 49.68 62.99L52.70 73.63A2.87 2.87 0 0 0 58.15 73.83Z"/></svg>
 \ No newline at end of file
+diff --git a/TMessagesProj/build.gradle b/TMessagesProj/build.gradle
+index adf49adb..51346689 100644
+--- a/TMessagesProj/build.gradle
++++ b/TMessagesProj/build.gradle
+@@ -296,8 +296,13 @@ androidComponents {
+         def abiVersionCode = abiConfig.containsKey(apiFlavorName) ? abiConfig[apiFlavorName][1] : 9
+         def baseVersionCode = android.defaultConfig.versionCode
+ 
++        // the profiles were recorded for the universal build; the code is the same in the single-ABI ones
++        if (variant.buildType == "release" && apiFlavorName != "afat") {
++            variant.sources.baselineProfiles?.addStaticSourceDirectory("src/${appTypeFlavorName}AfatRelease/generated/baselineProfiles")
++        }
++
+         variant.outputs.each { output ->
+-            output.outputFileName.set("exteraGram-${appTypeFlavorName}-${buildTypePrefix}${abi}-${formattedDate}.apk")
++            output.outputFileName.set("Slidegram-${appTypeFlavorName}-${buildTypePrefix}${abi}-${formattedDate}.apk")
+             output.versionCode.set(baseVersionCode * (isPmBuild == "true" ? 100 : 10) + abiVersionCode)
+         }
+     }
 diff --git a/TMessagesProj/google-services.json b/TMessagesProj/google-services.json
 index 57aef574..6f351603 100644
 --- a/TMessagesProj/google-services.json
@@ -4629,6 +4648,14 @@ index 00000000..e2a29086
 +windowBackgroundWhiteLinkSelection=859094751
 +windowBackgroundWhiteLinkText=-14568747
 +windowBackgroundWhiteValueText=-530789402
+diff --git a/TMessagesProj/src/main/baselineProfiles/slidegram.txt b/TMessagesProj/src/main/baselineProfiles/slidegram.txt
+new file mode 100644
+index 00000000..0d0c3c4e
+--- /dev/null
++++ b/TMessagesProj/src/main/baselineProfiles/slidegram.txt
+@@ -0,0 +1,2 @@
++HSPLcom/slidegram/**->**(**)**
++Lcom/slidegram/**;
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/OtherPreferencesActivity.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/OtherPreferencesActivity.kt
 index 3ef2e12c..b32244a3 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/OtherPreferencesActivity.kt
@@ -4654,12 +4681,595 @@ index 3ef2e12c..b32244a3 100644
          items.add(UItem.asHeader("Google"))
          items.add(uCheck(OtherItem.CRASHLYTICS, "Crashlytics", useGoogleCrashlytics, icon = R.drawable.msg_report, linkAlias = "crashlytics"))
          items.add(uCheck(OtherItem.ANALYTICS, "Analytics", useGoogleAnalytics, icon = R.drawable.msg_data, linkAlias = "analytics"))
+diff --git a/TMessagesProj/src/main/java/com/slidegram/smooth/SlideFrames.kt b/TMessagesProj/src/main/java/com/slidegram/smooth/SlideFrames.kt
+new file mode 100644
+index 00000000..d2b16644
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/smooth/SlideFrames.kt
+@@ -0,0 +1,169 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.smooth
++
++import android.annotation.SuppressLint
++import android.app.Activity
++import android.graphics.Canvas
++import android.graphics.Paint
++import android.graphics.Typeface
++import android.os.Build
++import android.os.Handler
++import android.os.HandlerThread
++import android.os.SystemClock
++import android.view.FrameMetrics
++import android.view.Gravity
++import android.view.View
++import android.view.ViewGroup
++import android.view.Window
++import android.widget.FrameLayout
++import com.slidegram.themes.SceneQuality
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dp
++import org.telegram.messenger.AndroidUtilities.dpf2
++import java.util.Locale
++import kotlin.math.max
++import kotlin.math.roundToInt
++
++/** Measures the real frames of the window: feeds the counter on the screen and the quality of living backgrounds. */
++object SlideFrames {
++
++    private val handler by lazy { Handler(HandlerThread("slideFrames").apply { start() }.looper) }
++    private var window: Window? = null
++    private var overlay: CounterView? = null
++
++    // the last second, for the counter
++    private val lock = Any()
++    private var frames = 0
++    private var slow = 0
++    private var totalNs = 0L
++
++    // a longer stretch, for the quality
++    private var judged = 0
++    private var judgedSlow = 0
++
++    private val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
++        val total = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
++        if (total > 0 && metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) != 1L) {
++            val refreshNs = (SlideSmooth.refreshTime * 1_000_000).toLong()
++            // the system lets a frame take longer than one refresh; before Android 12 it does not say how much
++            val deadline = if (Build.VERSION.SDK_INT >= 31) max(metrics.getMetric(FrameMetrics.DEADLINE), refreshNs) else refreshNs * 17 / 10
++            val late = total > deadline
++            synchronized(lock) {
++                frames++
++                totalNs += total
++                if (late) slow++
++            }
++            if (SceneQuality.active) {
++                judged++
++                if (late) judgedSlow++
++                if (judged >= 150) {
++                    SceneQuality.judge(judgedSlow / judged.toFloat())
++                    judged = 0
++                    judgedSlow = 0
++                }
++            }
++        }
++    }
++
++    class Sample(val frames: Int, val slow: Int, val averageMs: Float)
++
++    fun take(): Sample = synchronized(lock) {
++        Sample(frames, slow, if (frames == 0) 0f else totalNs / frames / 1_000_000f).also {
++            frames = 0
++            slow = 0
++            totalNs = 0
++        }
++    }
++
++    @JvmStatic
++    fun onResume(activity: Activity) {
++        SlideSmooth.apply(activity.window)
++        SlideSmooth.watch(activity)
++        if (window !== activity.window) {
++            window?.let(::unlisten)
++            window = activity.window
++            try {
++                activity.window.addOnFrameMetricsAvailableListener(listener, handler)
++            } catch (e: Throwable) {
++                window = null
++            }
++        }
++        updateCounter(activity)
++    }
++
++    @JvmStatic
++    fun onPause(activity: Activity) {
++        if (window === activity.window) {
++            unlisten(activity.window)
++            window = null
++        }
++    }
++
++    private fun unlisten(w: Window) = try {
++        w.removeOnFrameMetricsAvailableListener(listener)
++    } catch (_: Throwable) {
++    }
++
++    fun updateCounter(activity: Activity) {
++        val shown = overlay
++        if (shown != null && (!SlideSmooth.counter || shown.context !== activity)) {
++            (shown.parent as? ViewGroup)?.removeView(shown)
++            overlay = null
++        }
++        if (SlideSmooth.counter && overlay == null) {
++            overlay = CounterView(activity).also {
++                activity.addContentView(it, FrameLayout.LayoutParams(dp(196f), dp(22f), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
++                    topMargin = AndroidUtilities.statusBarHeight + dp(1f)
++                })
++            }
++        }
++    }
++
++    @SuppressLint("ViewConstructor")
++    private class CounterView(context: Activity) : View(context) {
++        private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xB3000000.toInt() }
++        private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++            textSize = dpf2(11.5f)
++            typeface = Typeface.MONOSPACE
++            textAlign = Paint.Align.CENTER
++        }
++        private var line = "…"
++        private var since = SystemClock.elapsedRealtime()
++
++        private val tick = object : Runnable {
++            override fun run() {
++                val now = SystemClock.elapsedRealtime()
++                val s = take()
++                val hz = (1000f / SlideSmooth.refreshTime).roundToInt()
++                val fps = (s.frames * 1000f / max(1L, now - since)).roundToInt()
++                since = now
++                val jank = if (s.frames == 0) 0 else s.slow * 100 / s.frames
++                // on a still screen nothing is drawn: a low number there is rest, not lag
++                line = if (fps < 4) "$hz Hz · idle" else String.format(Locale.US, "%d Hz · %d FPS · %.1f ms · %d%%", hz, fps, s.averageMs, jank)
++                text.color = if (fps < 4) 0xFFBBBBBB.toInt() else if (jank < 6) 0xFF7CF29A.toInt() else if (jank < 20) 0xFFFFD166.toInt() else 0xFFFF7B7B.toInt()
++                invalidate()
++                postDelayed(this, 1000)
++            }
++        }
++
++        override fun onAttachedToWindow() {
++            super.onAttachedToWindow()
++            postDelayed(tick, 1000)
++        }
++
++        override fun onDetachedFromWindow() {
++            super.onDetachedFromWindow()
++            removeCallbacks(tick)
++        }
++
++        override fun onDraw(canvas: Canvas) {
++            val r = height / 2f
++            canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, back)
++            canvas.drawText(line, width / 2f, height / 2f - (text.ascent() + text.descent()) / 2, text)
++        }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/smooth/SlideSmooth.kt b/TMessagesProj/src/main/java/com/slidegram/smooth/SlideSmooth.kt
+new file mode 100644
+index 00000000..7f84e6b4
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/smooth/SlideSmooth.kt
+@@ -0,0 +1,133 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.smooth
++
++import android.app.Activity
++import android.content.Context
++import android.hardware.display.DisplayManager
++import android.os.Build
++import android.os.Handler
++import android.os.Looper
++import android.view.Display
++import android.view.Window
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.LiteMode
++import org.telegram.messenger.MessagesController
++import kotlin.math.abs
++import kotlin.math.roundToInt
++
++/**
++ * Asks the system for the screen's high refresh rate.
++ *
++ * Telegram makes this request only when the configuration changes (the phone is turned), so after an ordinary start
++ * the app stays at whatever the system gives an unknown app, which is 60 Hz on many phones.
++ */
++object SlideSmooth {
++
++    private const val KEY_RATE = "slide_refresh_rate"
++    private const val KEY_COUNTER = "slide_fps_counter"
++    private const val KEY_LITE_REMOVED = "slide_smooth_removed"
++
++    /** What costs the graphics chip most: every one of these redraws or blurs a part of the screen on each frame. */
++    private const val HEAVY = LiteMode.FLAG_CHAT_BLUR or LiteMode.FLAG_LIQUID_GLASS or LiteMode.FLAG_CHAT_SCALE or LiteMode.FLAG_PARTICLES or LiteMode.FLAG_CHAT_THANOS
++
++    private val prefs get() = MessagesController.getGlobalMainSettings()
++
++    /** In Hz; zero stands for the highest the screen has. */
++    var rate: Int
++        get() = prefs.getInt(KEY_RATE, 0)
++        set(value) = prefs.edit().putInt(KEY_RATE, value).apply()
++
++    var counter: Boolean
++        get() = prefs.getBoolean(KEY_COUNTER, false)
++        set(value) = prefs.edit().putBoolean(KEY_COUNTER, value).apply()
++
++    var light: Boolean
++        get() = LiteMode.getValue(true) and HEAVY == 0
++        set(value) {
++            if (value) {
++                prefs.edit().putInt(KEY_LITE_REMOVED, LiteMode.getValue(true) and HEAVY).apply()
++                LiteMode.toggleFlag(HEAVY, false)
++            } else {
++                val removed = prefs.getInt(KEY_LITE_REMOVED, 0)
++                LiteMode.toggleFlag(if (removed != 0) removed else HEAVY and LiteMode.FLAG_LIQUID_GLASS.inv(), true)
++            }
++        }
++
++    /** The rates of the current resolution, highest first, without the low ones meant for a still screen. */
++    fun rates(display: Display?): List<Int> = modes(display).map { it.refreshRate.roundToInt() }.filter { it >= 59 }.distinct().sortedDescending()
++
++    private fun modes(display: Display?): List<Display.Mode> {
++        val current = display?.mode ?: return emptyList()
++        return display.supportedModes.filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
++    }
++
++    @JvmStatic
++    fun apply(window: Window?) {
++        window ?: return
++        try {
++            @Suppress("DEPRECATION")
++            val modes = modes(window.windowManager?.defaultDisplay)
++            val wanted = rate
++            val mode = (if (wanted == 0) modes.maxByOrNull { it.refreshRate } else modes.minByOrNull { abs(it.refreshRate - wanted) }) ?: return
++            val params = window.attributes
++            if (params.preferredDisplayModeId != mode.modeId || abs(params.preferredRefreshRate - mode.refreshRate) > .1f) {
++                params.preferredDisplayModeId = mode.modeId
++                params.preferredRefreshRate = mode.refreshRate
++                window.attributes = params
++            }
++            if (Build.VERSION.SDK_INT >= 35) {
++                // otherwise the system judges each view by itself and gives 60 Hz to most of Telegram's animations
++                window.isFrameRatePowerSavingsBalanced = false
++                window.frameRateBoostOnTouchEnabled = true
++            }
++        } catch (e: Throwable) {
++            org.telegram.messenger.FileLog.e(e)
++        }
++    }
++
++    /** For the windows Telegram opens on its own (reactions, stories, picture in picture). */
++    @JvmStatic
++    fun limit(max: Float): Float = try {
++        val wanted = rate
++        if (wanted in 1 until max.toInt()) wanted.toFloat() else max
++    } catch (e: Throwable) {
++        max
++    }
++
++    private var watching = false
++
++    /**
++     * The screen changes its rate after the request above and later on its own, while Telegram reads the rate once at
++     * the start and steps many of its animations by it.
++     */
++    @Suppress("DEPRECATION")
++    fun watch(activity: Activity) {
++        update(activity.windowManager.defaultDisplay)
++        if (watching) return
++        watching = true
++        val manager = activity.applicationContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return
++        manager.registerDisplayListener(object : DisplayManager.DisplayListener {
++            override fun onDisplayAdded(displayId: Int) {}
++            override fun onDisplayRemoved(displayId: Int) {}
++            override fun onDisplayChanged(displayId: Int) {
++                if (displayId == Display.DEFAULT_DISPLAY) update(manager.getDisplay(displayId))
++            }
++        }, Handler(Looper.getMainLooper()))
++    }
++
++    private fun update(display: Display?) {
++        val now = display?.refreshRate ?: return
++        if (now < 20f) return
++        AndroidUtilities.screenRefreshRate = now
++        AndroidUtilities.screenRefreshTime = 1000 / now
++    }
++
++    /** Milliseconds between two refreshes right now. */
++    @JvmStatic
++    val refreshTime: Float
++        get() = AndroidUtilities.screenRefreshTime.takeIf { it in 2f..40f } ?: 16.67f
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/smooth/SlideSmoothActivity.kt b/TMessagesProj/src/main/java/com/slidegram/smooth/SlideSmoothActivity.kt
+new file mode 100644
+index 00000000..25645ac4
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/smooth/SlideSmoothActivity.kt
+@@ -0,0 +1,65 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.smooth
++
++import android.view.View
++import com.exteragram.messenger.preferences.BasePreferencesActivity
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.LocaleController.formatString
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import org.telegram.ui.Components.UItem
++import org.telegram.ui.Components.UniversalAdapter
++
++/** Settings > Smoothness. */
++class SlideSmoothActivity : BasePreferencesActivity() {
++
++    private enum class Item { LIGHT, COUNTER }
++
++    @Suppress("DEPRECATION")
++    private val rates get() = SlideSmooth.rates(parentActivity?.windowManager?.defaultDisplay)
++
++    override fun getTitle(): String = getString(R.string.SlideSmooth)
++
++    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
++        val rates = rates
++        val chosen = SlideSmooth.rate
++        items.add(UItem.asHeader(getString(R.string.SlideSmoothRate)))
++        val top = rates.firstOrNull() ?: 60
++        items.add(UItem.asRadio(RATE_ID, formatString(R.string.SlideSmoothRateMax, top)).setChecked(chosen == 0 || chosen !in rates))
++        for (rate in rates.drop(1)) {
++            items.add(UItem.asRadio(RATE_ID + rate, formatString(R.string.SlideSmoothRateHz, rate)).setChecked(chosen == rate))
++        }
++        items.add(UItem.asShadow(getString(if (rates.size > 1) R.string.SlideSmoothRateInfo else R.string.SlideSmoothRateOnly60)))
++        items.add(uCheck(Item.LIGHT, getString(R.string.SlideSmoothLight), SlideSmooth.light, searchable = false))
++        items.add(UItem.asShadow(getString(R.string.SlideSmoothLightInfo)))
++        items.add(uCheck(Item.COUNTER, getString(R.string.SlideSmoothCounter), SlideSmooth.counter, searchable = false))
++        items.add(UItem.asShadow(getString(R.string.SlideSmoothCounterInfo)))
++    }
++
++    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
++        when {
++            item.id >= RATE_ID -> {
++                SlideSmooth.rate = item.id - RATE_ID
++                AndroidUtilities.checkDisplaySize(context, null)
++                SlideSmooth.apply(parentActivity?.window)
++                listView.adapter?.update(true)
++            }
++            item.id == Item.LIGHT.ordinal + 1 -> {
++                toggleBooleanSettingAndRefresh(item) { SlideSmooth.light = it }
++                showRestartBulletin()
++            }
++            item.id == Item.COUNTER.ordinal + 1 -> toggleBooleanSettingAndRefresh(item) {
++                SlideSmooth.counter = it
++                parentActivity?.let(SlideFrames::updateCounter)
++            }
++        }
++    }
++
++    private companion object {
++        const val RATE_ID = 1000
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt
+new file mode 100644
+index 00000000..117bebf3
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt
+@@ -0,0 +1,192 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes
++
++import android.graphics.Canvas
++import android.graphics.RenderNode
++import android.os.Build
++import android.os.SystemClock
++import android.view.Choreographer
++import android.view.View
++import androidx.annotation.RequiresApi
++import com.slidegram.smooth.SlideSmooth
++import com.slidegram.themes.scene.SlideScene
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.SharedConfig
++import java.util.WeakHashMap
++import kotlin.math.max
++import kotlin.math.roundToInt
++
++/** How much a living background may cost. Starts from the class of the phone and follows what is measured. */
++object SceneQuality {
++
++    private class Level(val fps: Int, val scale: Float)
++
++    private val levels = arrayOf(Level(60, 1f), Level(30, 1f), Level(30, .7f), Level(20, .5f))
++    private const val KEY = "slide_scene_level"
++
++    private var level: Int = -1
++    private var calm = 0
++    private var raises = 0
++
++    @Volatile
++    private var lastFrame = 0L
++
++    /** A background is moving right now. */
++    val active: Boolean get() = SystemClock.uptimeMillis() - lastFrame < 400
++
++    fun touch() {
++        lastFrame = SystemClock.uptimeMillis()
++    }
++
++    private fun current(): Level {
++        if (level < 0) {
++            val first = when (SharedConfig.getDevicePerformanceClass()) {
++                SharedConfig.PERFORMANCE_CLASS_HIGH -> 0
++                SharedConfig.PERFORMANCE_CLASS_AVERAGE -> 1
++                else -> 2
++            }
++            level = MessagesController.getGlobalMainSettings().getInt(KEY, first).coerceIn(levels.indices)
++        }
++        return levels[level]
++    }
++
++    val fps: Int get() = current().fps
++    val scale: Float get() = current().scale
++
++    /** [late] is the share of frames that missed their time while a background was moving. */
++    @Synchronized
++    fun judge(late: Float) {
++        current()
++        if (late > .22f) {
++            calm = 0
++            if (level < levels.lastIndex) store(level + 1)
++        } else if (late < .03f) {
++            // go back up rarely, and give up after two tries: jumping between levels would be worse than a low one
++            if (++calm >= 20 && level > 0 && raises < 2) {
++                raises++
++                calm = 0
++                store(level - 1)
++            }
++        } else {
++            calm = 0
++        }
++    }
++
++    private fun store(value: Int) {
++        level = value
++        MessagesController.getGlobalMainSettings().edit().putInt(KEY, value).apply()
++    }
++}
++
++/**
++ * Wakes the views that show a moving scene, all of them in the same frame and in step with the screen: every n-th
++ * refresh, so the movement stays even at 60, 90 and 120 Hz.
++ */
++object SceneClock : Choreographer.FrameCallback {
++
++    /** Changes when scenes have to be drawn anew. */
++    var tick = 0
++        private set
++
++    private val waiting = WeakHashMap<View, Boolean>()
++    private var scheduled = false
++    private var lastNs = 0L
++
++    private val interval: Float
++        get() {
++            val refresh = SlideSmooth.refreshTime
++            return refresh * max(1, (1000f / SceneQuality.fps / refresh).roundToInt())
++        }
++
++    /** Call from onDraw. [slow] halves the rate, for small or veiled pictures. */
++    fun request(view: View, slow: Boolean) {
++        waiting[view] = slow
++        schedule()
++    }
++
++    private fun schedule() {
++        if (scheduled) return
++        scheduled = true
++        val wait = interval - SlideSmooth.refreshTime * 1.5f
++        Choreographer.getInstance().postFrameCallbackDelayed(this, max(0f, wait).toLong())
++    }
++
++    override fun doFrame(frameTimeNanos: Long) {
++        scheduled = false
++        if (frameTimeNanos - lastNs < (interval - SlideSmooth.refreshTime * .5f) * 1_000_000) {
++            schedule()
++            return
++        }
++        lastNs = frameTimeNanos
++        tick++
++        SceneQuality.touch()
++        val halve = SceneQuality.fps > 40 && tick % 2 == 1
++        val views = waiting.entries.map { it.key to it.value }
++        for ((view, slow) in views) {
++            if (view == null || !view.isAttachedToWindow) {
++                waiting.remove(view)
++            } else if (!(slow && halve)) {
++                waiting.remove(view)
++                view.invalidate()
++            }
++        }
++        if (waiting.isNotEmpty()) schedule()
++    }
++}
++
++/**
++ * Keeps the drawn scene as a texture. When a chat is scrolled the whole window is composed again on every refresh, and
++ * without this the dozens of sprites of a scene would be painted each time, moved or not. It also lets a scene be
++ * painted smaller than the screen on phones that need it.
++ */
++class SceneLayer(private val scene: SlideScene, private val veil: Int = 0) {
++
++    private var node: Any? = null
++    private var tick = -1
++    private var ready = false
++    private var width = 0
++    private var height = 0
++    private var time = Float.NaN
++    private var color = 0
++
++    fun draw(canvas: Canvas, w: Float, h: Float, veil: Int = this.veil) {
++        val t = SlideThemes.timeFor(scene)
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !canvas.isHardwareAccelerated || !scene.isReady || w < 2 || h < 2) {
++            scene.draw(canvas, w, h, t)
++            if (veil != 0) canvas.drawColor(veil)
++            return
++        }
++        drawCached(canvas, w, h, t, veil)
++    }
++
++    @RequiresApi(Build.VERSION_CODES.Q)
++    private fun drawCached(canvas: Canvas, w: Float, h: Float, t: Float, veil: Int) {
++        val scale = if (scene.animated) SceneQuality.scale else 1f
++        val nw = max(1, (w * scale).roundToInt()); val nh = max(1, (h * scale).roundToInt())
++        val n = node as? RenderNode ?: RenderNode("slideScene").also {
++            it.setUseCompositingLayer(true, null)
++            it.clipToBounds = true
++            node = it
++        }
++        val moved = tick != SceneClock.tick && t != time
++        if (moved || !ready || nw != width || nh != height || veil != color || !n.hasDisplayList()) {
++            n.setPosition(0, 0, nw, nh)
++            val c = n.beginRecording(nw, nh)
++            try {
++                scene.draw(c, nw.toFloat(), nh.toFloat(), t)
++                if (veil != 0) c.drawColor(veil)
++            } finally {
++                n.endRecording()
++            }
++            tick = SceneClock.tick; time = t; ready = true; width = nw; height = nh; color = veil
++        }
++        canvas.save()
++        canvas.scale(w / nw, h / nh)
++        canvas.drawRenderNode(n)
++        canvas.restore()
++    }
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideListBackground.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideListBackground.kt
 new file mode 100644
-index 00000000..bc5531cf
+index 00000000..ad3f9012
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideListBackground.kt
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,49 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -4671,6 +5281,7 @@ index 00000000..bc5531cf
 +import android.graphics.Canvas
 +import android.view.View
 +import androidx.core.graphics.ColorUtils
++import com.slidegram.themes.scene.SlideScene
 +import org.telegram.messenger.NotificationCenter
 +import org.telegram.ui.ActionBar.Theme
 +
@@ -4692,21 +5303,28 @@ index 00000000..bc5531cf
 +
 +    override fun didReceivedNotification(id: Int, account: Int, vararg args: Any?) = invalidate()
 +
++    private var layer: SceneLayer? = null
++    private var layerScene: SlideScene? = null
++
 +    override fun onDraw(canvas: Canvas) {
 +        val theme = SlideThemes.current() ?: return
 +        if (!SlideThemes.showInList) return
 +        val scene = theme.scene()
-+        scene.draw(canvas, width.toFloat(), height.toFloat(), SlideThemes.timeFor(scene))
-+        canvas.drawColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhite), if (theme.dark) 0x80 else 0x8C))
++        if (layerScene !== scene) {
++            layerScene = scene
++            layer = SceneLayer(scene)
++        }
++        val veil = ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhite), if (theme.dark) 0x80 else 0x8C)
++        layer?.draw(canvas, width.toFloat(), height.toFloat(), veil)
 +        SlideThemes.scheduleFrame(this, scene, slow = true)
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt
 new file mode 100644
-index 00000000..9a976623
+index 00000000..417edcd0
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,226 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -4740,7 +5358,6 @@ index 00000000..9a976623
 +import org.telegram.messenger.MessagesController
 +import org.telegram.messenger.NotificationCenter
 +import org.telegram.messenger.R
-+import org.telegram.messenger.SharedConfig
 +import org.telegram.ui.ActionBar.Theme
 +import java.util.concurrent.Executors
 +
@@ -4865,11 +5482,15 @@ index 00000000..9a976623
 +
 +    private val started = SystemClock.elapsedRealtime()
 +
++    /**
++     * Not tied to Telegram's own "chat background animation": that one is off by default on phones of the middle class,
++     * and these backgrounds have a switch of their own and adapt to the phone. Real power saving does stop them.
++     */
 +    private val moving: Boolean
-+        get() = animate && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)
++        get() = animate && !LiteMode.isPowerSaverApplied()
 +
 +    fun timeFor(scene: SlideScene): Float =
-+        if (scene.animated && animate && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) {
++        if (scene.animated && moving) {
 +            scene.stillTime + (SystemClock.elapsedRealtime() - started) % 14_400_000L / 1000f
 +        } else {
 +            scene.stillTime
@@ -4877,12 +5498,7 @@ index 00000000..9a976623
 +
 +    /** Asks for the next frame of a view that has just drawn the scene. Stops by itself once the view is not drawn. */
 +    fun scheduleFrame(view: View, scene: SlideScene, slow: Boolean = false) {
-+        if (!scene.isReady) {
-+            view.postInvalidateDelayed(48)
-+        } else if (scene.animated && moving) {
-+            val fast = !slow && SharedConfig.getDevicePerformanceClass() != SharedConfig.PERFORMANCE_CLASS_LOW
-+            view.postInvalidateDelayed(if (fast) 16 else 33)
-+        }
++        if (!scene.isReady || scene.animated && moving) SceneClock.request(view, slow)
 +    }
 +}
 +
@@ -4894,6 +5510,7 @@ index 00000000..9a976623
 +
 +    @Volatile
 +    private var stillReady = false
++    private val layer = SceneLayer(scene)
 +
 +    private fun updateStill() {
 +        if (stillReady || !scene.isReady) return
@@ -4918,7 +5535,7 @@ index 00000000..9a976623
 +        }
 +        canvas.clipRect(b)
 +        canvas.translate(b.left.toFloat(), b.top.toFloat())
-+        scene.draw(canvas, b.width().toFloat(), b.height().toFloat(), SlideThemes.timeFor(scene))
++        layer.draw(canvas, b.width().toFloat(), b.height().toFloat())
 +        canvas.restoreToCount(save)
 +    }
 +
@@ -4936,10 +5553,10 @@ index 00000000..9a976623
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt
 new file mode 100644
-index 00000000..cee260b3
+index 00000000..4d2dfecb
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt
-@@ -0,0 +1,228 @@
+@@ -0,0 +1,235 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -4960,6 +5577,7 @@ index 00000000..cee260b3
 +import android.view.View
 +import android.view.ViewGroup
 +import com.exteragram.messenger.preferences.BasePreferencesActivity
++import com.slidegram.themes.scene.SlideScene
 +import org.telegram.messenger.AndroidUtilities
 +import org.telegram.messenger.AndroidUtilities.dp
 +import org.telegram.messenger.AndroidUtilities.dpf2
@@ -5092,6 +5710,8 @@ index 00000000..cee260b3
 +    private class Card(context: Context, private val spec: SlideThemes.Spec) : View(context) {
 +
 +        private val title = getString(spec.title)
++        private var layer: SceneLayer? = null
++        private var layerScene: SlideScene? = null
 +        private val clip = Path()
 +        private val rect = RectF()
 +        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -5123,7 +5743,11 @@ index 00000000..cee260b3
 +            // the scene is composed for a tall screen: draw it at that shape and show the middle
 +            val tall = w * 1.9f
 +            canvas.translate(0f, (h - tall) * .42f)
-+            scene.draw(canvas, w, tall, SlideThemes.timeFor(scene))
++            if (layerScene !== scene) {
++                layerScene = scene
++                layer = SceneLayer(scene)
++            }
++            layer?.draw(canvas, w, tall)
 +            canvas.restore()
 +
 +            val m = dpf2(10f)
@@ -6582,6 +7206,27 @@ index 00000000..458a7bff
 +        }
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+index 583313b1..7392863c 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+@@ -2902,6 +2902,7 @@ public class AndroidUtilities {
+                         }
+                     }
+                     screenRefreshTime = 1000 / screenRefreshRate;
++                    screenMaxRefreshRate = com.slidegram.smooth.SlideSmooth.limit(screenMaxRefreshRate);
+                 }
+             }
+             if (configuration.screenWidthDp != Configuration.SCREEN_WIDTH_DP_UNDEFINED) {
+@@ -2941,7 +2942,7 @@ public class AndroidUtilities {
+     }
+ 
+     public static void setPreferredMaxRefreshRate(Window window) {
+-        setPreferredMaxRefreshRate(window, screenMaxRefreshRate);
++        com.slidegram.smooth.SlideSmooth.apply(window);
+     }
+ 
+     public static void setPreferredMaxRefreshRate(Window window, float rate) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
 index 1d14d4e1..b2eaf8e1 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
@@ -6680,24 +7325,48 @@ index 6bcf21aa..3b793d47 100644
  
          final PointF tmpPoint = new PointF();
          iBlur3Capture = (canvas, position) -> {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+index 7a1aa408..8782cad9 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+@@ -7145,6 +7145,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+         super.onPause();
+         isResumed = false;
+         WidgetMedia.onAppPaused(true);
++        com.slidegram.smooth.SlideFrames.onPause(this);
+         PipCoordinator.getInstance().onActivityPause(this);
+         PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_PAUSE);
+         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
+@@ -7467,6 +7468,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+         super.onResume();
+         WidgetMedia.onAppPaused(false);
+         isResumed = true;
++        com.slidegram.smooth.SlideFrames.onResume(this);
+         PipCoordinator.getInstance().onActivityResume(this);
+         if (onResumeStaticCallback != null) {
+             onResumeStaticCallback.run();
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-index 8cc29bd8..7f93e388 100644
+index 8cc29bd8..b2902466 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-@@ -852,7 +852,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -852,7 +852,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              items.add(UItem.asShadow(null));
          }
  
 -        items.add(SettingCell.Factory.of(-1, 0xFFE83030, 0xFFE83030, Theme.isCurrentThemeMonet() ? R.drawable.ic_foreground_solid : R.drawable.ic_foreground, getString(R.string.Preferences)));
 +        items.add(SettingCell.Factory.of(-1, 0xFFA47AF0, 0xFFA47AF0, Theme.isCurrentThemeMonet() ? R.drawable.ic_foreground_solid : R.drawable.ic_foreground, getString(R.string.Preferences)));
 +        items.add(SettingCell.Factory.of(30, 0xFFF0719B, 0xFF8A5CF0, R.drawable.settings_themes, getString(R.string.SlideThemes), getString(R.string.SlideThemesSubtitle)));
++        items.add(SettingCell.Factory.of(31, 0xFF39C6B0, 0xFF2790E0, R.drawable.settings_smooth, getString(R.string.SlideSmooth), getString(R.string.SlideSmoothSubtitle)));
  
          items.add(UItem.asShadow(null));
  
-@@ -994,6 +995,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -994,6 +996,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              case -1:
                  presentSettingFragment(new MainPreferencesActivity());
                  break;
++            case 31:
++                presentSettingFragment(new com.slidegram.smooth.SlideSmoothActivity());
++                break;
 +            case 30:
 +                presentSettingFragment(new com.slidegram.themes.SlideThemesActivity());
 +                break;
@@ -9814,6 +10483,27 @@ index ff4261ba..5faac1e8 100644
              <aapt:attr name="android:fillColor">
                  <gradient
                      android:type="linear"
+diff --git a/TMessagesProj/src/main/res/drawable/settings_smooth.xml b/TMessagesProj/src/main/res/drawable/settings_smooth.xml
+new file mode 100644
+index 00000000..52d2ae71
+--- /dev/null
++++ b/TMessagesProj/src/main/res/drawable/settings_smooth.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:pathData="M4.9,17.2A8.4,8.4 0,1 1,19.1 17.2"
++        android:strokeColor="#FFFFFF"
++        android:strokeLineCap="round"
++        android:strokeWidth="2.1"/>
++    <path
++        android:fillColor="#FFFFFF"
++        android:pathData="M16.6,8.6L13.5,14.2A1.95,1.95 0,1 1,10.9 11.6Z"/>
++</vector>
 diff --git a/TMessagesProj/src/main/res/drawable/settings_themes.xml b/TMessagesProj/src/main/res/drawable/settings_themes.xml
 new file mode 100644
 index 00000000..812121ef
@@ -9832,10 +10522,10 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..315113f4 100644
+index 9107df3f..35f32860 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
-@@ -1414,4 +1414,24 @@
+@@ -1414,4 +1414,35 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -9847,7 +10537,7 @@ index 9107df3f..315113f4 100644
 +    <string name="SlideThemesCalm">Спокойные</string>
 +    <string name="SlideThemesAnimate">Анимация фона</string>
 +    <string name="SlideThemesInList">Фон в списке чатов</string>
-+    <string name="SlideThemesInfo">Анимация останавливается, если энергосбережение отключает фон чатов. Без анимации расходуется меньше заряда.</string>
++    <string name="SlideThemesInfo">Анимация останавливается при энергосбережении, обычно когда заряда меньше 10%. На слабых телефонах она упрощается сама.</string>
 +    <string name="SlideThemesReset">Вернуть прежнюю тему</string>
 +    <string name="SlideThemeSpace">Космос</string>
 +    <string name="SlideThemeBlossom">Цветение</string>
@@ -9859,6 +10549,17 @@ index 9107df3f..315113f4 100644
 +    <string name="SlideThemeMidnight">Полночь</string>
 +    <string name="SlideThemeMint">Мята</string>
 +    <string name="SlideThemeLavender">Лаванда</string>
++    <string name="SlideSmooth">Плавность</string>
++    <string name="SlideSmoothSubtitle">Частота экрана и FPS</string>
++    <string name="SlideSmoothRate">Частота экрана</string>
++    <string name="SlideSmoothRateMax">Максимальная (%1$d Гц)</string>
++    <string name="SlideSmoothRateHz">%1$d Гц</string>
++    <string name="SlideSmoothRateInfo">Чем выше частота, тем плавнее и тем больше расход заряда. Если счётчик ниже всё равно показывает 60 Гц, разрешите Slidegram высокую частоту в настройках экрана телефона.</string>
++    <string name="SlideSmoothRateOnly60">Сейчас экран отдаёт только 60 Гц. Если телефон умеет больше, включите высокую частоту в его настройках экрана.</string>
++    <string name="SlideSmoothLight">Лёгкий режим</string>
++    <string name="SlideSmoothLightInfo">Отключает стекло, размытие и частицы. Помогает больше всего, если приложение подтормаживает.</string>
++    <string name="SlideSmoothCounter">Показывать FPS</string>
++    <string name="SlideSmoothCounterInfo">Счётчик вверху экрана: частота экрана, кадры в секунду, время кадра и доля опоздавших кадров. Если на экране ничего не движется, будет «idle». Это нормально, полистайте чаты.</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/colors.xml b/TMessagesProj/src/main/res/values/colors.xml
 index 7f9cb866..bc9c5cfb 100755
@@ -9874,7 +10575,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..9409db5c 100644
+index 3c57d0cd..e0485ef4 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,7 +12,7 @@
@@ -9886,7 +10587,7 @@ index 3c57d0cd..9409db5c 100644
      <string name="Preferences">exteraGram Preferences</string>
  
      <!-- Main Menu -->
-@@ -1460,4 +1460,24 @@
+@@ -1460,4 +1460,35 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -9898,7 +10599,7 @@ index 3c57d0cd..9409db5c 100644
 +    <string name="SlideThemesCalm">Calm</string>
 +    <string name="SlideThemesAnimate">Animate background</string>
 +    <string name="SlideThemesInList">Show in chat list</string>
-+    <string name="SlideThemesInfo">The animation pauses when Power Saving turns off chat backgrounds. Turning it off here also saves battery.</string>
++    <string name="SlideThemesInfo">The animation stops while power saving is on, usually below 10% of battery. On slower phones it is simplified automatically.</string>
 +    <string name="SlideThemesReset">Back to the previous theme</string>
 +    <string name="SlideThemeSpace">Space</string>
 +    <string name="SlideThemeBlossom">Blossom</string>
@@ -9910,6 +10611,17 @@ index 3c57d0cd..9409db5c 100644
 +    <string name="SlideThemeMidnight">Midnight</string>
 +    <string name="SlideThemeMint">Mint</string>
 +    <string name="SlideThemeLavender">Lavender</string>
++    <string name="SlideSmooth">Smoothness</string>
++    <string name="SlideSmoothSubtitle">Refresh rate and FPS</string>
++    <string name="SlideSmoothRate">Screen refresh rate</string>
++    <string name="SlideSmoothRateMax">Highest (%1$d Hz)</string>
++    <string name="SlideSmoothRateHz">%1$d Hz</string>
++    <string name="SlideSmoothRateInfo">A higher rate looks smoother and uses more battery. If the counter below still shows 60 Hz, allow a high refresh rate for Slidegram in the phone\'s display settings.</string>
++    <string name="SlideSmoothRateOnly60">The screen offers only 60 Hz right now. If your phone can do more, turn on a high refresh rate in its display settings.</string>
++    <string name="SlideSmoothLight">Light mode</string>
++    <string name="SlideSmoothLightInfo">Turns off glass, blur and particle effects. Helps most if the app stutters.</string>
++    <string name="SlideSmoothCounter">Show FPS</string>
++    <string name="SlideSmoothCounterInfo">A counter at the top of the screen: the screen\'s rate, frames per second, time per frame and the share of late frames. On a still screen it shows “idle”: that is normal, scroll something.</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/strings.xml b/TMessagesProj/src/main/res/values/strings.xml
 index 0a4eef0f..637c971f 100644
