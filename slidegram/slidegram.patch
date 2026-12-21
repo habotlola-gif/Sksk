@@ -4858,10 +4858,10 @@ index 00000000..d2b16644
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/smooth/SlideSmooth.kt b/TMessagesProj/src/main/java/com/slidegram/smooth/SlideSmooth.kt
 new file mode 100644
-index 00000000..7f84e6b4
+index 00000000..a54fbfe1
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/smooth/SlideSmooth.kt
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,137 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -4891,6 +4891,7 @@ index 00000000..7f84e6b4
 + */
 +object SlideSmooth {
 +
++    private const val CAP = 120
 +    private const val KEY_RATE = "slide_refresh_rate"
 +    private const val KEY_COUNTER = "slide_fps_counter"
 +    private const val KEY_LITE_REMOVED = "slide_smooth_removed"
@@ -4926,7 +4927,10 @@ index 00000000..7f84e6b4
 +
 +    private fun modes(display: Display?): List<Display.Mode> {
 +        val current = display?.mode ?: return emptyList()
-+        return display.supportedModes.filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
++        val all = display.supportedModes.filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
++        // systems keep 144 Hz and more for games: a request for it may be turned down altogether and leave the app at 60
++        val usual = all.filter { it.refreshRate < CAP + 1 }
++        return if (usual.any { it.refreshRate > 61 } || all.none { it.refreshRate > 61 }) usual else all
 +    }
 +
 +    @JvmStatic
@@ -4957,7 +4961,7 @@ index 00000000..7f84e6b4
 +    @JvmStatic
 +    fun limit(max: Float): Float = try {
 +        val wanted = rate
-+        if (wanted in 1 until max.toInt()) wanted.toFloat() else max
++        if (wanted in 1 until max.toInt()) wanted.toFloat() else minOf(max, CAP.toFloat())
 +    } catch (e: Throwable) {
 +        max
 +    }
