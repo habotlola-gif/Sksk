@@ -1325,6 +1325,792 @@ index 00000000..25affabb
 +windowBackgroundWhiteLinkSelection=560441325
 +windowBackgroundWhiteLinkText=-13728282
 +windowBackgroundWhiteValueText=-13728282
+diff --git a/TMessagesProj/src/main/assets/slide_ink.attheme b/TMessagesProj/src/main/assets/slide_ink.attheme
+new file mode 100644
+index 00000000..452ed79d
+--- /dev/null
++++ b/TMessagesProj/src/main/assets/slide_ink.attheme
+@@ -0,0 +1,780 @@
++actionBarActionModeDefault=-16119285
++actionBarActionModeDefaultIcon=-197380
++actionBarActionModeDefaultSelector=-13619152
++actionBarActionModeDefaultTop=-789517
++actionBarActionModeReaction=-15000805
++actionBarActionModeReactionDot=-13619152
++actionBarActionModeReactionText=-1
++actionBarBrowser=-16777216
++actionBarDefault=-16119285
++actionBarDefaultArchived=-16119285
++actionBarDefaultArchivedIcon=-197380
++actionBarDefaultArchivedSearch=-197380
++actionBarDefaultArchivedSelector=-867743929
++actionBarDefaultArchivedTitle=-197380
++actionBarDefaultIcon=-197380
++actionBarDefaultSearch=-921103
++actionBarDefaultSearchArchivedPlaceholder=-16777216
++actionBarDefaultSearchPlaceholder=-5526613
++actionBarDefaultSelector=-867743929
++actionBarDefaultSubmenuBackground=-14935010
++actionBarDefaultSubmenuItem=-921103
++actionBarDefaultSubmenuItemIcon=-5526613
++actionBarDefaultSubmenuSeparator=-16777216
++actionBarDefaultSubtitle=-5526613
++actionBarDefaultTitle=-1
++actionBarTabActiveText=-921103
++actionBarTabLine=-921103
++actionBarTabSelector=2135377735
++actionBarTabUnactiveText=-5526613
++actionBarWhiteSelector=-867743929
++avatar_actionBarIconBlue=-1
++avatar_actionBarSelectorBlue=-867743929
++avatar_background2Saved=-921103
++avatar_backgroundActionBarBlue=-16777216
++avatar_backgroundArchived=-921103
++avatar_backgroundArchivedHidden=-921103
++avatar_backgroundBlue=-14643754
++avatar_backgroundCyan=-13655095
++avatar_backgroundGreen=-10369198
++avatar_backgroundInProfileBlue=-921103
++avatar_backgroundOrange=-881607
++avatar_backgroundPink=-2987883
++avatar_backgroundRed=-2075818
++avatar_backgroundSaved=-921103
++avatar_backgroundViolet=-8360497
++avatar_nameInMessageBlue=-14643754
++avatar_nameInMessageCyan=-13655095
++avatar_nameInMessageGreen=-10369198
++avatar_nameInMessageOrange=-881607
++avatar_nameInMessagePink=-2987883
++avatar_nameInMessageRed=-2075818
++avatar_nameInMessageViolet=-8360497
++avatar_subtitleInProfileBlue=-5526613
++avatar_text=-16777216
++botKeyboard_button_danger=-769226
++botKeyboard_button_primary=-8092540
++botKeyboard_button_success=-11751600
++buttonNeutral=-15000805
++buttonNeutralText=-3750202
++calls_callReceivedGreenIcon=-11751600
++calls_callReceivedRedIcon=-769226
++changephoneinfo_image2=-789517
++chat_TextSelectionCursor=-3750202
++chat_addContact=-921103
++chat_adminSelectedText=-921103
++chat_adminText=-7237231
++chat_attachActiveTab=-10592674
++chat_attachAudioBackground=-921103
++chat_attachCheckBoxBackground=-921103
++chat_attachCheckBoxCheck=-449826768
++chat_attachContactBackground=-921103
++chat_attachContactText=-921103
++chat_attachEmptyImage=-5526613
++chat_attachGalleryBackground=-921103
++chat_attachIcon=-15132391
++chat_attachLocationBackground=-921103
++chat_attachPermissionImage=-921103
++chat_attachPermissionMark=-1074534
++chat_attachPermissionText=-921103
++chat_attachPhotoBackground=-13619152
++chat_attachPollBackground=-921103
++chat_attachUnactiveTab=-12105913
++chat_botButtonText=-789517
++chat_botKeyboardButtonBackground=-12105913
++chat_botKeyboardButtonBackgroundPressed=-13619152
++chat_botKeyboardButtonText=-1907998
++chat_botSwitchToInlineText=-921103
++chat_compact_actionBackground=452063729
++chat_compact_actionIcon=-921103
++chat_compact_actionText=-921103
++chat_compact_background=-16250872
++chat_compact_backgroundGradient=0
++chat_compact_botButtonText=-921103
++chat_compact_buttonGlassOutline=0
++chat_compact_fadeEdge=-16250872
++chat_compact_fadeMiddle=-1559754744
++chat_compact_glassHairline=0
++chat_compact_glassOutline=0
++chat_compact_glassShadow=0
++chat_compact_inAudioDuration=-921103
++chat_compact_inTimeText=-7237231
++chat_compact_inTranscribeButton=-921103
++chat_compact_inWaveform=-921103
++chat_compact_inWaveformBackground=1290924529
++chat_compact_inputGlassOutline=0
++chat_compact_outAccent=-921103
++chat_compact_outAccentBorder=871494129
++chat_compact_outAccentFill=-921103
++chat_compact_outAccentIcon=-15000805
++chat_compact_outAccentLight=535949809
++chat_compact_outBackground=535949809
++chat_compact_outCheck=-921103
++chat_compact_outReplyBackground=452063729
++chat_compact_outReplyLine=-921103
++chat_compact_outReplyText=-921103
++chat_compact_outSecondaryText=-5526613
++chat_compact_outTimeText=-5526613
++chat_compact_progress=-921103
++chat_compact_pullingDownText=-921103
++chat_compact_reactionBackground=452063729
++chat_compact_reactionBackgroundSelected=-921103
++chat_compact_reactionText=-921103
++chat_compact_reactionTextSelected=-15000805
++chat_compact_replyText=-5526613
++chat_compact_sideButtonIcon=-921103
++chat_compact_topicEmptyText=-921103
++chat_compact_topicSeparatorText=-921103
++chat_editMediaButton=-3026479
++chat_emojiBottomPanelIcon=-13619152
++chat_emojiPanelBackground=-16119285
++chat_emojiPanelBackspace=-5526613
++chat_emojiPanelEmptyText=-921103
++chat_emojiPanelIcon=-8947849
++chat_emojiPanelIconSelected=-5526613
++chat_emojiPanelNewTrending=-789517
++chat_emojiPanelShadowLine=0
++chat_emojiPanelStickerPackSelector=-13619152
++chat_emojiPanelStickerPackSelectorLine=-921103
++chat_emojiPanelStickerSetName=-1907998
++chat_emojiPanelStickerSetNameHighlight=-3750202
++chat_emojiPanelStickerSetNameIcon=-789517
++chat_emojiPanelTrendingDescription=-5526613
++chat_emojiPanelTrendingTitle=-921103
++chat_emojiSearchBackground=-15000805
++chat_emojiSearchIcon=-5526613
++chat_fieldOverlayText=-921103
++chat_gifSaveHintBackground=-10592674
++chat_gifSaveHintText=-197380
++chat_goDownButton=-13619152
++chat_goDownButtonCounter=-13619152
++chat_goDownButtonCounterBackground=-3750202
++chat_inAudioCacheSeekbar=-789517
++chat_inAudioDurationSelectedText=-921103
++chat_inAudioDurationText=-3750202
++chat_inAudioPerfomerSelectedText=-5526613
++chat_inAudioPerfomerText=-7237231
++chat_inAudioProgress=-921103
++chat_inAudioSeekbar=-12105913
++chat_inAudioSeekbarFill=-921103
++chat_inAudioSeekbarSelected=-8947849
++chat_inAudioSelectedProgress=-921103
++chat_inAudioTitleText=-921103
++chat_inBubble=-14935010
++chat_inBubbleLocationPlaceholder=509698401
++chat_inBubbleSelected=-13882322
++chat_inBubbleSelectedOverlay=440878919
++chat_inBubbleShadow=0
++chat_inCodeBackground=-5526613
++chat_inContactBackground=-15000805
++chat_inContactIcon=-789517
++chat_inContactNameText=-921103
++chat_inContactPhoneSelectedText=-921103
++chat_inContactPhoneText=-921103
++chat_inDownCall=-11751600
++chat_inFileBackground=-15000805
++chat_inFileBackgroundSelected=-15000805
++chat_inFileInfoSelectedText=-5526613
++chat_inFileInfoText=-5526613
++chat_inFileNameText=-921103
++chat_inFileProgress=-921103
++chat_inFileProgressSelected=-921103
++chat_inForwardedNameText=-3750202
++chat_inInstant=-921103
++chat_inInstantSelected=-789517
++chat_inLoader=-921103
++chat_inLoaderPhoto=-921103
++chat_inLoaderSelected=-789517
++chat_inLocationBackground=-15000805
++chat_inLocationIcon=-789517
++chat_inMediaIcon=-15132391
++chat_inMediaIconSelected=-10592674
++chat_inMenu=-789517
++chat_inMenuSelected=-789517
++chat_inPollCorrectAnswer=-8947849
++chat_inPollWrongAnswer=-8947849
++chat_inPreviewInstantText=-921103
++chat_inPreviewLine=-921103
++chat_inPsaNameText=-921103
++chat_inQuote=-921103
++chat_inReactionButtonBackground=-7237231
++chat_inReactionButtonText=-921103
++chat_inReactionButtonTextSelected=-15000805
++chat_inReplyLine=-921103
++chat_inReplyMediaMessageSelectedText=-7237231
++chat_inReplyMediaMessageText=-7237231
++chat_inReplyMessageText=-5526613
++chat_inReplyNameText=-921103
++chat_inSentClock=-921103
++chat_inSentClockSelected=-7237231
++chat_inSiteNameText=-921103
++chat_inTextSelectionHighlight=1237106360
++chat_inTimeSelectedText=-921103
++chat_inTimeText=-7237231
++chat_inVenueInfoSelectedText=-789517
++chat_inVenueInfoText=-921103
++chat_inViaBotNameText=-789517
++chat_inViews=-7237231
++chat_inViewsSelected=-921103
++chat_inVoiceSeekbar=-10592674
++chat_inVoiceSeekbarFill=-3750202
++chat_inVoiceSeekbarSelected=-3750202
++chat_inlineResultIcon=-789517
++chat_linkSelectBackground=-5526613
++chat_lockIcon=-789517
++chat_mediaInfoText=-3750202
++chat_mediaLoaderPhoto=-870638821
++chat_mediaLoaderPhotoIcon=-921103
++chat_mediaLoaderPhotoIconSelected=-10263709
++chat_mediaLoaderPhotoSelected=-921103
++chat_mediaMenu=-789517
++chat_mediaProgress=-789517
++chat_mediaSentCheck=-3750202
++chat_mediaSentClock=-3750202
++chat_mediaTimeBackground=2130706432
++chat_mediaTimeText=-3750202
++chat_mediaViews=-3750202
++chat_messageLinkIn=-1907998
++chat_messageLinkOut=-10592674
++chat_messagePanelBackground=-15329769
++chat_messagePanelCancelInlineBot=-789517
++chat_messagePanelCursor=-789517
++chat_messagePanelHint=-5526613
++chat_messagePanelIcons=-5526613
++chat_messagePanelSend=-921103
++chat_messagePanelShadow=0
++chat_messagePanelText=-921103
++chat_messagePanelVoiceBackground=-921103
++chat_messagePanelVoiceDelete=-3750202
++chat_messagePanelVoiceDuration=-13619152
++chat_messagePanelVoicePressed=-15132391
++chat_messageTextIn=-921103
++chat_messageTextOut=-15000805
++chat_msgIvButtonDefaultInlineIn=-921103
++chat_msgIvButtonDefaultInlineInPressed=-921103
++chat_muteIcon=-7237231
++chat_outAdminSelectedText=-8947849
++chat_outAdminText=-8947849
++chat_outAudioCacheSeekbar=-15000805
++chat_outAudioDurationSelectedText=-15000805
++chat_outAudioDurationText=-15000805
++chat_outAudioPerfomerSelectedText=-15000805
++chat_outAudioPerfomerText=-15000805
++chat_outAudioProgress=-1907998
++chat_outAudioSeekbar=-1907998
++chat_outAudioSeekbarFill=-15132391
++chat_outAudioSeekbarSelected=-15000805
++chat_outAudioSelectedProgress=-15000805
++chat_outAudioTitleText=-15000805
++chat_outBubble=-855312
++chat_outBubbleSelected=-2697516
++chat_outBubbleSelectedOverlay=452195315
++chat_outBubbleShadow=0
++chat_outCodeBackground=-1294872111
++chat_outContactBackground=-15000805
++chat_outContactIcon=-15000805
++chat_outContactNameText=-15000805
++chat_outContactPhoneSelectedText=-15000805
++chat_outContactPhoneText=-15000805
++chat_outFileBackground=-921103
++chat_outFileBackgroundSelected=-789517
++chat_outFileInfoSelectedText=-15000805
++chat_outFileInfoText=-10592674
++chat_outFileNameText=-15000805
++chat_outFileProgress=-15132391
++chat_outFileProgressSelected=-15000805
++chat_outForwardedNameText=-15132391
++chat_outInstant=-15000805
++chat_outInstantSelected=-15000805
++chat_outLinkSelectBackground=-7237231
++chat_outLoader=-15132391
++chat_outLoaderSelected=-15000805
++chat_outLocationIcon=-15000805
++chat_outMediaIcon=-921103
++chat_outMediaIconSelected=-921103
++chat_outMenu=-13619152
++chat_outMenuSelected=-15000805
++chat_outPollCorrectAnswer=-8947849
++chat_outPollWrongAnswer=-8947849
++chat_outPreviewInstantText=-12434878
++chat_outPreviewLine=-15132391
++chat_outPsaNameText=-15000805
++chat_outReactionButtonBackground=-15132391
++chat_outReactionButtonText=-12434878
++chat_outReactionButtonTextSelected=-1
++chat_outReplyLine=-15132391
++chat_outReplyMediaMessageSelectedText=-15000805
++chat_outReplyMediaMessageText=-15000805
++chat_outReplyMessageText=-1307372781
++chat_outReplyNameText=-1307372781
++chat_outSentCheck=-10592674
++chat_outSentCheckRead=-15132391
++chat_outSentCheckReadSelected=-10263709
++chat_outSentCheckSelected=-10263709
++chat_outSentClock=-15132391
++chat_outSentClockSelected=-15132391
++chat_outSiteNameText=-15000805
++chat_outTextSelectionCursor=-8947849
++chat_outTextSelectionHighlight=-7237231
++chat_outTimeSelectedText=-12105913
++chat_outTimeText=-12105913
++chat_outUpCall=-10263709
++chat_outVenueInfoSelectedText=-15000805
++chat_outVenueInfoText=-15000805
++chat_outViaBotNameText=-15000805
++chat_outViews=-12105913
++chat_outViewsSelected=-12105913
++chat_outVoiceSeekbar=1712920857
++chat_outVoiceSeekbarFill=-15132391
++chat_outVoiceSeekbarSelected=-10263709
++chat_previewDurationText=-921103
++chat_previewGameText=-921103
++chat_reactionServiceButtonBackgroundSelected=-3026479
++chat_reactionServiceButtonTextSelected=-15527149
++chat_recordTime=-921103
++chat_recordVoiceCancel=-921103
++chat_recordedVoiceBackground=-13619152
++chat_recordedVoiceDarkerBackground=-8947849
++chat_recordedVoiceDot=-3750202
++chat_recordedVoicePlayPause=-921103
++chat_recordedVoiceProgress=-1907998
++chat_recordedVoiceProgressInner=-789517
++chat_replyPanelClose=-7237231
++chat_replyPanelIcons=-921103
++chat_replyPanelLine=-15000805
++chat_replyPanelName=-921103
++chat_searchPanelIcons=-921103
++chat_searchPanelText=-921103
++chat_secretChatStatusText=-921103
++chat_secretTimeText=-1
++chat_selectedBackground=1279739719
++chat_sentError=-1074534
++chat_sentErrorIcon=-1
++chat_serviceBackground=-1507580890
++chat_serviceBackgroundSelected=-936366030
++chat_serviceBackgroundSelector=-10592674
++chat_serviceIcon=-1
++chat_serviceLink=-1
++chat_serviceText=-1
++chat_status=-921103
++chat_stickerNameText=-921103
++chat_stickerReplyLine=-3750202
++chat_stickerReplyMessageText=-5526613
++chat_stickerReplyNameText=-3750202
++chat_stickerViaBotNameText=-789517
++chat_stickersHintPanel=-15000805
++chat_tagAdmin=-921103
++chat_tagCreator=-3750202
++chat_textSelectBackground=-5526613
++chat_topPanelBackground=-15329769
++chat_topPanelClose=-7237231
++chat_topPanelLine=-921103
++chat_topPanelMessage=-7237231
++chat_topPanelTitle=-921103
++chat_unreadMessagesStartArrowIcon=-15132391
++chat_unreadMessagesStartBackground=-15000805
++chat_unreadMessagesStartText=-921103
++chat_wallpaper=-16448250
++chats_actionBackground=-921103
++chats_actionIcon=-15132391
++chats_actionMessage=-921103
++chats_actionPressedBackground=-12105913
++chats_archiveBackground=-13619152
++chats_archiveIcon=-1
++chats_archivePinBackground=-921103
++chats_archivePullDownBackground=-13619152
++chats_archivePullDownBackgroundActive=-15000805
++chats_archiveText=-855638017
++chats_attachMessage=-921103
++chats_date=-5526613
++chats_date_bold=-5526613
++chats_draft=-3750202
++chats_mentionIcon=-15000805
++chats_menuBackground=-16119285
++chats_menuItemCheck=-3750202
++chats_menuItemIcon=-5526613
++chats_menuItemText=-921103
++chats_menuName=-921103
++chats_menuPhone=-7237231
++chats_menuPhoneCats=-5526613
++chats_menuTopBackgroundCats=-16777216
++chats_menuTopShadow=0
++chats_menuTopShadowCats=0
++chats_message=-3750202
++chats_messageArchived=-5526613
++chats_message_threeLines=-5526613
++chats_muteIcon=-7237231
++chats_name=-921103
++chats_nameArchived=-1907998
++chats_nameMessage=-921103
++chats_nameMessageArchived=-5526613
++chats_nameMessageArchived_threeLines=-1907998
++chats_nameMessage_threeLines=-1907998
++chats_onlineCircle=-921103
++chats_pinnedIcon=-5526613
++chats_pinnedOverlay=-16777216
++chats_secretIcon=-921103
++chats_secretName=-921103
++chats_sentCheck=-7237231
++chats_sentClock=-921103
++chats_sentError=-1074534
++chats_sentErrorIcon=-1
++chats_sentReadCheck=-921103
++chats_tabUnreadActiveBackground=-921103
++chats_tabUnreadUnactiveBackground=-5526613
++chats_tabletSelectedOverlay=-13619152
++chats_unreadCounter=-921103
++chats_unreadCounterMuted=-5526613
++chats_unreadCounterText=-15000805
++chats_verifiedBackground=-921103
++chats_verifiedCheck=-15132391
++checkbox=-789517
++checkboxCheck=-12434878
++checkboxDisabled=-8947849
++checkboxSquareBackground=-921103
++checkboxSquareCheck=-15132391
++checkboxSquareDisabled=-8947849
++checkboxSquareUnchecked=-8947849
++code_comment=2147483647
++code_constant=-27776
++code_function=-27776
++code_keyword=-27776
++code_number=-10887465
++code_operator=2147483647
++code_string=-7806088
++color_blue=-13467675
++color_cyan=-13655095
++color_green=-10369198
++color_lightblue=-10966803
++color_lightgreen=-7352519
++color_orange=-881607
++color_purple=-8422925
++color_red=-2075818
++color_yellow=-1853657
++contacts_inviteBackground=-789517
++contacts_inviteText=-16777216
++contextProgressInner1=-789517
++contextProgressInner2=-12105913
++contextProgressInner3=-10592674
++contextProgressInner4=-789517
++contextProgressOuter1=-15000805
++contextProgressOuter2=-921103
++contextProgressOuter3=-921103
++contextProgressOuter4=-15000805
++dialogBackground=-15329769
++dialogBackgroundGray=-16777216
++dialogButton=-921103
++dialogButtonSelector=-867743929
++dialogCardShadow=-12105913
++dialogCheckboxSquareBackground=-15000805
++dialogCheckboxSquareCheck=-15132391
++dialogCheckboxSquareDisabled=-789517
++dialogCheckboxSquareUnchecked=-789517
++dialogEmptyImage=-394759
++dialogEmptyText=-394759
++dialogFloatingButton=-921103
++dialogFloatingButtonPressed=-13619152
++dialogFloatingIcon=-15132391
++dialogGiftsBackground=-16777216
++dialogGiftsTabText=-921103
++dialogGrayLine=-15000805
++dialogIcon=-5526613
++dialogInputField=-15000805
++dialogInputFieldActivated=-789517
++dialogLineProgress=-789517
++dialogLineProgressBackground=-13619152
++dialogLinkSelection=-921103
++dialogRadioBackground=-12105913
++dialogRadioBackgroundChecked=-921103
++dialogReactionMentionBackground=-5526613
++dialogRoundCheckBox=-921103
++dialogRoundCheckBoxCheck=-15132391
++dialogScrollGlow=-13619152
++dialogSearchBackground=-13619152
++dialogSearchHint=-5526613
++dialogSearchIcon=-5526613
++dialogSearchText=-921103
++dialogShadowLine=0
++dialogSwipeRemove=-1074534
++dialogTextBlack=-921103
++dialogTextBlue=-921103
++dialogTextBlue2=-921103
++dialogTextBlue4=-921103
++dialogTextGray=-921103
++dialogTextGray2=-3750202
++dialogTextGray3=-5526613
++dialogTextGray4=-5526613
++dialogTextHint=-5526613
++dialogTextLink=-5526613
++dialogTopBackground=-13619152
++dialog_inlineProgress=-789517
++dialog_inlineProgressBackground=-15000805
++dialog_liveLocationProgress=-789517
++divider=1715947335
++emptyListPlaceholder=-3750202
++fastScrollActive=-10263709
++fastScrollInactive=-921103
++fastScrollText=-921103
++featuredStickers_addButton=-921103
++featuredStickers_addButtonPressed=-3026479
++featuredStickers_addedIcon=-789517
++featuredStickers_buttonProgress=-921103
++featuredStickers_buttonText=-15132391
++featuredStickers_removeButtonText=-3750202
++featuredStickers_unread=-10263709
++files_folderIcon=-15132391
++files_folderIconBackground=-921103
++files_iconText=-1
++fill_RedDark=-1074534
++fill_RedNormal=-1074534
++gift_ribbon=-5526613
++gift_ribbon_soldout=-12434878
++glass_defaultIcon=-5526613
++glass_defaultText=-5526613
++glass_tabSelected=-921103
++glass_tabSelectedText=-921103
++glass_tabUnselected=-5526613
++glass_targetMainTabs=-16777216
++glass_targetMainTopPanel=-16777216
++graySection=-16777216
++groupcreate_cursor=-789517
++groupcreate_hintText=-5526613
++groupcreate_sectionShadow=0
++groupcreate_sectionText=-5526613
++groupcreate_spanBackground=-13619152
++groupcreate_spanDelete=-15132391
++groupcreate_spanText=-1907998
++inappPlayerBackground=-16777216
++inappPlayerClose=-8947849
++inappPlayerPerformer=-921103
++inappPlayerPlayPause=-921103
++inappPlayerTitle=-7237231
++iv_ab_progress=-921103
++iv_background=-16777216
++iv_backgroundGray=-15000805
++iv_navigationBackground=-16777216
++key_chat_messagePanelVoiceLock=-921103
++key_chat_messagePanelVoiceLockBackground=-15000805
++key_chat_messagePanelVoiceLockShadow=0
++key_graySectionText=-921103
++key_player_progressCachedBackground=-12105913
++key_sheet_other=-789517
++key_sheet_scrollUp=-8947849
++listSelectorSDK21=-1723381945
++location_actionActiveIcon=-15132391
++location_actionBackground=-921103
++location_actionIcon=-15132391
++location_actionPressedBackground=-13619152
++location_liveLocationProgress=-921103
++location_placeLocationBackground=-15000805
++location_sendLiveLocationBackground=-3026479
++location_sendLiveLocationIcon=-15132391
++location_sendLiveLocationText=-921103
++location_sendLocationBackground=-3026479
++location_sendLocationIcon=-15132391
++location_sendLocationText=-921103
++login_progressInner=-12434878
++login_progressOuter=-3026479
++passport_authorizeBackground=-15000805
++passport_authorizeBackgroundSelected=-15000805
++passport_authorizeText=-921103
++picker_badge=-921103
++picker_badgeText=-15000805
++picker_disabledButton=-789517
++picker_enabledButton=-789517
++player_actionBarItems=-197380
++player_actionBarSelector=-12105913
++player_actionBarSubtitle=-5526613
++player_actionBarTitle=-197380
++player_background=-16777216
++player_button=-394759
++player_buttonActive=-921103
++player_progress=-921103
++player_progressBackground=-12105913
++player_time=-7237231
++premiumGradient0=-921103
++premiumGradient1=-921103
++premiumGradient2=-921103
++premiumGradient3=-921103
++premiumGradient4=-921103
++premiumGradientBackground1=-15000805
++premiumGradientBackground2=-15000805
++premiumGradientBackground3=-15000805
++premiumGradientBackground4=-15000805
++premiumGradientBackgroundOverlay=-1
++premiumGradientBottomSheet1=-8947849
++premiumGradientBottomSheet2=-8947849
++premiumGradientBottomSheet3=-8092540
++premiumStarGradient1=-1
++premiumStarGradient2=-921103
++premiumStartSmallStarsColor=-1
++premiumStartSmallStarsColor2=-921103
++profile_actionBackground=-921103
++profile_actionIcon=-15132391
++profile_actionPressedBackground=-789517
++profile_creatorIcon=-921103
++profile_status=-921103
++profile_tabSelectedLine=-921103
++profile_tabSelectedText=-921103
++profile_tabSelector=2135377735
++profile_tabText=-5526613
++profile_title=-921103
++profile_verifiedBackground=-921103
++profile_verifiedCheck=-15132391
++progressCircle=-789517
++radioBackground=-7237231
++radioBackgroundChecked=-921103
++returnToCallBackground=-15000805
++returnToCallMutedBackground=-5526613
++returnToCallText=-789517
++sessions_devicesImage=-10263709
++share_icon=-5526613
++share_linkText=-3750202
++sharedMedia_linkPlaceholder=-789517
++sharedMedia_linkPlaceholderText=-15000805
++sharedMedia_photoPlaceholder=-13619152
++sharedMedia_startStopLoadIcon=-789517
++statisticChartActiveLine=-5526613
++statisticChartActivePickerChart=-5526613
++statisticChartBackZoomColor=-789517
++statisticChartChevronColor=-789517
++statisticChartHintLine=-921103
++statisticChartInactivePickerChart=333639417
++statisticChartLineEmpty=-13619152
++statisticChartLine_blue=-5526613
++statisticChartLine_cyan=-1907998
++statisticChartLine_golden=-3750202
++statisticChartLine_green=-3750202
++statisticChartLine_indigo=-3750202
++statisticChartLine_lightblue=-5526613
++statisticChartLine_lightgreen=-7237231
++statisticChartLine_orange=-5526613
++statisticChartLine_red=-3026479
++statisticChartRipple=-15132391
++statisticChartSignature=-789517
++statisticChartSignatureAlpha=-789517
++stickers_menu=-789517
++stickers_menuSelector=-12105913
++stories_circle1=-3026479
++stories_circle2=-3026479
++stories_circle_closeFriends1=-5526613
++stories_circle_closeFriends2=-5526613
++stories_circle_dialog1=-3026479
++stories_circle_dialog2=-3026479
++stories_circle_live1=-5526613
++stories_circle_live2=-10263709
++switch2Track=-12105913
++switch2TrackChecked=-921103
++switchTrack=-8947849
++switchTrackBlue=-12105913
++switchTrackBlueChecked=-921103
++switchTrackBlueSelector=452063729
++switchTrackBlueSelectorChecked=452063729
++switchTrackBlueThumb=-15000805
++switchTrackBlueThumbChecked=-15132391
++switchTrackChecked=-921103
++table_background=-15000805
++table_border=-12105913
++telegram_color=-921103
++telegram_color_dialogsLogo=-921103
++telegram_color_text=-921103
++text_RedBold=-1074534
++text_RedRegular=-1074534
++undo_background=-15000805
++undo_cancelColor=-3750202
++undo_infoColor=-1907998
++voipgroup_actionBar=-16777216
++voipgroup_actionBarItems=-197380
++voipgroup_actionBarItemsSelector=-1907998
++voipgroup_actionBarUnscrolled=-16777216
++voipgroup_checkMenu=-921103
++voipgroup_connectingProgress=-1907998
++voipgroup_dialogBackground=-15000805
++voipgroup_disabledButton=-15000805
++voipgroup_disabledButtonActive=-15000805
++voipgroup_disabledButtonActiveScrolled=-15000805
++voipgroup_inviteMembersBackground=-16777216
++voipgroup_lastSeenText=-3750202
++voipgroup_lastSeenTextUnscrolled=-3750202
++voipgroup_leaveButton=-769226
++voipgroup_leaveButtonScrolled=-769226
++voipgroup_leaveCallMenu=-789517
++voipgroup_listSelector=-13619152
++voipgroup_listViewBackground=-15000805
++voipgroup_listViewBackgroundUnscrolled=-15000805
++voipgroup_listeningText=-5526613
++voipgroup_muteButton=-10263709
++voipgroup_muteButton2=-7237231
++voipgroup_muteButton3=-3026479
++voipgroup_mutedByAdminGradient=-3750202
++voipgroup_mutedByAdminGradient2=-3750202
++voipgroup_mutedByAdminGradient3=-3750202
++voipgroup_mutedByAdminIcon=-7237231
++voipgroup_mutedByAdminMuteButton=-5526613
++voipgroup_mutedByAdminMuteButtonDisabled=-10592674
++voipgroup_mutedIcon=-3750202
++voipgroup_mutedIconUnscrolled=-7237231
++voipgroup_nameText=-1
++voipgroup_overlayAlertGradientMuted=-921103
++voipgroup_overlayAlertGradientMuted2=-921103
++voipgroup_overlayAlertGradientUnmuted=-921103
++voipgroup_overlayAlertGradientUnmuted2=-921103
++voipgroup_overlayAlertMutedByAdmin=-921103
++voipgroup_overlayBlue1=-3026479
++voipgroup_overlayBlue2=-3750202
++voipgroup_overlayGreen1=-3026479
++voipgroup_overlayGreen2=-11751600
++voipgroup_scrollUp=-5526613
++voipgroup_searchBackground=-13619152
++voipgroup_searchPlaceholder=-5526613
++voipgroup_searchText=-1
++voipgroup_soundButton=-13619152
++voipgroup_soundButton2=-11751600
++voipgroup_soundButtonActive=-13619152
++voipgroup_soundButtonActive2=-13619152
++voipgroup_soundButtonActive2Scrolled=-13619152
++voipgroup_soundButtonActiveScrolled=-13619152
++voipgroup_speakingText=-789517
++voipgroup_topPanelBlue1=-15000805
++voipgroup_topPanelBlue2=-15000805
++voipgroup_topPanelGray=-16777216
++voipgroup_topPanelGreen1=-13619152
++voipgroup_topPanelGreen2=-12105913
++voipgroup_unmuteButton=-8947849
++voipgroup_unmuteButton2=-10592674
++voipgroup_windowBackgroundWhiteInputField=-1
++voipgroup_windowBackgroundWhiteInputFieldActivated=-1
++windowBackgroundCheckText=-789517
++windowBackgroundChecked=-12434878
++windowBackgroundGray=-16777216
++windowBackgroundGrayShadow=-16777216
++windowBackgroundUnchecked=-12434878
++windowBackgroundWhite=-16119285
++windowBackgroundWhiteBlackText=-921103
++windowBackgroundWhiteBlueButton=-789517
++windowBackgroundWhiteBlueHeader=-921103
++windowBackgroundWhiteBlueIcon=-789517
++windowBackgroundWhiteBlueText=-921103
++windowBackgroundWhiteBlueText2=-921103
++windowBackgroundWhiteBlueText3=-921103
++windowBackgroundWhiteBlueText4=-921103
++windowBackgroundWhiteBlueText5=-921103
++windowBackgroundWhiteBlueText6=-921103
++windowBackgroundWhiteBlueText7=-921103
++windowBackgroundWhiteGrayIcon=-5526613
++windowBackgroundWhiteGrayText=-5526613
++windowBackgroundWhiteGrayText2=-5526613
++windowBackgroundWhiteGrayText3=-7237231
++windowBackgroundWhiteGrayText4=-7237231
++windowBackgroundWhiteGrayText5=-7237231
++windowBackgroundWhiteGrayText6=-7237231
++windowBackgroundWhiteGrayText7=-7237231
++windowBackgroundWhiteGrayText8=-7237231
++windowBackgroundWhiteGreenText=-11751600
++windowBackgroundWhiteGreenText2=-921103
++windowBackgroundWhiteHintText=-5526613
++windowBackgroundWhiteInputField=-10592674
++windowBackgroundWhiteInputFieldActivated=-921103
++windowBackgroundWhiteLinkSelection=-10592674
++windowBackgroundWhiteLinkText=-3750202
++windowBackgroundWhiteValueText=-921103
 diff --git a/TMessagesProj/src/main/assets/slide_lavender.attheme b/TMessagesProj/src/main/assets/slide_lavender.attheme
 new file mode 100644
 index 00000000..371136f2
@@ -2540,6 +3326,791 @@ index 00000000..32f2a7e9
 +windowBackgroundWhiteLinkSelection=554875020
 +windowBackgroundWhiteLinkText=-15755662
 +windowBackgroundWhiteValueText=-15755662
+diff --git a/TMessagesProj/src/main/assets/slide_paper.attheme b/TMessagesProj/src/main/assets/slide_paper.attheme
+new file mode 100644
+index 00000000..29e86f0a
+--- /dev/null
++++ b/TMessagesProj/src/main/assets/slide_paper.attheme
+@@ -0,0 +1,779 @@
++actionBarActionModeDefault=-1
++actionBarActionModeDefaultIcon=-15000805
++actionBarActionModeDefaultSelector=-921103
++actionBarActionModeDefaultTop=-3750202
++actionBarActionModeReaction=-1907998
++actionBarActionModeReactionDot=-8947849
++actionBarActionModeReactionText=-16777216
++actionBarBrowser=-921103
++actionBarDefault=-1
++actionBarDefaultArchived=-1
++actionBarDefaultArchivedIcon=-15000805
++actionBarDefaultArchivedSearch=-3750202
++actionBarDefaultArchivedSelector=-859388218
++actionBarDefaultArchivedTitle=-15000805
++actionBarDefaultIcon=-15000805
++actionBarDefaultSearch=-15000805
++actionBarDefaultSearchArchivedPlaceholder=-12105913
++actionBarDefaultSearchPlaceholder=-7237231
++actionBarDefaultSelector=-859388218
++actionBarDefaultSubmenuBackground=-1
++actionBarDefaultSubmenuItem=-15000805
++actionBarDefaultSubmenuItemIcon=-10592674
++actionBarDefaultSubmenuSeparator=221261872
++actionBarDefaultSubtitle=-10592674
++actionBarDefaultTitle=-15000805
++actionBarTabActiveText=-15132391
++actionBarTabLine=-15132391
++actionBarTabSelector=2143733446
++actionBarTabUnactiveText=-7237231
++actionBarWhiteSelector=-859388218
++avatar_actionBarIconBlue=-15000805
++avatar_actionBarSelectorBlue=-859388218
++avatar_background2Saved=-15132391
++avatar_backgroundActionBarBlue=-197380
++avatar_backgroundArchived=-15132391
++avatar_backgroundArchivedHidden=-15132391
++avatar_backgroundBlue=-14643754
++avatar_backgroundCyan=-13655095
++avatar_backgroundGreen=-10369198
++avatar_backgroundInProfileBlue=-15132391
++avatar_backgroundOrange=-881607
++avatar_backgroundPink=-2987883
++avatar_backgroundRed=-2075818
++avatar_backgroundSaved=-15132391
++avatar_backgroundViolet=-8360497
++avatar_nameInMessageBlue=-14643754
++avatar_nameInMessageCyan=-13655095
++avatar_nameInMessageGreen=-10369198
++avatar_nameInMessageOrange=-881607
++avatar_nameInMessagePink=-2987883
++avatar_nameInMessageRed=-2075818
++avatar_nameInMessageViolet=-8360497
++avatar_subtitleInProfileBlue=-10592674
++avatar_text=-197380
++botKeyboard_button_danger=-769226
++botKeyboard_button_primary=-12105913
++botKeyboard_button_success=-11751600
++buttonNeutral=-1907998
++buttonNeutralText=-15000805
++calls_callReceivedGreenIcon=-11751600
++calls_callReceivedRedIcon=-769226
++changephoneinfo_image2=-15132391
++chat_TextSelectionCursor=-8947849
++chat_addContact=-15132391
++chat_adminSelectedText=-16777216
++chat_adminText=-10592674
++chat_attachActiveTab=-15132391
++chat_attachAudioBackground=-15132391
++chat_attachCheckBoxBackground=-15132391
++chat_attachCheckBoxCheck=-921103
++chat_attachContactBackground=-15132391
++chat_attachContactText=-15132391
++chat_attachEmptyImage=-921103
++chat_attachGalleryBackground=-15132391
++chat_attachIcon=-921103
++chat_attachLocationBackground=-15132391
++chat_attachPermissionImage=-12105913
++chat_attachPermissionMark=-769226
++chat_attachPermissionText=-12105913
++chat_attachPhotoBackground=-921103
++chat_attachPollBackground=-15132391
++chat_attachUnactiveTab=-5526613
++chat_botButtonText=-15000805
++chat_botKeyboardButtonBackground=-15132391
++chat_botKeyboardButtonBackgroundPressed=-921103
++chat_botKeyboardButtonText=-921103
++chat_botSwitchToInlineText=-12105913
++chat_compact_actionBackground=253434651
++chat_compact_actionIcon=-15000805
++chat_compact_actionText=-15000805
++chat_compact_background=-197380
++chat_compact_backgroundGradient=135994139
++chat_compact_botButtonText=-15000805
++chat_compact_buttonGlassOutline=605756187
++chat_compact_fadeEdge=-197380
++chat_compact_fadeMiddle=-1543701252
++chat_compact_glassHairline=219880219
++chat_compact_glassOutline=605756187
++chat_compact_glassShadow=337320731
++chat_compact_inAudioDuration=-15000805
++chat_compact_inTimeText=-7237231
++chat_compact_inTranscribeButton=-15000805
++chat_compact_inWaveform=-15000805
++chat_compact_inWaveformBackground=1276844827
++chat_compact_inputGlassOutline=605756187
++chat_compact_outAccent=-15132391
++chat_compact_outAccentBorder=857282841
++chat_compact_outAccentFill=-15132391
++chat_compact_outAccentIcon=-197380
++chat_compact_outAccentLight=521738521
++chat_compact_outBackground=521738521
++chat_compact_outCheck=-15132391
++chat_compact_outReplyBackground=437852441
++chat_compact_outReplyLine=-15132391
++chat_compact_outReplyText=-15132391
++chat_compact_outSecondaryText=-10592674
++chat_compact_outTimeText=-10592674
++chat_compact_progress=-15132391
++chat_compact_pullingDownText=-15000805
++chat_compact_reactionBackground=253434651
++chat_compact_reactionBackgroundSelected=-15132391
++chat_compact_reactionText=-15000805
++chat_compact_reactionTextSelected=-197380
++chat_compact_replyText=-10592674
++chat_compact_sideButtonIcon=-15000805
++chat_compact_topicEmptyText=-15000805
++chat_compact_topicSeparatorText=-15000805
++chat_editMediaButton=-4802890
++chat_emojiBottomPanelIcon=-3750202
++chat_emojiPanelBackground=-526346
++chat_emojiPanelBackspace=-7237231
++chat_emojiPanelEmptyText=-15132391
++chat_emojiPanelIcon=-7237231
++chat_emojiPanelIconSelected=-15527149
++chat_emojiPanelNewTrending=-15132391
++chat_emojiPanelShadowLine=0
++chat_emojiPanelStickerPackSelector=-13619152
++chat_emojiPanelStickerPackSelectorLine=-15132391
++chat_emojiPanelStickerSetName=-8947849
++chat_emojiPanelStickerSetNameHighlight=-5526613
++chat_emojiPanelStickerSetNameIcon=-15132391
++chat_emojiPanelTrendingDescription=-15132391
++chat_emojiPanelTrendingTitle=-15132391
++chat_emojiSearchBackground=-921103
++chat_emojiSearchIcon=-10592674
++chat_fieldOverlayText=-15132391
++chat_gifSaveHintBackground=-13619152
++chat_gifSaveHintText=-197380
++chat_goDownButton=-921103
++chat_goDownButtonCounter=-1907998
++chat_goDownButtonCounterBackground=-10592674
++chat_inAudioCacheSeekbar=2132351257
++chat_inAudioDurationSelectedText=-16777216
++chat_inAudioDurationText=-7237231
++chat_inAudioPerfomerSelectedText=-16777216
++chat_inAudioPerfomerText=-16777216
++chat_inAudioProgress=-13619152
++chat_inAudioSeekbar=-3750202
++chat_inAudioSeekbarFill=-15132391
++chat_inAudioSeekbarSelected=-15132391
++chat_inAudioSelectedProgress=-13619152
++chat_inAudioTitleText=-16777216
++chat_inBubble=-1052690
++chat_inBubbleLocationPlaceholder=509698401
++chat_inBubbleSelected=-2302758
++chat_inBubbleSelectedOverlay=447458219
++chat_inBubbleShadow=0
++chat_inCodeBackground=-15132391
++chat_inContactBackground=-15132391
++chat_inContactIcon=-15132391
++chat_inContactNameText=-15132391
++chat_inContactPhoneSelectedText=-921103
++chat_inContactPhoneText=-16777216
++chat_inDownCall=-15132391
++chat_inFileBackground=-2434342
++chat_inFileBackgroundSelected=-2434342
++chat_inFileInfoSelectedText=-16777216
++chat_inFileInfoText=-10592674
++chat_inFileNameText=-15132391
++chat_inFileProgress=-15132391
++chat_inFileProgressSelected=-15132391
++chat_inForwardedNameText=-12105913
++chat_inInstant=-15132391
++chat_inInstantSelected=-15132391
++chat_inLoader=-15132391
++chat_inLoaderPhoto=-197380
++chat_inLoaderSelected=-12105913
++chat_inLocationBackground=-921103
++chat_inLocationIcon=-15132391
++chat_inMediaIcon=-921103
++chat_inMediaIconSelected=-921103
++chat_inMenu=-15132391
++chat_inMenuSelected=-15132391
++chat_inPollCorrectAnswer=-15132391
++chat_inPollWrongAnswer=-769226
++chat_inPreviewInstantText=-15132391
++chat_inPreviewLine=-15132391
++chat_inPsaNameText=-15000805
++chat_inQuote=-12105913
++chat_inReactionButtonBackground=-15132391
++chat_inReactionButtonText=-13619152
++chat_inReactionButtonTextSelected=-1907998
++chat_inReplyLine=-15132391
++chat_inReplyMediaMessageSelectedText=-16777216
++chat_inReplyMediaMessageText=-16777216
++chat_inReplyMessageText=-870638821
++chat_inReplyNameText=-870770407
++chat_inSentClock=-3750202
++chat_inSentClockSelected=-16777216
++chat_inSiteNameText=-16777216
++chat_inTextSelectionHighlight=1230789978
++chat_inTimeSelectedText=-10592674
++chat_inTimeText=-7237231
++chat_inVenueInfoSelectedText=-16777216
++chat_inVenueInfoText=-10592674
++chat_inViaBotNameText=-15132391
++chat_inViews=-7237231
++chat_inViewsSelected=-10592674
++chat_inVoiceSeekbar=-5526613
++chat_inVoiceSeekbarFill=-15132391
++chat_inVoiceSeekbarSelected=-5526613
++chat_inlineResultIcon=-15132391
++chat_linkSelectBackground=-7237231
++chat_lockIcon=-15132391
++chat_mediaInfoText=-10592674
++chat_mediaLoaderPhoto=-921103
++chat_mediaLoaderPhotoIcon=-15132391
++chat_mediaLoaderPhotoIconSelected=-921103
++chat_mediaLoaderPhotoSelected=-15132391
++chat_mediaMenu=-15132391
++chat_mediaProgress=-15132391
++chat_mediaSentCheck=-10592674
++chat_mediaSentClock=-10592674
++chat_mediaTimeBackground=-197380
++chat_mediaTimeText=-10592674
++chat_mediaViews=-10592674
++chat_messageLinkIn=-10592674
++chat_messageLinkOut=-3750202
++chat_messagePanelBackground=-1
++chat_messagePanelCancelInlineBot=-15132391
++chat_messagePanelCursor=-15132391
++chat_messagePanelHint=-7237231
++chat_messagePanelIcons=-10592674
++chat_messagePanelSend=-15132391
++chat_messagePanelShadow=0
++chat_messagePanelText=-16777216
++chat_messagePanelVoiceBackground=-15132391
++chat_messagePanelVoiceDelete=-15132391
++chat_messagePanelVoiceDuration=-921103
++chat_messagePanelVoicePressed=-921103
++chat_messageTextIn=-16777216
++chat_messageTextOut=-921103
++chat_msgIvButtonDefaultInlineIn=-921103
++chat_msgIvButtonDefaultInlineInPressed=-921103
++chat_muteIcon=-7237231
++chat_outAdminSelectedText=-197380
++chat_outAdminText=-197380
++chat_outAudioCacheSeekbar=-921103
++chat_outAudioDurationSelectedText=-921103
++chat_outAudioDurationText=-3750202
++chat_outAudioPerfomerSelectedText=-921103
++chat_outAudioPerfomerText=-921103
++chat_outAudioProgress=-2434342
++chat_outAudioSeekbar=-5526613
++chat_outAudioSeekbarFill=-4802890
++chat_outAudioSeekbarSelected=-5526613
++chat_outAudioSelectedProgress=-2434342
++chat_outAudioTitleText=-921103
++chat_outBubble=-15658733
++chat_outBubbleSelected=-13421770
++chat_outBubbleSelectedOverlay=437457683
++chat_outBubbleShadow=0
++chat_outCodeBackground=-12105913
++chat_outContactBackground=-921103
++chat_outContactIcon=-921103
++chat_outContactNameText=-921103
++chat_outContactPhoneSelectedText=-921103
++chat_outContactPhoneText=-921103
++chat_outFileBackground=-921103
++chat_outFileBackgroundSelected=-15132391
++chat_outFileInfoSelectedText=-921103
++chat_outFileInfoText=-856559119
++chat_outFileNameText=-921103
++chat_outFileProgress=-921103
++chat_outFileProgressSelected=-921103
++chat_outForwardedNameText=-921103
++chat_outInstant=-197380
++chat_outInstantSelected=-197380
++chat_outLinkSelectBackground=-7237231
++chat_outLoader=-921103
++chat_outLoaderSelected=-921103
++chat_outLocationIcon=-921103
++chat_outMediaIcon=-15132391
++chat_outMediaIconSelected=-15132391
++chat_outMenu=-921103
++chat_outMenuSelected=-921103
++chat_outPollCorrectAnswer=-921103
++chat_outPollWrongAnswer=-1074534
++chat_outPreviewInstantText=-921103
++chat_outPreviewLine=-921103
++chat_outPsaNameText=-921103
++chat_outReactionButtonBackground=-4802890
++chat_outReactionButtonText=-197380
++chat_outReactionButtonTextSelected=-15000805
++chat_outReplyLine=-921103
++chat_outReplyMediaMessageSelectedText=-921103
++chat_outReplyMediaMessageText=-921103
++chat_outReplyMessageText=-856559119
++chat_outReplyNameText=-921103
++chat_outSentCheck=-3750202
++chat_outSentCheckRead=-3750202
++chat_outSentCheckReadSelected=-3750202
++chat_outSentCheckSelected=-3750202
++chat_outSentClock=2146562545
++chat_outSentClockSelected=-3750202
++chat_outSiteNameText=-921103
++chat_outTextSelectionCursor=-5526613
++chat_outTextSelectionHighlight=-12105913
++chat_outTimeSelectedText=-856559119
++chat_outTimeText=-856559119
++chat_outUpCall=-4802890
++chat_outVenueInfoSelectedText=-921103
++chat_outVenueInfoText=-921103
++chat_outViaBotNameText=-921103
++chat_outViews=-856559119
++chat_outViewsSelected=-856559119
++chat_outVoiceSeekbar=2146562545
++chat_outVoiceSeekbarFill=-921103
++chat_outVoiceSeekbarSelected=-5526613
++chat_previewDurationText=-16777216
++chat_previewGameText=-15132391
++chat_reactionServiceButtonBackgroundSelected=-15527149
++chat_reactionServiceButtonTextSelected=-921103
++chat_recordTime=-15132391
++chat_recordVoiceCancel=-15132391
++chat_recordedVoiceBackground=-15132391
++chat_recordedVoiceDarkerBackground=-7237231
++chat_recordedVoiceDot=-15132391
++chat_recordedVoicePlayPause=-921103
++chat_recordedVoiceProgress=-5526613
++chat_recordedVoiceProgressInner=-921103
++chat_replyPanelClose=-8947849
++chat_replyPanelIcons=-15132391
++chat_replyPanelLine=-921103
++chat_replyPanelName=-15132391
++chat_searchPanelIcons=-15132391
++chat_searchPanelText=-16777216
++chat_secretChatStatusText=-15132391
++chat_secretTimeText=-197380
++chat_selectedBackground=2145049306
++chat_sentError=-769226
++chat_sentErrorIcon=-197380
++chat_serviceBackground=-1674826706
++chat_serviceBackgroundSelected=-1070846930
++chat_serviceBackgroundSelector=-15132391
++chat_serviceIcon=-1
++chat_serviceLink=-1
++chat_serviceText=-1
++chat_status=-15132391
++chat_stickerNameText=-921103
++chat_stickerReplyLine=-15132391
++chat_stickerReplyMessageText=-1306846437
++chat_stickerReplyNameText=-15132391
++chat_stickerViaBotNameText=-15000805
++chat_stickersHintPanel=-921103
++chat_tagAdmin=-15132391
++chat_tagCreator=-10592674
++chat_textSelectBackground=-2434342
++chat_topPanelBackground=-1
++chat_topPanelClose=-8947849
++chat_topPanelLine=-15132391
++chat_topPanelMessage=-8947849
++chat_topPanelTitle=-15132391
++chat_unreadMessagesStartArrowIcon=-16316665
++chat_unreadMessagesStartBackground=-921103
++chat_unreadMessagesStartText=-16316665
++chat_wallpaper=-263174
++chats_actionBackground=-15132391
++chats_actionIcon=-921103
++chats_actionMessage=-15856114
++chats_actionPressedBackground=-2434342
++chats_archiveBackground=-15132391
++chats_archiveIcon=-197380
++chats_archivePinBackground=-10592674
++chats_archivePullDownBackground=-7237231
++chats_archivePullDownBackgroundActive=-15132391
++chats_archiveText=-855835396
++chats_attachMessage=-10592674
++chats_date=-8947849
++chats_date_bold=-8947849
++chats_draft=-10592674
++chats_mentionIcon=-921103
++chats_menuBackground=-1
++chats_menuItemCheck=-3750202
++chats_menuItemIcon=-10592674
++chats_menuItemText=-15000805
++chats_menuName=-15000805
++chats_menuPhone=-197380
++chats_menuPhoneCats=-15132391
++chats_menuTopBackgroundCats=-197380
++chats_menuTopShadow=0
++chats_menuTopShadowCats=0
++chats_message=-10592674
++chats_messageArchived=-16777216
++chats_message_threeLines=-10592674
++chats_muteIcon=-7237231
++chats_name=-15000805
++chats_nameArchived=-15132391
++chats_nameMessage=-15132391
++chats_nameMessageArchived=-15132391
++chats_nameMessageArchived_threeLines=-15132391
++chats_nameMessage_threeLines=-15000805
++chats_onlineCircle=-15132391
++chats_pinnedIcon=-8947849
++chats_pinnedOverlay=0
++chats_secretIcon=-15132391
++chats_secretName=-15132391
++chats_sentCheck=-8947849
++chats_sentClock=-7237231
++chats_sentError=-769226
++chats_sentErrorIcon=-197380
++chats_sentReadCheck=-15132391
++chats_tabUnreadActiveBackground=-15132391
++chats_tabUnreadUnactiveBackground=-7237231
++chats_tabletSelectedOverlay=-921103
++chats_unreadCounter=-15132391
++chats_unreadCounterMuted=-7237231
++chats_unreadCounterText=-921103
++chats_verifiedBackground=-15132391
++chats_verifiedCheck=-921103
++checkbox=-15132391
++checkboxCheck=-197380
++checkboxDisabled=-7237231
++checkboxSquareBackground=-15132391
++checkboxSquareCheck=-921103
++checkboxSquareDisabled=-15132391
++checkboxSquareUnchecked=-8947849
++code_comment=-8947849
++code_constant=-8947849
++code_function=-881607
++code_keyword=-769226
++code_number=-13467675
++code_operator=-8947849
++code_string=-11751600
++color_blue=-13467675
++color_cyan=-13655095
++color_green=-10369198
++color_lightblue=-10966803
++color_lightgreen=-7352519
++color_orange=-881607
++color_purple=-8422925
++color_red=-2075818
++color_yellow=-1853657
++contacts_inviteBackground=-13619152
++contacts_inviteText=-921103
++contextProgressInner1=-16777216
++contextProgressInner2=-1907998
++contextProgressInner3=-10592674
++contextProgressInner4=-16777216
++contextProgressOuter1=-921103
++contextProgressOuter2=-7631989
++contextProgressOuter3=-2434342
++contextProgressOuter4=-921103
++dialogBackground=-1
++dialogBackgroundGray=-921104
++dialogButton=-15132391
++dialogButtonSelector=2143733446
++dialogCardShadow=-5526613
++dialogCheckboxSquareBackground=-15132391
++dialogCheckboxSquareCheck=-921103
++dialogCheckboxSquareDisabled=-15527149
++dialogCheckboxSquareUnchecked=-15132391
++dialogEmptyImage=-16316665
++dialogEmptyText=-16316665
++dialogFloatingButton=-15132391
++dialogFloatingButtonPressed=-10592674
++dialogFloatingIcon=-921103
++dialogGiftsBackground=-1
++dialogGiftsTabText=-7631989
++dialogGrayLine=-921103
++dialogIcon=-10592674
++dialogInputField=-921103
++dialogInputFieldActivated=-15132391
++dialogLineProgress=-15132391
++dialogLineProgressBackground=-2434342
++dialogLinkSelection=-15132391
++dialogRadioBackground=-7237231
++dialogRadioBackgroundChecked=-15132391
++dialogReactionMentionBackground=-12105913
++dialogRoundCheckBox=-15132391
++dialogRoundCheckBoxCheck=-921103
++dialogScrollGlow=-1907998
++dialogSearchBackground=-921103
++dialogSearchHint=-7237231
++dialogSearchIcon=-10592674
++dialogSearchText=-15000805
++dialogShadowLine=0
++dialogSwipeRemove=-769226
++dialogTextBlack=-15000805
++dialogTextBlue=-15132391
++dialogTextBlue2=-15132391
++dialogTextBlue4=-15132391
++dialogTextGray=-10592674
++dialogTextGray2=-10592674
++dialogTextGray3=-10592674
++dialogTextGray4=-10592674
++dialogTextHint=-10592674
++dialogTextLink=-15132391
++dialogTopBackground=-15132391
++dialog_inlineProgress=-15132391
++dialog_inlineProgressBackground=-921103
++dialog_liveLocationProgress=-15132391
++divider=2143733446
++emptyListPlaceholder=-13619152
++fastScrollActive=-2434342
++fastScrollInactive=-15132391
++fastScrollText=-13619152
++featuredStickers_addButton=-15132391
++featuredStickers_addButtonPressed=-15132391
++featuredStickers_addedIcon=-15132391
++featuredStickers_buttonProgress=-15132391
++featuredStickers_buttonText=-921103
++featuredStickers_removeButtonText=-769226
++featuredStickers_unread=-15132391
++files_folderIcon=-921103
++files_folderIconBackground=-15132391
++files_iconText=-15000805
++fill_RedDark=-769226
++fill_RedNormal=-769226
++gift_ribbon=-7631989
++gift_ribbon_soldout=-15132391
++glass_defaultIcon=-10592674
++glass_defaultText=-10592674
++glass_tabSelected=-15132391
++glass_tabSelectedText=-15132391
++glass_tabUnselected=-15000805
++glass_targetMainTabs=-1
++glass_targetMainTopPanel=-1
++graySection=-921104
++groupcreate_cursor=-15132391
++groupcreate_hintText=-10592674
++groupcreate_sectionShadow=0
++groupcreate_sectionText=-8947849
++groupcreate_spanBackground=-921103
++groupcreate_spanDelete=-921103
++groupcreate_spanText=-15000805
++inappPlayerBackground=-197380
++inappPlayerClose=-10592674
++inappPlayerPerformer=-15132391
++inappPlayerPlayPause=-15132391
++inappPlayerTitle=-10592674
++iv_ab_progress=-12105913
++iv_background=-1907998
++iv_backgroundGray=-3750202
++iv_navigationBackground=-1907998
++key_chat_messagePanelVoiceLock=-921103
++key_chat_messagePanelVoiceLockBackground=-1
++key_chat_messagePanelVoiceLockShadow=0
++key_graySectionText=-15132391
++key_player_progressCachedBackground=-5526613
++key_sheet_other=-15132391
++key_sheet_scrollUp=-3750202
++listSelectorSDK21=-1715026234
++location_actionActiveIcon=-15132391
++location_actionBackground=-921103
++location_actionIcon=-15132391
++location_actionPressedBackground=-921103
++location_liveLocationProgress=-15132391
++location_placeLocationBackground=-921103
++location_sendLiveLocationBackground=-15132391
++location_sendLiveLocationIcon=-197380
++location_sendLiveLocationText=-15132391
++location_sendLocationBackground=-15132391
++location_sendLocationIcon=-197380
++location_sendLocationText=-15132391
++login_progressInner=-921103
++login_progressOuter=-15527149
++passport_authorizeBackground=-921103
++passport_authorizeBackgroundSelected=-921103
++passport_authorizeText=-15000805
++picker_badge=-921103
++picker_badgeText=-15000805
++picker_disabledButton=-15132391
++picker_enabledButton=-15132391
++player_actionBarItems=-15000805
++player_actionBarSelector=-3750202
++player_actionBarSubtitle=-10592674
++player_actionBarTitle=-15000805
++player_background=-197380
++player_button=-15000805
++player_buttonActive=-15132391
++player_progress=-15132391
++player_progressBackground=-1907998
++player_time=-7237231
++premiumGradient0=-15132391
++premiumGradient1=-15132391
++premiumGradient2=-15132391
++premiumGradient3=-15132391
++premiumGradient4=-15132391
++premiumGradientBackground1=-15132391
++premiumGradientBackground2=-15132391
++premiumGradientBackground3=-15132391
++premiumGradientBackground4=-15132391
++premiumGradientBackgroundOverlay=-197380
++premiumGradientBottomSheet1=-2434342
++premiumGradientBottomSheet2=-2434342
++premiumGradientBottomSheet3=-2434342
++premiumStarGradient1=-197380
++premiumStarGradient2=-197380
++premiumStartSmallStarsColor=-197380
++premiumStartSmallStarsColor2=-921103
++profile_actionBackground=-15132391
++profile_actionIcon=-921103
++profile_actionPressedBackground=-2434342
++profile_creatorIcon=-15132391
++profile_status=-10592674
++profile_tabSelectedLine=-15132391
++profile_tabSelectedText=-15132391
++profile_tabSelector=2143733446
++profile_tabText=-8947849
++profile_title=-15000805
++profile_verifiedBackground=-15132391
++profile_verifiedCheck=-921103
++progressCircle=-15132391
++radioBackground=-7237231
++radioBackgroundChecked=-15132391
++returnToCallBackground=-921103
++returnToCallMutedBackground=-10592674
++returnToCallText=-16777216
++sessions_devicesImage=-921103
++share_icon=-8947849
++share_linkText=-8947849
++sharedMedia_linkPlaceholder=-15132391
++sharedMedia_linkPlaceholderText=-921103
++sharedMedia_photoPlaceholder=-921103
++sharedMedia_startStopLoadIcon=-15132391
++statisticChartActiveLine=-921103
++statisticChartActivePickerChart=-15132391
++statisticChartBackZoomColor=-15132391
++statisticChartChevronColor=-15132391
++statisticChartHintLine=-15132391
++statisticChartInactivePickerChart=662406276
++statisticChartLineEmpty=-921103
++statisticChartLine_blue=-4802890
++statisticChartLine_golden=-12105913
++statisticChartLine_green=-15527149
++statisticChartLine_indigo=-5526613
++statisticChartLine_lightblue=-5526613
++statisticChartLine_lightgreen=-8947849
++statisticChartLine_orange=-12105913
++statisticChartLine_red=-8947849
++statisticChartRipple=-4802890
++statisticChartSignature=-15132391
++statisticChartSignatureAlpha=-15132391
++stickers_menu=-15132391
++stickers_menuSelector=-3750202
++stories_circle1=-4802890
++stories_circle2=-4802890
++stories_circle_closeFriends1=-5526613
++stories_circle_closeFriends2=-5526613
++stories_circle_dialog1=-4802890
++stories_circle_dialog2=-4802890
++stories_circle_live1=-7631989
++stories_circle_live2=-15132391
++switch2Track=-5526613
++switch2TrackChecked=-15132391
++switchTrack=-5526613
++switchTrackBlue=-5526613
++switchTrackBlueChecked=-15132391
++switchTrackBlueSelector=436207616
++switchTrackBlueSelectorChecked=437852441
++switchTrackBlueThumb=-921103
++switchTrackBlueThumbChecked=-921103
++switchTrackChecked=-15132391
++table_background=-394759
++table_border=-1907998
++telegram_color=-15132391
++telegram_color_dialogsLogo=-16777216
++telegram_color_text=-15132391
++text_RedBold=-769226
++text_RedRegular=-769226
++undo_background=-13619152
++undo_cancelColor=-3750202
++undo_infoColor=-1907998
++voipgroup_actionBar=-15000805
++voipgroup_actionBarItems=-3750202
++voipgroup_actionBarItemsSelector=-12105913
++voipgroup_actionBarUnscrolled=-15000805
++voipgroup_checkMenu=-2434342
++voipgroup_connectingProgress=-1907998
++voipgroup_dialogBackground=-15000805
++voipgroup_disabledButton=-13619152
++voipgroup_disabledButtonActive=-13619152
++voipgroup_disabledButtonActiveScrolled=-13619152
++voipgroup_inviteMembersBackground=-15000805
++voipgroup_lastSeenText=-3750202
++voipgroup_lastSeenTextUnscrolled=-3750202
++voipgroup_leaveButton=-769226
++voipgroup_leaveButtonScrolled=-769226
++voipgroup_leaveCallMenu=-921103
++voipgroup_listSelector=-12105913
++voipgroup_listViewBackground=-13619152
++voipgroup_listViewBackgroundUnscrolled=-13619152
++voipgroup_listeningText=-5526613
++voipgroup_muteButton=-15132391
++voipgroup_muteButton2=-7237231
++voipgroup_muteButton3=-4802890
++voipgroup_mutedByAdminGradient=-3750202
++voipgroup_mutedByAdminGradient2=-3750202
++voipgroup_mutedByAdminGradient3=-3750202
++voipgroup_mutedByAdminIcon=-7237231
++voipgroup_mutedByAdminMuteButton=-5526613
++voipgroup_mutedByAdminMuteButtonDisabled=-10592674
++voipgroup_mutedIcon=-3750202
++voipgroup_mutedIconUnscrolled=-7237231
++voipgroup_nameText=-197380
++voipgroup_overlayAlertGradientMuted=-2434342
++voipgroup_overlayAlertGradientMuted2=-2434342
++voipgroup_overlayAlertGradientUnmuted=-2434342
++voipgroup_overlayAlertGradientUnmuted2=-2434342
++voipgroup_overlayAlertMutedByAdmin=-2434342
++voipgroup_overlayBlue1=-8947849
++voipgroup_overlayBlue2=-3750202
++voipgroup_overlayGreen1=-11751600
++voipgroup_overlayGreen2=-11751600
++voipgroup_scrollUp=-7631989
++voipgroup_searchBackground=-12105913
++voipgroup_searchPlaceholder=-5526613
++voipgroup_searchText=-197380
++voipgroup_soundButton=-10592674
++voipgroup_soundButton2=-11751600
++voipgroup_soundButtonActive=-10592674
++voipgroup_soundButtonActive2=-10592674
++voipgroup_soundButtonActive2Scrolled=-10592674
++voipgroup_soundButtonActiveScrolled=-10592674
++voipgroup_speakingText=-921103
++voipgroup_topPanelBlue1=-921103
++voipgroup_topPanelBlue2=-3750202
++voipgroup_topPanelGray=-921103
++voipgroup_topPanelGreen1=-4802890
++voipgroup_topPanelGreen2=-12105913
++voipgroup_unmuteButton=-8947849
++voipgroup_unmuteButton2=-10592674
++voipgroup_windowBackgroundWhiteInputField=-197380
++voipgroup_windowBackgroundWhiteInputFieldActivated=-197380
++windowBackgroundCheckText=-15527149
++windowBackgroundChecked=-2434342
++windowBackgroundGray=-921104
++windowBackgroundGrayShadow=-921104
++windowBackgroundUnchecked=-2434342
++windowBackgroundWhite=-1
++windowBackgroundWhiteBlackText=-16777216
++windowBackgroundWhiteBlueButton=-15132391
++windowBackgroundWhiteBlueHeader=-15132391
++windowBackgroundWhiteBlueIcon=-15132391
++windowBackgroundWhiteBlueText=-15132391
++windowBackgroundWhiteBlueText2=-15527149
++windowBackgroundWhiteBlueText3=-15527149
++windowBackgroundWhiteBlueText4=-15527149
++windowBackgroundWhiteBlueText5=-15527149
++windowBackgroundWhiteBlueText6=-15527149
++windowBackgroundWhiteBlueText7=-15527149
++windowBackgroundWhiteGrayIcon=-10592674
++windowBackgroundWhiteGrayText=-10592674
++windowBackgroundWhiteGrayText2=-7237231
++windowBackgroundWhiteGrayText3=-7237231
++windowBackgroundWhiteGrayText4=-7237231
++windowBackgroundWhiteGrayText5=-7237231
++windowBackgroundWhiteGrayText6=-7237231
++windowBackgroundWhiteGrayText7=-7237231
++windowBackgroundWhiteGrayText8=-7237231
++windowBackgroundWhiteGreenText=-11751600
++windowBackgroundWhiteGreenText2=-16777216
++windowBackgroundWhiteHintText=-7237231
++windowBackgroundWhiteInputField=-4802890
++windowBackgroundWhiteInputFieldActivated=-15132391
++windowBackgroundWhiteLinkSelection=-3750202
++windowBackgroundWhiteLinkText=-10592674
++windowBackgroundWhiteValueText=-15132391
 diff --git a/TMessagesProj/src/main/assets/slide_space.attheme b/TMessagesProj/src/main/assets/slide_space.attheme
 new file mode 100644
 index 00000000..e95a5212
@@ -5072,7 +6643,7 @@ index 00000000..25645ac4
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt
 new file mode 100644
-index 00000000..117bebf3
+index 00000000..0b7aeaaf
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt
 @@ -0,0 +1,192 @@
@@ -5243,7 +6814,7 @@ index 00000000..117bebf3
 +
 +    @RequiresApi(Build.VERSION_CODES.Q)
 +    private fun drawCached(canvas: Canvas, w: Float, h: Float, t: Float, veil: Int) {
-+        val scale = if (scene.animated) SceneQuality.scale else 1f
++        val scale = if (scene.animated) SceneQuality.scale * scene.detail else 1f
 +        val nw = max(1, (w * scale).roundToInt()); val nh = max(1, (h * scale).roundToInt())
 +        val n = node as? RenderNode ?: RenderNode("slideScene").also {
 +            it.setUseCompositingLayer(true, null)
@@ -5325,10 +6896,10 @@ index 00000000..ad3f9012
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt
 new file mode 100644
-index 00000000..417edcd0
+index 00000000..55722265
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt
-@@ -0,0 +1,226 @@
+@@ -0,0 +1,229 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -5352,6 +6923,7 @@ index 00000000..417edcd0
 +import com.slidegram.themes.scene.CloudsScene
 +import com.slidegram.themes.scene.GradientScene
 +import com.slidegram.themes.scene.GradientScene.Spot
++import com.slidegram.themes.scene.InkScene
 +import com.slidegram.themes.scene.SlideScene
 +import com.slidegram.themes.scene.SpaceScene
 +import com.slidegram.themes.scene.SunsetScene
@@ -5420,6 +6992,8 @@ index 00000000..417edcd0
 +
 +    @JvmField
 +    val all: List<Spec> = listOf(
++        Spec("ink", R.string.SlideThemeInk, true, true, 0xFF1C1C1E.toInt(), 0xFFF2F2F0.toInt(), 0xFFF2F2F0.toInt(), 0xFFF2F2F0.toInt()) { InkScene(true) },
++        Spec("paper", R.string.SlideThemePaper, false, true, 0xFFEFEFEE.toInt(), 0xFF111113.toInt(), 0xFF111113.toInt(), 0xFF111113.toInt()) { InkScene(false) },
 +        Spec("space", R.string.SlideThemeSpace, true, true, 0xFF2A2551.toInt(), 0xFFA78BFA.toInt(), 0xFF5B3BD6.toInt(), 0xFFA646CF.toInt()) { SpaceScene() },
 +        Spec("blossom", R.string.SlideThemeBlossom, false, true, 0xFFFFFFFF.toInt(), 0xFFE2557F.toInt(), 0xFFDF4F80.toInt(), 0xFFF0829F.toInt()) { BlossomScene() },
 +        Spec("water", R.string.SlideThemeWater, true, true, 0xFF123F5B.toInt(), 0xFF38BFE0.toInt(), 0xFF0B6FA8.toInt(), 0xFF149DAE.toInt()) { WaterScene() },
@@ -5502,7 +7076,7 @@ index 00000000..417edcd0
 +
 +    /** Asks for the next frame of a view that has just drawn the scene. Stops by itself once the view is not drawn. */
 +    fun scheduleFrame(view: View, scene: SlideScene, slow: Boolean = false) {
-+        if (!scene.isReady || scene.animated && moving) SceneClock.request(view, slow)
++        if (!scene.isReady || scene.animated && moving) SceneClock.request(view, slow || scene.calm)
 +    }
 +}
 +
@@ -5557,7 +7131,7 @@ index 00000000..417edcd0
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt
 new file mode 100644
-index 00000000..4d2dfecb
+index 00000000..65441985
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt
 @@ -0,0 +1,235 @@
@@ -5756,7 +7330,7 @@ index 00000000..4d2dfecb
 +
 +            val m = dpf2(10f)
 +            bubble(canvas, m, h - dpf2(72f), w * .60f, dpf2(26f), null, if (spec.dark) 0xE6FFFFFF.toInt() else 0xFF5B6470.toInt())
-+            bubble(canvas, w - m - w * .54f, h - dpf2(38f), w * .54f, dpf2(26f), out, 0xE6FFFFFF.toInt())
++            bubble(canvas, w - m - w * .54f, h - dpf2(38f), w * .54f, dpf2(26f), out, if (spec.id == "ink") 0xFF3A3A3C.toInt() else 0xE6FFFFFF.toInt())
 +
 +            val selected = Theme.getActiveTheme()?.name == spec.name
 +            if (selected) {
@@ -6382,12 +7956,299 @@ index 00000000..6d370651
 +
 +    override fun render(canvas: Canvas, w: Float, h: Float, t: Float) = drawStretched(canvas, picture, 0f, 0f, w, h)
 +}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/InkScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/InkScene.kt
+new file mode 100644
+index 00000000..c67ef0ac
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/InkScene.kt
+@@ -0,0 +1,281 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes.scene
++
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Paint
++import android.graphics.RuntimeShader
++import android.os.Build
++import androidx.annotation.RequiresApi
++import kotlin.math.abs
++import kotlin.math.atan2
++import kotlin.math.cos
++import kotlin.math.exp
++import kotlin.math.floor
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.sin
++import kotlin.math.sqrt
++
++/**
++ * Suminagashi: ink dropped on water. Every drop spreads as fine rings and pushes the earlier ones aside, while the
++ * water slowly stirs them all.
++ *
++ * It is computed backwards for every pixel: from where the pixel is now, undo the stirring and the drops one by one,
++ * newest first, until the point turns out to be inside a drop; its place there tells which ring it belongs to. The
++ * way the neighbourhood was stretched is carried along, so lines keep one thickness and stay smooth at any distortion.
++ *
++ * The graphics chip does this on Android 13 and later; older phones get a still picture made by the same formulas.
++ */
++class InkScene(private val dark: Boolean) : SlideScene() {
++
++    private val paper = if (dark) 0xFF050506.toInt() else 0xFFFBFBFA.toInt()
++    private val ink = if (dark) 0xFFF4F4F2.toInt() else 0xFF0B0B0D.toInt()
++
++    override val placeholderTop = paper
++    override val placeholderBottom = paper
++    override val animated = Build.VERSION.SDK_INT >= 33
++    override val calm = true
++    override val detail = .78f
++    override val stillTime = if (dark) 61.4f else 118.3f
++
++    private lateinit var still: Bitmap
++    private val fill = Paint()
++    private var shader: Any? = null
++
++    /** x, y, radius, rings */
++    private val drop = FloatArray(COUNT * 4)
++    /** direction x, y, strength, phase */
++    private val stir = FloatArray(COUNT * 4)
++    /** line in dp, wash, tone, frequency */
++    private val look = FloatArray(COUNT * 4)
++    /** petals and phase of the swelling of lines; turn and reach of a whirl beside the drop */
++    private val brush = FloatArray(COUNT * 4)
++
++    override fun bake() {
++        still = snapshot(432, 936, stillTime)
++        if (Build.VERSION.SDK_INT >= 33) shader = RuntimeShader(CODE)
++    }
++
++    override fun render(canvas: Canvas, w: Float, h: Float, t: Float) {
++        if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated) {
++            renderLive(canvas, w, h, t)
++        } else {
++            drawStretched(canvas, still, 0f, 0f, w, h)
++        }
++    }
++
++    @RequiresApi(33)
++    private fun renderLive(canvas: Canvas, w: Float, h: Float, t: Float) {
++        arrange(t, h / w)
++        val s = shader as RuntimeShader
++        s.setFloatUniform("size", w, w / 400f)
++        s.setFloatUniform("drop", drop)
++        s.setFloatUniform("stir", stir)
++        s.setFloatUniform("look", look)
++        s.setFloatUniform("brush", brush)
++        s.setFloatUniform("ink", Color.red(ink) / 255f, Color.green(ink) / 255f, Color.blue(ink) / 255f)
++        s.setFloatUniform("paper", Color.red(paper) / 255f, Color.green(paper) / 255f, Color.blue(paper) / 255f)
++        fill.shader = s
++        canvas.drawRect(0f, 0f, w, h, fill)
++    }
++
++    /** Where every drop is at a moment; index 0 is the newest one. The width of the picture is 1. */
++    private fun arrange(t: Float, aspect: Float) {
++        val now = t / PERIOD
++        val last = floor(now).toInt()
++        val part = now - last
++        for (i in 0 until COUNT) {
++            val n = last - i
++            val age = (part + i) * PERIOD
++            val a = i * 4
++            // the R2 sequence: scattered, yet never two in one place in a row
++            val u = fract(.5f + .7548777f * n + .05f * rnd(n, 1)); val v = fract(.5f + .5698403f * n + .05f * rnd(n, 2))
++            val kind = Math.floorMod(n * 5, 8)
++            val life = smooth(COUNT * PERIOD, COUNT * PERIOD * .6f, age)
++            val solid = kind == 1 || kind == 6
++            val size = when (kind) {
++                0 -> .36f + .10f * rnd(n, 3)
++                1 -> .040f + .035f * rnd(n, 3)
++                2 -> .26f + .08f * rnd(n, 3)
++                3 -> .33f + .12f * rnd(n, 3)
++                4 -> .17f + .06f * rnd(n, 3)
++                5 -> .30f + .10f * rnd(n, 3)
++                6 -> .018f + .022f * rnd(n, 3)
++                else -> .22f + .08f * rnd(n, 3)
++            }
++            drop[a] = -.06f + 1.12f * u
++            drop[a + 1] = (-.04f + 1.08f * v) * aspect
++            // ink runs fast at first and then creeps; nothing fades to grey in the end, it only grows thin
++            drop[a + 2] = size * (.74f * (1 - exp(-age * .8f)) + .26f * (1 - exp(-age * .10f))) * (if (solid) max(.02f, life) else 1f)
++            drop[a + 3] = when (kind) { 0 -> 19f; 2 -> 9f; 3 -> 27f; 4 -> 5f; 5 -> 15f; 7 -> 11f; else -> 1f } + floor(4 * rnd(n, 4))
++
++            val grow = if (i == 0) part * part * (3 - 2 * part) else 1f
++            val angle = TAU * rnd(n, 5)
++            stir[a] = cos(angle); stir[a + 1] = sin(angle)
++            stir[a + 2] = (.018f + .030f * rnd(n, 6)) * (if (rnd(n, 7) < .5f) -1 else 1) * grow
++            stir[a + 3] = TAU * rnd(n, 8)
++
++            look[a] = when (kind) { 0 -> .55f; 2 -> .85f; 3 -> .42f; 4 -> 1.15f; 5 -> .6f; 7 -> .7f; else -> .8f } * life
++            look[a + 1] = if (solid) 1f else when (kind) { 0 -> .10f; 3 -> .14f; 4 -> .05f; else -> .03f } * life
++            look[a + 2] = when (kind) { 3 -> .50f; 5 -> .66f; 7 -> .82f; else -> 1f }
++            look[a + 3] = 2.4f + 4.6f * rnd(n, 9)
++
++            brush[a] = 2f + floor(4 * rnd(n, 10)); brush[a + 1] = TAU * rnd(n, 11)
++            brush[a + 2] = (if (rnd(n, 12) < .5f) -1 else 1) * (.7f + 1.7f * rnd(n, 13)) * grow
++            brush[a + 3] = .10f + .13f * rnd(n, 14)
++        }
++    }
++
++    /** The same picture made by the processor. */
++    fun snapshot(w: Int, h: Int, t: Float): Bitmap {
++        arrange(t, h / w.toFloat())
++        val px = IntArray(w * h)
++        val dp = w / 400f
++        for (y in 0 until h) for (x in 0 until w) {
++            px[y * w + x] = mix(paper, ink, cover((x + .5f) / w, (y + .5f) / w, 1f / w, dp))
++        }
++        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
++    }
++
++    private fun cover(x: Float, y: Float, pixel: Float, dp: Float): Float {
++        var px = x; var py = y
++        var ax = pixel; var ay = 0f // how the point moves when the pixel moves right
++        var bx = 0f; var by = pixel // and down
++        var gap = 1f
++        for (i in 0 until COUNT) {
++            val a = i * 4
++            val dx = stir[a]; val dy = stir[a + 1]
++            val arg = (px * dx + py * dy) * look[a + 3] + stir[a + 3]
++            val push = stir[a + 2] * sin(arg)
++            val bend = stir[a + 2] * look[a + 3] * cos(arg)
++            px -= dy * push; py += dx * push
++            val ta = (ax * dx + ay * dy) * bend; ax -= dy * ta; ay += dx * ta
++            val tb = (bx * dx + by * dy) * bend; bx -= dy * tb; by += dx * tb
++
++            // the whirl
++            val cx = drop[a] - dy * WHIRL; val cy = drop[a + 1] + dx * WHIRL
++            val ux = px - cx; val uy = py - cy
++            val reach = 1 / (brush[a + 3] * brush[a + 3])
++            val turn = brush[a + 2] * exp(-(ux * ux + uy * uy) * reach)
++            val co = cos(turn); val si = sin(turn)
++            val vx = co * ux - si * uy; val vy = si * ux + co * uy
++            val wa = -2 * reach * turn * (ux * ax + uy * ay); val wb = -2 * reach * turn * (ux * bx + uy * by)
++            var tx = co * ax - si * ay - vy * wa; ay = si * ax + co * ay + vx * wa; ax = tx
++            tx = co * bx - si * by - vy * wb; by = si * bx + co * by + vx * wb; bx = tx
++            px = cx + vx; py = cy + vy
++
++            val qx = px - drop[a]; val qy = py - drop[a + 1]
++            val d2 = qx * qx + qy * qy
++            val r2 = drop[a + 2] * drop[a + 2]
++            if (d2 < r2) {
++                val rings = drop[a + 3]
++                val f = d2 / r2 * rings
++                val gx = 2 * rings / r2 * (qx * ax + qy * ay); val gy = 2 * rings / r2 * (qx * bx + qy * by)
++                val step = max(1e-5f, sqrt(gx * gx + gy * gy)) // rings per pixel
++                val rim = (rings - f) / step // pixels to the edge of the drop
++                val swell = .62f + .38f * sin(brush[a] * atan2(qy, qx) + brush[a + 1] + f * .7f)
++                val half = look[a] * dp * swell
++                val off = abs(fract(f) - .5f) / step
++                var line = (half - off + .5f).coerceIn(0f, 1f)
++                line += (min(1f, 2 * half * step) - line) * smooth(.30f, .7f, step)
++                val edge = rim.coerceIn(0f, 1f) * (look[a] * dp * 1.7f + 1f - rim).coerceIn(0f, 1f)
++                val s = f / rings
++                val wash = look[a + 1] * (.35f + .65f * s * s) * rim.coerceIn(0f, 1f)
++                val solid = if (look[a + 1] > .5f) rim.coerceIn(0f, 1f) else 0f
++                return max(max(line, edge), max(wash, solid)) * look[a + 2] * gap
++            }
++            val na = qx * ax + qy * ay; val nb = qx * bx + qy * by
++            gap = min(gap, .5f * (d2 - r2) / max(1e-9f, sqrt(na * na + nb * nb)))
++            val k = sqrt(max(1e-6f, 1 - r2 / d2))
++            val g = r2 / (k * d2 * d2)
++            val ga = na * g; ax = k * ax + qx * ga; ay = k * ay + qy * ga
++            val gb = nb * g; bx = k * bx + qx * gb; by = k * by + qy * gb
++            px = drop[a] + qx * k; py = drop[a + 1] + qy * k
++        }
++        return 0f
++    }
++
++    companion object {
++        const val COUNT = 16
++        private const val PERIOD = 2.4f
++        private const val WHIRL = .21f
++
++        /** [cover] in the language of the graphics chip. */
++        const val CODE = """
++            uniform float2 size;
++            uniform float4 drop[$COUNT];
++            uniform float4 stir[$COUNT];
++            uniform float4 look[$COUNT];
++            uniform float4 brush[$COUNT];
++            uniform float3 ink;
++            uniform float3 paper;
++
++            half4 main(float2 xy) {
++                float2 p = xy / size.x;
++                float2 a = float2(1.0 / size.x, 0.0);
++                float2 b = float2(0.0, 1.0 / size.x);
++                float cover = 0.0;
++                float gap = 1.0;
++                for (int i = 0; i < $COUNT; i++) {
++                    float2 dir = stir[i].xy;
++                    float2 side = float2(-dir.y, dir.x);
++                    float arg = dot(p, dir) * look[i].w + stir[i].w;
++                    p += side * (stir[i].z * sin(arg));
++                    float bend = stir[i].z * look[i].w * cos(arg);
++                    a += side * (dot(a, dir) * bend);
++                    b += side * (dot(b, dir) * bend);
++
++                    float2 c = drop[i].xy + side * $WHIRL;
++                    float2 u = p - c;
++                    float reach = 1.0 / (brush[i].w * brush[i].w);
++                    float turn = brush[i].z * exp(-dot(u, u) * reach);
++                    float co = cos(turn);
++                    float si = sin(turn);
++                    float2 v = float2(co * u.x - si * u.y, si * u.x + co * u.y);
++                    float2 w = float2(-v.y, v.x) * (-2.0 * reach * turn);
++                    a = float2(co * a.x - si * a.y, si * a.x + co * a.y) + w * dot(u, a);
++                    b = float2(co * b.x - si * b.y, si * b.x + co * b.y) + w * dot(u, b);
++                    p = c + v;
++
++                    float2 q = p - drop[i].xy;
++                    float d2 = dot(q, q);
++                    float r2 = drop[i].z * drop[i].z;
++                    if (d2 < r2) {
++                        float rings = drop[i].w;
++                        float f = d2 / r2 * rings;
++                        float2 g = 2.0 * rings / r2 * float2(dot(q, a), dot(q, b));
++                        float step1 = max(1e-5, length(g));
++                        float rim = (rings - f) / step1;
++                        float swell = 0.62 + 0.38 * sin(brush[i].x * atan(q.y, q.x) + brush[i].y + f * 0.7);
++                        float thick = look[i].x * size.y;
++                        float wide = thick * swell;
++                        float off = abs(fract(f) - 0.5) / step1;
++                        float line = clamp(wide - off + 0.5, 0.0, 1.0);
++                        line = mix(line, min(1.0, 2.0 * wide * step1), smoothstep(0.30, 0.7, step1));
++                        float inside = clamp(rim, 0.0, 1.0);
++                        float edge = inside * clamp(thick * 1.7 + 1.0 - rim, 0.0, 1.0);
++                        float s = f / rings;
++                        float wash = look[i].y * (0.35 + 0.65 * s * s) * inside;
++                        float solid = look[i].y > 0.5 ? inside : 0.0;
++                        cover = max(max(line, edge), max(wash, solid)) * look[i].z * gap;
++                        break;
++                    }
++                    float2 n = float2(dot(q, a), dot(q, b));
++                    gap = min(gap, 0.5 * (d2 - r2) / max(1e-9, length(n)));
++                    float k = sqrt(max(1e-6, 1.0 - r2 / d2));
++                    float g2 = r2 / (k * d2 * d2);
++                    a = k * a + q * (n.x * g2);
++                    b = k * b + q * (n.y * g2);
++                    p = drop[i].xy + q * k;
++                }
++                return half4(half3(mix(paper, ink, cover)), 1.0);
++            }
++        """
++    }
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/SlideScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SlideScene.kt
 new file mode 100644
-index 00000000..1517995c
+index 00000000..8f8e4adc
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SlideScene.kt
-@@ -0,0 +1,269 @@
+@@ -0,0 +1,275 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -6424,6 +8285,12 @@ index 00000000..1517995c
 +    abstract val placeholderBottom: Int
 +
 +    open val animated: Boolean = true
++
++    /** Slow enough to need only half of the frames. */
++    open val calm: Boolean = false
++
++    /** The share of the screen's resolution it is painted at; below one for scenes computed pixel by pixel. */
++    open val detail: Float = 1f
 +
 +    /** A moment at which the still picture looks good. */
 +    open val stillTime: Float = 3f
@@ -10526,10 +12393,10 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..35f32860 100644
+index 9107df3f..ff431af9 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
-@@ -1414,4 +1414,35 @@
+@@ -1414,4 +1414,37 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -10543,6 +12410,8 @@ index 9107df3f..35f32860 100644
 +    <string name="SlideThemesInList">Фон в списке чатов</string>
 +    <string name="SlideThemesInfo">Анимация останавливается при энергосбережении, обычно когда заряда меньше 10%. На слабых телефонах она упрощается сама.</string>
 +    <string name="SlideThemesReset">Вернуть прежнюю тему</string>
++    <string name="SlideThemeInk">Белая тушь</string>
++    <string name="SlideThemePaper">Чёрная тушь</string>
 +    <string name="SlideThemeSpace">Космос</string>
 +    <string name="SlideThemeBlossom">Цветение</string>
 +    <string name="SlideThemeWater">Вода</string>
@@ -10579,7 +12448,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..e0485ef4 100644
+index 3c57d0cd..3e1843b1 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,7 +12,7 @@
@@ -10591,7 +12460,7 @@ index 3c57d0cd..e0485ef4 100644
      <string name="Preferences">exteraGram Preferences</string>
  
      <!-- Main Menu -->
-@@ -1460,4 +1460,35 @@
+@@ -1460,4 +1460,37 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -10605,6 +12474,8 @@ index 3c57d0cd..e0485ef4 100644
 +    <string name="SlideThemesInList">Show in chat list</string>
 +    <string name="SlideThemesInfo">The animation stops while power saving is on, usually below 10% of battery. On slower phones it is simplified automatically.</string>
 +    <string name="SlideThemesReset">Back to the previous theme</string>
++    <string name="SlideThemeInk">White Ink</string>
++    <string name="SlideThemePaper">Black Ink</string>
 +    <string name="SlideThemeSpace">Space</string>
 +    <string name="SlideThemeBlossom">Blossom</string>
 +    <string name="SlideThemeWater">Water</string>
@@ -10643,10 +12514,10 @@ index 0a4eef0f..637c971f 100644
      <string name="LanguageNameInEnglish">English</string>
 diff --git a/Tools/slide_themes.py b/Tools/slide_themes.py
 new file mode 100644
-index 00000000..526a4a4f
+index 00000000..113005c8
 --- /dev/null
 +++ b/Tools/slide_themes.py
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,264 @@
 +#!/usr/bin/env python3
 +"""Builds the colour files of the Slidegram themes (assets/slide_*.attheme) from Telegram's own ones.
 +
@@ -10736,6 +12607,7 @@ index 00000000..526a4a4f
 +    elif v in consts:
 +        defaults[k] = consts[v]
 +fallbacks = dict(re.findall(r'fallbackKeys\.put\((key_\w+), (key_\w+)\)', src + java))
++PALETTE = open(os.path.join(ROOT, 'res', 'values', 'colors.xml'), encoding='utf-8').read()
 +keep = set(re.findall(r'themeAccentExclusionKeys\.add\((key_\w+)\)', java))
 +SKIP = re.compile(r'^(chat_wallpaper|wallpaperFileOffset|chat_service|avatar_|color_|premium|stories_|stars|gift|table|statisticChartLine)')
 +
@@ -10817,11 +12689,86 @@ index 00000000..526a4a4f
 +        'chat_wallpaper': s,
 +    }
 +    out.update(fixed)
++    write(name, out)
++    return out
++
++
++# The black and white pair is made from exteraGram's Monet themes: those are designed for one colour in many tones,
++# with dark text on light bubbles and buttons, which a recoloured blue theme would not have.
++MONO = {
++    'ink': dict(base='monet_black.attheme', accent={10: 99, 50: 98, 100: 96, 200: 95, 300: 84, 400: 70, 500: 55, 600: 42, 700: 28, 800: 9, 900: 6}, fixed={
++        'windowBackgroundWhite': 0xff0a0a0b, 'windowBackgroundGray': 0xff000000, 'windowBackgroundGrayShadow': 0xff000000, 'graySection': 0xff000000,
++        'dialogBackground': 0xff161617, 'dialogBackgroundGray': 0xff000000, 'actionBarDefault': 0xff0a0a0b, 'actionBarDefaultArchived': 0xff0a0a0b,
++        'actionBarActionModeDefault': 0xff0a0a0b, 'actionBarDefaultSubmenuBackground': 0xff1c1c1e, 'chats_menuBackground': 0xff0a0a0b,
++        'chat_messagePanelBackground': 0xff161617, 'chat_emojiPanelBackground': 0xff0a0a0b, 'chat_topPanelBackground': 0xff161617,
++        'chat_inBubble': 0xff1c1c1e, 'chat_inBubbleSelected': 0xff2c2c2e, 'chat_outBubble': 0xfff2f2f0, 'chat_outBubbleSelected': 0xffd6d6d4,
++        'chat_serviceBackground': 0xa6242426, 'chat_serviceBackgroundSelected': 0xc8303032, 'chat_wallpaper': 0xff050506}),
++    'paper': dict(base='monet_light.attheme', accent={10: 99, 50: 98, 100: 95, 200: 87, 300: 74, 400: 58, 500: 30, 600: 9, 700: 6, 800: 4, 900: 2}, fixed={
++        'windowBackgroundWhite': 0xffffffff, 'windowBackgroundGray': 0xfff1f1f0, 'windowBackgroundGrayShadow': 0xfff1f1f0, 'graySection': 0xfff1f1f0,
++        'dialogBackground': 0xffffffff, 'dialogBackgroundGray': 0xfff1f1f0, 'actionBarDefault': 0xffffffff, 'actionBarDefaultArchived': 0xffffffff,
++        'actionBarActionModeDefault': 0xffffffff, 'actionBarDefaultSubmenuBackground': 0xffffffff, 'chats_menuBackground': 0xffffffff,
++        'chat_messagePanelBackground': 0xffffffff, 'chat_emojiPanelBackground': 0xfff7f7f6, 'chat_topPanelBackground': 0xffffffff,
++        'chat_inBubble': 0xffefefee, 'chat_inBubbleSelected': 0xffdcdcda, 'chat_outBubble': 0xff111113, 'chat_outBubbleSelected': 0xff333336,
++        'chat_serviceBackground': 0x9c2c2c2e, 'chat_serviceBackgroundSelected': 0xc02c2c2e, 'chat_wallpaper': 0xfffbfbfa}),
++}
++
++
++def gray(tone, a=255):
++    y = ((tone + 16) / 116) ** 3 if tone > 8 else tone / 903.3
++    v = 12.92 * y if y <= .0031308 else 1.055 * y ** (1 / 2.4) - .055
++    return pack(v, v, v, a)
++
++
++def token(text, accent):
++    m = re.match(r'(a1|a2|a3|n1|n2)_(\d+)|(m\w+?)h?(?=\s|\(|$)', text)
++    a = re.search(r'a=(\d+)', text[2:])
++    alpha = round(int(a.group(1)) * 2.55) if a else 255
++    if m.group(3):
++        named = re.search(r'name="%s">#(\w+)<' % ('black' if m.group(3) == 'mBlack' else 'white' if m.group(3) == 'mWhite' else m.group(3)), PALETTE)
++        v = int(named.group(1)[-6:], 16) if named else {'mBlack': 0, 'mWhite': 0xffffff}[m.group(3)]
++        return alpha << 24 | v
++    step = int(m.group(2))
++    tone = accent[step] if m.group(1) == 'a1' and step in accent else 100 - step / 10
++    v = gray(tone, alpha)
++    dim = re.search(r'l=(\d+)', text)
++    if dim:
++        c = round((v & 255) * int(dim.group(1)) / 100)
++        v = alpha << 24 | c << 16 | c << 8 | c
++    return v
++
++
++def mono(name, t):
++    base = {}
++    for line in open(os.path.join(ROOT, 'assets', t['base']), encoding='utf-8'):
++        if '=' in line:
++            k, v = line.strip().split('=', 1)
++            v = v.rstrip('h')
++            if v[:1] in 'anm':
++                base[k] = token(v, t['accent'])
++            else:
++                base[k] = (int(v[1:], 16) | (0xff000000 if len(v) == 7 else 0) if v.startswith('#') else int(v)) & 0xffffffff
++    out = {}
++    for key, title in names.items():
++        if title.startswith(('chat_wallpaper', 'wallpaperFileOffset', 'chat_outBubbleGradient')):
++            continue
++        if title in base:
++            out[title] = base[title]
++        elif key not in fallbacks and key in defaults and key not in keep and not SKIP.match(title):
++            r, g, b = rgb(defaults[key] & 0xffffff)
++            if 180 <= colorsys.rgb_to_hls(r, g, b)[0] * 360 <= 245 and max(r, g, b) - min(r, g, b) > .06:
++                y = lum(r, g, b)
++                out[title] = gray(116 * y ** (1 / 3) - 16 if y > .009 else y * 903.3, defaults[key] >> 24)
++    out.update(t['fixed'])
++    out.update({k: 0xffffffff for k in ('chat_serviceText', 'chat_serviceLink', 'chat_serviceIcon')})
++    write(name, out)
++    return out
++
++
++def write(name, out):
 +    with open(os.path.join(ROOT, 'assets', 'slide_%s.attheme' % name), 'w', newline='\n') as f:
 +        for k in sorted(out):
 +            v = out[k]
 +            f.write('%s=%d\n' % (k, v - (1 << 32) if v >> 31 else v))
-+    return out
 +
 +
 +def hex6(c):
@@ -10833,6 +12780,8 @@ index 00000000..526a4a4f
 +        c = build(name, t)
 +        missing = [k for k in ('chat_outBubbleGradient', 'chats_actionBackground') if k not in c]
 +        print(name, len(c), 'colours', missing or '')
++    for name, t in MONO.items():
++        print(name, len(mono(name, t)), 'colours')
 diff --git a/gradle.properties b/gradle.properties
 index 8db428f2..d874a081 100644
 --- a/gradle.properties
