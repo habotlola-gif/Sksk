@@ -110,6 +110,43 @@ index 0717af17..7d72bb31 100644
      registryPackage.set("com.exteragram.messenger.appicons")
      resourcePackage.set("org.telegram.messenger")
  
+diff --git a/TMessagesProj/src/main/AndroidManifest.xml b/TMessagesProj/src/main/AndroidManifest.xml
+index 7dd2acaa..1d6c4eb8 100644
+--- a/TMessagesProj/src/main/AndroidManifest.xml
++++ b/TMessagesProj/src/main/AndroidManifest.xml
+@@ -241,6 +241,32 @@
+                 android:name="com.google.mlkit.vision.DEPENDENCIES"
+                 android:value="subject_segment" />
+         </activity>
++        <!-- the second side of the app: the same screens in a process with storage of its own -->
++        <activity
++            android:name="com.slidegram.space.SlideDarkActivity"
++            android:process=":s"
++            android:theme="@style/Theme.Slide.Dark"
++            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode|smallestScreenSize|screenLayout"
++            android:supportsPictureInPicture="true"
++            android:hardwareAccelerated="true"
++            android:launchMode="singleTop"
++            android:windowSoftInputMode="adjustResize"
++            android:exported="false" />
++        <service
++            android:name="com.slidegram.space.SlideWarmService"
++            android:process=":s"
++            android:exported="false" />
++        <provider
++            android:name="com.slidegram.space.SlideVaultProvider"
++            android:authorities="${applicationId}.vault"
++            android:process=":s"
++            android:exported="false"
++            android:grantUriPermissions="true">
++            <meta-data
++                android:name="android.support.FILE_PROVIDER_PATHS"
++                android:resource="@xml/vault_paths"/>
++        </provider>
++
+         <activity-alias
+             android:name="org.telegram.ui.CallsActivity"
+             android:targetActivity="org.telegram.ui.LaunchActivity"
 diff --git a/TMessagesProj/src/main/assets/slide_aurora.attheme b/TMessagesProj/src/main/assets/slide_aurora.attheme
 new file mode 100644
 index 00000000..fb60a586
@@ -6227,6 +6264,158 @@ index 00000000..0d0c3c4e
 @@ -0,0 +1,2 @@
 +HSPLcom/slidegram/**->**(**)**
 +Lcom/slidegram/**;
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/appicons/AppIconController.java b/TMessagesProj/src/main/java/com/exteragram/messenger/appicons/AppIconController.java
+index ef737ea3..08462b6d 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/appicons/AppIconController.java
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/appicons/AppIconController.java
+@@ -108,6 +108,9 @@ public final class AppIconController {
+     }
+ 
+     public static void fixLauncherIconIfNeeded() {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         final List<AppIcon> all = getAllIcons();
+         final AppIcon fallback = getDefaultIcon();
+         Utilities.globalQueue.postRunnable(() -> {
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/components/MessageDetailsPopupWrapper.java b/TMessagesProj/src/main/java/com/exteragram/messenger/components/MessageDetailsPopupWrapper.java
+index 4a1e2a17..5fdea763 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/components/MessageDetailsPopupWrapper.java
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/components/MessageDetailsPopupWrapper.java
+@@ -334,7 +334,7 @@ public class MessageDetailsPopupWrapper {
+                 if (i.id == FILE_PATH && !TextUtils.isEmpty(filePath)) {
+                     Uri uri;
+                     try {
+-                        uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", new File(filePath));
++                        uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, new File(filePath));
+                     } catch (IllegalArgumentException e) {
+                         // java.lang.IllegalArgumentException: Failed to find configured root that contains /data/data/.../cache/...
+                         FileLog.e(e);
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/debug/DebugFiles.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/debug/DebugFiles.kt
+index bdd1a38a..7ac7393b 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/debug/DebugFiles.kt
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/debug/DebugFiles.kt
+@@ -28,7 +28,7 @@ internal fun debugFilesDir(name: String): File {
+ 
+ internal fun shareDebugFile(activity: Activity, file: File, mimeType: String, title: String) {
+     try {
+-        val uri = FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", file)
++        val uri = FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, file)
+         val intent = Intent(Intent.ACTION_SEND)
+             .setType(mimeType)
+             .putExtra(Intent.EXTRA_STREAM, uri)
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/icons/ui/IconPacksActivity.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/icons/ui/IconPacksActivity.kt
+index 22db9ff4..b691c52d 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/icons/ui/IconPacksActivity.kt
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/icons/ui/IconPacksActivity.kt
+@@ -228,7 +228,7 @@ class IconPacksActivity : BasePreferencesActivity(), NotificationCenter.Notifica
+                 val activity = parentActivity ?: return@runOnUIThread
+                 val intent = Intent(Intent.ACTION_SEND)
+                 intent.type = "application/zip"
+-                intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", bundle))
++                intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, bundle))
+                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                 activity.startActivity(Intent.createChooser(intent, getString(R.string.ShareFile)))
+             }
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/messageexport/ui/MessageExportDelivery.java b/TMessagesProj/src/main/java/com/exteragram/messenger/messageexport/ui/MessageExportDelivery.java
+index b37a4a31..f86d5344 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/messageexport/ui/MessageExportDelivery.java
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/messageexport/ui/MessageExportDelivery.java
+@@ -102,7 +102,7 @@ final class MessageExportDelivery {
+ 
+     static boolean copyToClipboard(Context context, File file) {
+         try {
+-            Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", file);
++            Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, file);
+             ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+             if (clipboard == null) {
+                 return false;
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/pdf/ui/PdfViewerActivity.java b/TMessagesProj/src/main/java/com/exteragram/messenger/pdf/ui/PdfViewerActivity.java
+index bf08697d..482b4ff7 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/pdf/ui/PdfViewerActivity.java
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/pdf/ui/PdfViewerActivity.java
+@@ -653,7 +653,7 @@ public class PdfViewerActivity extends BaseFragment {
+         try {
+             final Intent intent = new Intent(Intent.ACTION_SEND);
+             intent.setType("application/pdf");
+-            intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", file));
++            intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, file));
+             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+             activity.startActivityForResult(Intent.createChooser(intent, getString(R.string.ShareFile)), 500);
+         } catch (Exception e) {
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/player/PlayerActions.java b/TMessagesProj/src/main/java/com/exteragram/messenger/player/PlayerActions.java
+index 049de60d..64c94c33 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/player/PlayerActions.java
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/player/PlayerActions.java
+@@ -269,7 +269,7 @@ public class PlayerActions {
+                 final Intent intent = new Intent(Intent.ACTION_SEND);
+                 intent.setType(messageObject.getMimeType());
+                 try {
+-                    intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", file));
++                    intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, file));
+                     intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                 } catch (Exception ignore) {
+                     intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(file));
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.kt
+index b418c2d3..130e669f 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.kt
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.kt
+@@ -26,6 +26,8 @@ import com.exteragram.messenger.preferences.components.HeaderSettingsCell
+ import com.exteragram.messenger.useSystemIconShape
+ import com.exteragram.messenger.utils.addIf
+ import com.exteragram.messenger.utils.system.VibratorUtils
++import com.slidegram.space.SlideDoor
++import com.slidegram.space.SlideSpace
+ import org.telegram.messenger.AndroidUtilities
+ import org.telegram.messenger.BuildVars
+ import org.telegram.messenger.LocaleController.formatPluralString
+@@ -36,6 +38,7 @@ import org.telegram.messenger.browser.Browser
+ import org.telegram.tgnet.TLRPC
+ import org.telegram.ui.ActionBar.ActionBar
+ import org.telegram.ui.Components.ItemOptions
++import org.telegram.ui.Components.BulletinFactory
+ import org.telegram.ui.Components.UItem
+ import org.telegram.ui.Components.UniversalAdapter
+ import org.telegram.ui.LaunchActivity
+@@ -109,14 +112,27 @@ class MainPreferencesActivity : BasePreferencesActivity(), NotificationCenter.No
+         )
+         items.add(uButton(PreferenceItem.CROWDIN, getString(R.string.Crowdin), R.drawable.msg_translate, "Crowdin", linkAlias = "crowdin"))
+         items.add(uButton(PreferenceItem.SOURCE_CODE, getString(R.string.SourceCode), R.drawable.msg_delete, "GitHub", showDivider = false, linkAlias = "sourceCode"))
+-        items.add(UItem.asShadow())
++        items.add(UItem.asShadow(getString(R.string.SlideBasedOn)))
++        if (SlideSpace.hidden) {
++            items.add(UItem.asButton(SPACE_PASSWORD, R.drawable.msg_permissions, getString(R.string.SlideDoorChange)))
++            items.add(UItem.asButton(SPACE_WIPE, R.drawable.msg_delete, getString(R.string.SlideDoorWipe)).red())
++            items.add(UItem.asShadow(getString(R.string.SlideDoorInfo)))
++        }
+     }
+ 
+     override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
++        if (item.id == SPACE_PASSWORD) {
++            SlideDoor.newPassword(this) { BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, getString(R.string.SlideDoorChanged)).show() }
++            return
++        }
++        if (item.id == SPACE_WIPE) {
++            SlideDoor.askWipe(this)
++            return
++        }
+         if (item.id <= 0 || item.id > PreferenceItem.entries.size) return
+         val clickedItem = PreferenceItem.entries[item.id - 1]
+         when (clickedItem) {
+-            PreferenceItem.HEADER_CELL -> if (!BuildVars.PM_BUILD) (parentActivity as? LaunchActivity)?.checkAppUpdate(true)
++            PreferenceItem.HEADER_CELL -> SlideDoor.onIconTap(this, headerSettingsCell.imageView)
+             PreferenceItem.GENERAL_CATEGORY -> presentFragment(GeneralPreferencesActivity())
+             PreferenceItem.APPEARANCE_CATEGORY -> presentFragment(AppearancePreferencesActivity())
+             PreferenceItem.CHATS_CATEGORY -> presentFragment(ChatsPreferencesActivity())
+@@ -220,6 +236,8 @@ class MainPreferencesActivity : BasePreferencesActivity(), NotificationCenter.No
+         topInset + ActionBar.getCurrentActionBarHeight() - AndroidUtilities.dp(20f)
+ 
+     private companion object {
++        const val SPACE_PASSWORD = 901
++        const val SPACE_WIPE = 902
+         const val CHANNEL_USERNAME = "exteraGram"
+         const val FORUM_USERNAME = "exteraForum"
+         const val COMMUNITY_SOURCE_USERNAME = "exteraDevLog"
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/OtherPreferencesActivity.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/OtherPreferencesActivity.kt
 index 3ef2e12c..b32244a3 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/OtherPreferencesActivity.kt
@@ -6252,6 +6441,28 @@ index 3ef2e12c..b32244a3 100644
          items.add(UItem.asHeader("Google"))
          items.add(uCheck(OtherItem.CRASHLYTICS, "Crashlytics", useGoogleCrashlytics, icon = R.drawable.msg_report, linkAlias = "crashlytics"))
          items.add(uCheck(OtherItem.ANALYTICS, "Analytics", useGoogleAnalytics, icon = R.drawable.msg_data, linkAlias = "analytics"))
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/system/SystemUtils.java b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/system/SystemUtils.java
+index 1760f9c9..5f21fc73 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/system/SystemUtils.java
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/system/SystemUtils.java
+@@ -172,7 +172,7 @@ public class SystemUtils {
+         try {
+             Context context = ApplicationLoader.applicationContext;
+             ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+-            Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", file);
++            Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, file);
+             ClipData clip = ClipData.newUri(context.getContentResolver(), "label", uri);
+             clipboard.setPrimaryClip(clip);
+             callback.run();
+@@ -206,7 +206,7 @@ public class SystemUtils {
+         Intent intent = new Intent("android.intent.action.SEND")
+                 .setDataAndType(Uri.parse("content://" +
+                         ApplicationLoader.getApplicationId() +
+-                        ".provider"), "image/jpeg")
++                        com.slidegram.space.SlideSpace.PROVIDER), "image/jpeg")
+                 .setPackage(GOOGLE_PACKAGE_NAME);
+ 
+         List<ResolveInfo> activities = ApplicationLoader.applicationContext
 diff --git a/TMessagesProj/src/main/java/com/slidegram/ghost/SlideDeleted.kt b/TMessagesProj/src/main/java/com/slidegram/ghost/SlideDeleted.kt
 new file mode 100644
 index 00000000..c55d8cca
@@ -7119,6 +7330,881 @@ index 00000000..25645ac4
 +
 +    private companion object {
 +        const val RATE_ID = 1000
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideDarkActivity.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideDarkActivity.kt
+new file mode 100644
+index 00000000..5fe3e9d6
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideDarkActivity.kt
+@@ -0,0 +1,139 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.space
++
++import android.app.Service
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.graphics.Color
++import android.os.Binder
++import android.os.Build
++import android.os.Bundle
++import android.os.Handler
++import android.os.IBinder
++import android.os.Looper
++import android.os.Process
++import android.view.WindowManager
++import androidx.core.content.FileProvider
++import org.telegram.messenger.ApplicationLoader
++import org.telegram.ui.LaunchActivity
++
++/** The app itself, shown from the second side. Closes as soon as it is out of sight. */
++class SlideDarkActivity : LaunchActivity() {
++
++    private val handler = Handler(Looper.getMainLooper())
++    private val lock = Runnable { if (!isFinishing) finish() }
++
++    /** We opened something ourselves: a picker, the camera, a browser. */
++    private var away = false
++
++    private val screen = object : BroadcastReceiver() {
++        override fun onReceive(context: Context?, intent: Intent?) = lock.run()
++    }
++
++    override fun attachBaseContext(base: Context) = super.attachBaseContext(SlideSpace.wrap(base))
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        alive++
++        super.onCreate(savedInstanceState)
++        if (Build.VERSION.SDK_INT >= 33) {
++            setRecentsScreenshotEnabled(false)
++        } else {
++            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
++        }
++        registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF))
++        if (savedInstanceState == null) {
++            val metrics = resources.displayMetrics
++            val x = intent.getFloatExtra(SlideDoor.EXTRA_X, metrics.widthPixels / 2f)
++            val y = intent.getFloatExtra(SlideDoor.EXTRA_Y, metrics.heightPixels / 4f)
++            SlideFlood.attach(this, x, y, Color.BLACK).reveal()
++        }
++    }
++
++    /** Back through the ink. */
++    fun leave(x: Float, y: Float) {
++        SlideFlood.attach(this, x, y, Color.WHITE).cover {
++            setResult(RESULT_OK)
++            finish()
++        }
++    }
++
++    override fun onResume() {
++        super.onResume()
++        away = false
++        handler.removeCallbacks(lock)
++    }
++
++    override fun onStop() {
++        super.onStop()
++        if (isFinishing || isChangingConfigurations || Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode) return
++        // time to pick a photo or read a page, but not to forget the phone with this side open
++        if (away) handler.postDelayed(lock, 120_000) else lock.run()
++    }
++
++    @Deprecated("Deprecated in Java")
++    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
++        val target = SlideDoor.redirect(this, intent) ?: intent
++        away = target.component?.className != SlideDarkActivity::class.java.name
++        super.startActivityForResult(target, requestCode, options)
++    }
++
++    override fun finish() {
++        super.finish()
++        @Suppress("DEPRECATION")
++        overridePendingTransition(0, 0)
++    }
++
++    override fun onDestroy() {
++        super.onDestroy()
++        handler.removeCallbacks(lock)
++        try {
++            unregisterReceiver(screen)
++        } catch (_: Exception) {
++        }
++        alive--
++        SlideWarmService.closeLater()
++    }
++
++    companion object {
++        @JvmField
++        var alive = 0
++    }
++}
++
++/** Exists only to have the process of the second side started and loaded in advance. */
++class SlideWarmService : Service() {
++
++    override fun onCreate() {
++        super.onCreate()
++        warm = true
++        Handler(Looper.getMainLooper()).post { ApplicationLoader.postInitApplication() }
++    }
++
++    override fun onBind(intent: Intent?): IBinder = Binder()
++
++    override fun onDestroy() {
++        super.onDestroy()
++        warm = false
++        closeLater()
++    }
++
++    companion object {
++        private var warm = false
++
++        /** Leaves nothing of the second side in memory; the pause lets the database finish writing. */
++        fun closeLater() {
++            Handler(Looper.getMainLooper()).postDelayed({
++                if (SlideDarkActivity.alive <= 0) Process.killProcess(Process.myPid())
++            }, 1500)
++        }
++    }
++}
++
++/** Hands files of the second side to the app the user shares them with. */
++class SlideVaultProvider : FileProvider()
+diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideDoor.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideDoor.kt
+new file mode 100644
+index 00000000..8eaefdd7
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideDoor.kt
+@@ -0,0 +1,262 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.space
++
++import android.app.Activity
++import android.app.ActivityOptions
++import android.content.ComponentName
++import android.content.Context
++import android.content.Intent
++import android.content.ServiceConnection
++import android.graphics.Color
++import android.os.IBinder
++import android.os.SystemClock
++import android.text.InputType
++import android.util.TypedValue
++import android.view.HapticFeedbackConstants
++import android.view.View
++import android.view.ViewGroup
++import android.view.inputmethod.EditorInfo
++import android.widget.FrameLayout
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.LocaleController.formatString
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import org.telegram.messenger.Utilities
++import org.telegram.ui.ActionBar.AlertDialog
++import org.telegram.ui.ActionBar.BaseFragment
++import org.telegram.ui.ActionBar.Theme
++import org.telegram.ui.Components.BulletinFactory
++import org.telegram.ui.Components.EditTextBoldCursor
++import org.telegram.ui.Components.LayoutHelper
++import org.telegram.ui.LaunchActivity
++
++/** The way between the two sides: three taps on the icon, a password, ink. */
++object SlideDoor {
++
++    private const val REQUEST = 48213
++    const val EXTRA_X = "x"
++    const val EXTRA_Y = "y"
++
++    private var taps = 0
++    private var lastTap = 0L
++    private var flood: SlideFlood? = null
++    private var warm: ServiceConnection? = null
++
++    @JvmStatic
++    fun onIconTap(fragment: BaseFragment, icon: View) {
++        val now = SystemClock.uptimeMillis()
++        taps = if (now - lastTap < 600) taps + 1 else 1
++        lastTap = now
++        if (taps < 3) return
++        taps = 0
++        icon.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
++        val spot = IntArray(2)
++        icon.getLocationInWindow(spot)
++        val x = spot[0] + icon.width / 2f; val y = spot[1] + icon.height / 2f
++        val activity = fragment.parentActivity ?: return
++        if (SlideSpace.hidden) {
++            (activity as? SlideDarkActivity)?.leave(x, y)
++        } else {
++            ask(fragment, activity, x, y)
++        }
++    }
++
++    private fun ask(fragment: BaseFragment, activity: Activity, x: Float, y: Float) {
++        warmUp(activity)
++        val open = { enter(activity, x, y) }
++        if (SlideVault.exists(SlideSpace.real)) {
++            prompt(fragment, getString(R.string.SlideDoorPassword), null, onCancel = { coolDown(activity) }) { dialog, field, text ->
++                val wait = SlideVault.wait(SlideSpace.real)
++                if (wait > 0) {
++                    BulletinFactory.of(fragment).createErrorBulletin(formatString(R.string.SlideDoorWait, wait)).show()
++                    return@prompt
++                }
++                field.isEnabled = false
++                Utilities.globalQueue.postRunnable {
++                    val right = SlideVault.check(SlideSpace.real, text)
++                    AndroidUtilities.runOnUIThread {
++                        field.isEnabled = true
++                        if (right) {
++                            dialog.setOnDismissListener(null)
++                            AndroidUtilities.hideKeyboard(field)
++                            dialog.dismiss()
++                            open()
++                        } else {
++                            field.setText("")
++                            AndroidUtilities.shakeViewSpring(field, 4f)
++                            field.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
++                        }
++                    }
++                }
++            }
++        } else {
++            newPassword(fragment, onCancel = { coolDown(activity) }, done = open)
++        }
++    }
++
++    /** Asks for a new password twice and stores it. */
++    fun newPassword(fragment: BaseFragment, onCancel: () -> Unit = {}, done: () -> Unit) {
++        prompt(fragment, getString(R.string.SlideDoorNew), getString(R.string.SlideDoorNewInfo), onCancel) { first, field, text ->
++            if (text.length < 4) {
++                AndroidUtilities.shakeViewSpring(field, 4f)
++                return@prompt
++            }
++            first.setOnDismissListener(null)
++            first.dismiss()
++            prompt(fragment, getString(R.string.SlideDoorRepeat), null, onCancel) { second, again, repeated ->
++                if (repeated != text) {
++                    again.setText("")
++                    AndroidUtilities.shakeViewSpring(again, 4f)
++                    return@prompt
++                }
++                Utilities.globalQueue.postRunnable {
++                    SlideVault.setPassword(SlideSpace.real, text)
++                    AndroidUtilities.runOnUIThread {
++                        second.setOnDismissListener(null)
++                        second.dismiss()
++                        done()
++                    }
++                }
++            }
++        }
++    }
++
++    private fun prompt(fragment: BaseFragment, title: String, message: String?, onCancel: () -> Unit, onText: (AlertDialog, EditTextBoldCursor, String) -> Unit) {
++        val activity = fragment.parentActivity ?: return
++        val field = EditTextBoldCursor(activity).apply {
++            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
++            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
++            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
++            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
++            isSingleLine = true
++            setCursorColor(Theme.getColor(Theme.key_dialogInputFieldActivated))
++            setLineColors(Theme.getColor(Theme.key_dialogInputField), Theme.getColor(Theme.key_dialogInputFieldActivated), Theme.getColor(Theme.key_text_RedRegular))
++            background = null
++            setPadding(0, AndroidUtilities.dp(6f), 0, AndroidUtilities.dp(6f))
++        }
++        val box = FrameLayout(activity)
++        box.addView(field, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT.toFloat(), 0, 24f, 6f, 24f, 0f))
++        val dialog = AlertDialog.Builder(activity)
++            .setTitle(title)
++            .setMessage(message)
++            .setView(box)
++            .setPositiveButton(getString(R.string.OK), null)
++            .setNegativeButton(getString(R.string.Cancel), null)
++            .create()
++        val submit = {
++            val text = field.text?.toString().orEmpty()
++            if (text.isNotEmpty()) onText(dialog, field, text)
++        }
++        dialog.setOnShowListener {
++            // the dialog must stay when the password is wrong
++            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener { submit() }
++            field.requestFocus()
++            AndroidUtilities.showKeyboard(field)
++        }
++        field.setOnEditorActionListener { _, action, _ ->
++            if (action == EditorInfo.IME_ACTION_DONE) submit()
++            true
++        }
++        dialog.setOnDismissListener {
++            AndroidUtilities.hideKeyboard(field)
++            onCancel()
++        }
++        dialog.show()
++    }
++
++    fun askWipe(fragment: BaseFragment) {
++        fragment.showDialog(
++            AlertDialog.Builder(fragment.parentActivity ?: return)
++                .setTitle(getString(R.string.SlideDoorWipe))
++                .setMessage(getString(R.string.SlideDoorWipeAsk))
++                .setPositiveButton(getString(R.string.Delete)) { _, _ ->
++                    SlideVault.requestWipe(SlideSpace.real)
++                    val size = AndroidUtilities.displaySize
++                    (fragment.parentActivity as? SlideDarkActivity)?.leave(size.x / 2f, size.y / 2f)
++                }
++                .setNegativeButton(getString(R.string.Cancel), null)
++                .create()
++        )
++    }
++
++    /** Nothing of the second side goes to the gallery. */
++    @JvmStatic
++    fun refuseGallery() = AndroidUtilities.runOnUIThread {
++        val fragment = LaunchActivity.getSafeLastFragment() ?: return@runOnUIThread
++        BulletinFactory.of(fragment).createErrorBulletin(getString(R.string.SlideDoorNoGallery)).show()
++    }
++
++    private var entering = false
++
++    /** The second side starts while the password is being typed, so there is nothing to wait for afterwards. */
++    private fun warmUp(activity: Activity) {
++        if (warm != null) return
++        SlideVault.folder(SlideSpace.real)
++        val connection = object : ServiceConnection {
++            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {}
++            override fun onServiceDisconnected(name: ComponentName?) {}
++        }
++        try {
++            if (activity.applicationContext.bindService(Intent(activity, SlideWarmService::class.java), connection, Context.BIND_AUTO_CREATE)) warm = connection
++        } catch (_: Exception) {
++        }
++    }
++
++    private fun coolDown(context: Context) {
++        warm?.let {
++            try {
++                context.applicationContext.unbindService(it)
++            } catch (_: Exception) {
++            }
++        }
++        warm = null
++    }
++
++    private fun enter(activity: Activity, x: Float, y: Float) {
++        entering = true
++        AndroidUtilities.hideKeyboard(activity.currentFocus)
++        flood?.remove()
++        flood = SlideFlood.attach(activity, x, y, Color.BLACK).also {
++            it.cover {
++                entering = false
++                val intent = Intent(activity, SlideDarkActivity::class.java).putExtra(EXTRA_X, x).putExtra(EXTRA_Y, y)
++                @Suppress("DEPRECATION")
++                activity.startActivityForResult(intent, REQUEST, ActivityOptions.makeCustomAnimation(activity, 0, 0).toBundle())
++            }
++        }
++    }
++
++    /** The first side is visible again. */
++    @JvmStatic
++    fun onActivityResult(activity: Activity, request: Int, result: Int): Boolean {
++        if (request != REQUEST) return false
++        coolDown(activity)
++        Utilities.globalQueue.postRunnable({ SlideVault.finishWipe(SlideSpace.real) }, 4000)
++        val shown = flood ?: return true
++        flood = null
++        if (result == Activity.RESULT_OK) {
++            shown.color = Color.WHITE
++            shown.reveal()
++        } else {
++            shown.remove()
++        }
++        return true
++    }
++
++    @JvmStatic
++    fun onResume(activity: Activity) {
++        // the second side is gone without an answer, e.g. closed by the system
++        if (flood != null && !entering) onActivityResult(activity, REQUEST, Activity.RESULT_CANCELED)
++    }
++
++    /** Links back into the app have to stay on this side. */
++    @JvmStatic
++    fun redirect(context: Context, intent: Intent?): Intent? {
++        if (!SlideSpace.hidden || intent?.component?.className != LaunchActivity::class.java.name) return intent
++        return Intent(intent).setClass(context, SlideDarkActivity::class.java)
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideFlood.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideFlood.kt
+new file mode 100644
+index 00000000..9d8a08dc
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideFlood.kt
+@@ -0,0 +1,179 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.space
++
++import android.animation.Animator
++import android.animation.AnimatorListenerAdapter
++import android.animation.ValueAnimator
++import android.annotation.SuppressLint
++import android.app.Activity
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.RuntimeShader
++import android.os.Build
++import android.view.MotionEvent
++import android.view.View
++import android.view.ViewGroup
++import android.view.ViewTreeObserver
++import android.view.animation.PathInterpolator
++import androidx.annotation.RequiresApi
++import kotlin.math.hypot
++import kotlin.math.max
++
++/** Ink that runs over the whole screen from a point, or draws back to it. */
++@SuppressLint("ViewConstructor")
++class SlideFlood private constructor(activity: Activity, private val originX: Float, private val originY: Float, var color: Int) : View(activity) {
++
++    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val hole = Path()
++    private val shader: Any? = if (Build.VERSION.SDK_INT >= 33) RuntimeShader(CODE) else null
++    private var progress = 0f
++    private var opening = false
++    private var animator: ValueAnimator? = null
++
++    init {
++        isClickable = true // nothing underneath may be touched meanwhile
++        elevation = 1000f
++    }
++
++    @SuppressLint("ClickableViewAccessibility")
++    override fun onTouchEvent(event: MotionEvent?) = true
++
++    private fun run(open: Boolean, time: Long, done: () -> Unit) {
++        opening = open
++        progress = 0f
++        animator?.removeAllListeners()
++        animator?.cancel()
++        animator = ValueAnimator.ofFloat(0f, 1f).apply {
++            duration = time
++            interpolator = PathInterpolator(.35f, .0f, .55f, 1f)
++            addUpdateListener { progress = it.animatedValue as Float; invalidate() }
++            addListener(object : AnimatorListenerAdapter() {
++                override fun onAnimationEnd(animation: Animator) = done()
++            })
++            start()
++        }
++    }
++
++    fun cover(done: () -> Unit) = run(false, 820, done)
++
++    /** Waits for the first frame of what lies underneath. */
++    fun reveal() {
++        opening = true
++        progress = 0f
++        viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
++            override fun onPreDraw(): Boolean {
++                viewTreeObserver.removeOnPreDrawListener(this)
++                postDelayed({ run(true, 900) { remove() } }, 90)
++                return true
++            }
++        })
++        invalidate()
++    }
++
++    fun remove() {
++        animator?.removeAllListeners()
++        animator?.cancel()
++        (parent as? ViewGroup)?.removeView(this)
++    }
++
++    override fun onDraw(canvas: Canvas) {
++        val w = width.toFloat(); val h = height.toFloat()
++        if (!opening && progress >= 1f || opening && progress <= 0f) {
++            canvas.drawColor(color)
++            return
++        }
++        val far = max(max(hypot(originX, originY), hypot(w - originX, originY)), max(hypot(originX, h - originY), hypot(w - originX, h - originY)))
++        if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated) {
++            ink(canvas, w, h, far / w)
++            return
++        }
++        val r = far * progress
++        paint.color = color
++        if (opening) {
++            hole.rewind()
++            hole.fillType = Path.FillType.EVEN_ODD
++            hole.addRect(0f, 0f, w, h, Path.Direction.CW)
++            hole.addCircle(originX, originY, r, Path.Direction.CW)
++            canvas.drawPath(hole, paint)
++        } else {
++            canvas.drawCircle(originX, originY, r, paint)
++        }
++    }
++
++    @RequiresApi(33)
++    private fun ink(canvas: Canvas, w: Float, h: Float, far: Float) {
++        val s = shader as RuntimeShader
++        s.setFloatUniform("size", w, h)
++        s.setFloatUniform("origin", originX, originY)
++        // the front is ragged: it starts before the point and has to run past the farthest corner
++        s.setFloatUniform("front", -.05f + (far + .42f) * progress)
++        s.setFloatUniform("opening", if (opening) 1f else 0f)
++        s.setFloatUniform("dp", w / 400f)
++        s.setFloatUniform("ink", Color.red(color) / 255f, Color.green(color) / 255f, Color.blue(color) / 255f)
++        val light = Color.red(color) + Color.green(color) + Color.blue(color) > 382
++        val line = if (light) .05f else .95f
++        s.setFloatUniform("line", line, line, line)
++        paint.shader = s
++        canvas.drawRect(0f, 0f, w, h, paint)
++    }
++
++    companion object {
++
++        fun attach(activity: Activity, x: Float, y: Float, color: Int): SlideFlood {
++            val view = SlideFlood(activity, x, y, color)
++            (activity.window.decorView as ViewGroup).addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
++            return view
++        }
++
++        const val CODE = """
++            uniform float2 size;
++            uniform float2 origin;
++            uniform float front;
++            uniform float opening;
++            uniform float dp;
++            uniform float3 ink;
++            uniform float3 line;
++
++            float hash(float2 p) {
++                float3 q = fract(float3(p.xyx) * 0.1031);
++                q += dot(q, q.yzx + 33.33);
++                return fract((q.x + q.y) * q.z);
++            }
++
++            float noise(float2 p) {
++                float2 i = floor(p);
++                float2 f = fract(p);
++                f = f * f * (3.0 - 2.0 * f);
++                return mix(mix(hash(i), hash(i + float2(1.0, 0.0)), f.x), mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), f.x), f.y);
++            }
++
++            half4 main(float2 xy) {
++                float2 p = (xy - origin) / size.x;
++                float d = length(p);
++                float2 w = float2(noise(p * 3.1 + 4.0), noise(p * 3.1 + 17.0)) - 0.5;
++                float n = noise(p * 2.2 + w * 1.5 + 30.0) - 0.5;
++                float m = noise(p * 7.0 + w * 2.6 + 50.0) - 0.5;
++                float field = d + (n * 0.46 + m * 0.13) * smoothstep(0.0, 0.3, d);
++                // above zero: the ink has reached this point
++                float wet = front - field;
++                float pixel = 1.7 / size.x;
++                float inside = clamp(wet / pixel + 0.5, 0.0, 1.0);
++                float behind = opening > 0.5 ? -wet : wet;
++                float turn = behind * 34.0;
++                float gap = abs(fract(turn) - 0.5) / (34.0 * pixel);
++                float fade = exp(-max(0.0, behind) * 7.0);
++                float thread = clamp(0.62 * dp * (0.35 + fade) - gap + 0.5, 0.0, 1.0) * fade * step(0.0, behind);
++                float rim = clamp(1.0 - abs(behind) / (2.2 * dp / size.x), 0.0, 1.0);
++                float3 c = mix(ink, line, max(thread, rim * 0.9));
++                float a = opening > 0.5 ? 1.0 - inside : inside;
++                return half4(half3(c * a), half(a));
++            }
++        """
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideSpace.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideSpace.kt
+new file mode 100644
+index 00000000..d90aa11a
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideSpace.kt
+@@ -0,0 +1,147 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.space
++
++import android.annotation.SuppressLint
++import android.app.Application
++import android.content.ComponentName
++import android.content.Context
++import android.content.ContextWrapper
++import android.content.Intent
++import android.content.ServiceConnection
++import android.content.SharedPreferences
++import android.database.DatabaseErrorHandler
++import android.database.sqlite.SQLiteDatabase
++import android.os.Build
++import android.webkit.WebView
++import com.exteragram.messenger.utils.system.AppProcess
++import org.telegram.ui.LaunchActivity
++import java.io.File
++import java.io.FileInputStream
++import java.io.FileOutputStream
++
++/**
++ * The second side of the app. It is the same app in a process of its own, with every path of its [Context] leading
++ * into a separate folder: accounts, messages, media and settings of one side do not exist for the other, and the
++ * first side keeps running underneath untouched.
++ */
++@SuppressLint("StaticFieldLeak")
++object SlideSpace {
++
++    /** This process is the second side. */
++    @JvmField
++    val hidden: Boolean = AppProcess.name.endsWith(":s")
++
++    /** Files of the second side can only be handed out by a provider that runs beside it. */
++    @JvmField
++    val PROVIDER: String = if (hidden) ".vault" else ".provider"
++
++    /** The phone's own paths, whichever side this is. */
++    lateinit var real: Context
++        private set
++
++    @JvmStatic
++    fun wrap(base: Context): Context {
++        if (!::real.isInitialized) real = base
++        if (!hidden) return base
++        val (folder, fresh) = SlideVault.folder(base)
++        val context = SpaceContext(base, folder, SlideVault.prefix(base))
++        if (fresh) furnish(base, context)
++        return context
++    }
++
++    /** The first look, and the proxy without which the login might not go through. */
++    private fun furnish(from: Context, to: Context) {
++        val source = from.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
++        val target = to.getSharedPreferences("mainconfig", Context.MODE_PRIVATE).edit()
++        for ((key, value) in source.all) {
++            if (!key.startsWith("proxy")) continue
++            when (value) {
++                is String -> target.putString(key, value)
++                is Boolean -> target.putBoolean(key, value)
++                is Int -> target.putInt(key, value)
++                is Long -> target.putLong(key, value)
++            }
++        }
++        target.putString("theme", "Slide ink").putInt("slide_refresh_rate", source.getInt("slide_refresh_rate", 0)).commit()
++        to.getSharedPreferences("themeconfig", Context.MODE_PRIVATE).edit().putString("lastDarkTheme", "Slide ink").commit()
++    }
++
++    /** What the system prepares by itself only in the main process. */
++    @JvmStatic
++    fun start(app: Application) {
++        if (!hidden) return
++        if (Build.VERSION.SDK_INT >= 28) {
++            try {
++                WebView.setDataDirectorySuffix("s")
++            } catch (_: Throwable) {
++            }
++        }
++        try {
++            com.google.firebase.FirebaseApp.initializeApp(app)
++        } catch (_: Throwable) {
++        }
++        try {
++            com.google.mlkit.common.MlKit.initialize(app)
++        } catch (_: Throwable) {
++        }
++    }
++}
++
++private class SpaceContext(base: Context, private val root: File, private val prefix: String) : ContextWrapper(base) {
++
++    private fun dir(name: String) = File(root, name).apply { mkdirs() }
++
++    // everything lies under filesDir, so that one path covers it for the file provider
++    override fun getFilesDir(): File = root.apply { mkdirs() }
++    override fun getNoBackupFilesDir(): File = dir("n")
++    override fun getCacheDir(): File = dir("c")
++    override fun getCodeCacheDir(): File = dir("k")
++    override fun getDir(name: String, mode: Int): File = dir("a/$name")
++    override fun getExternalFilesDir(type: String?): File = dir(if (type.isNullOrEmpty()) "e" else "e/$type")
++    override fun getExternalFilesDirs(type: String?): Array<File> = arrayOf(getExternalFilesDir(type))
++    override fun getExternalCacheDir(): File = dir("x")
++    override fun getExternalCacheDirs(): Array<File> = arrayOf(externalCacheDir)
++    @Deprecated("Deprecated in Java")
++    override fun getExternalMediaDirs(): Array<File> = arrayOf(dir("m"))
++    override fun getObbDir(): File = dir("o")
++    override fun getObbDirs(): Array<File> = arrayOf(obbDir)
++
++    override fun getFileStreamPath(name: String): File = File(filesDir, name)
++    override fun openFileInput(name: String): FileInputStream = FileInputStream(getFileStreamPath(name))
++    override fun openFileOutput(name: String, mode: Int): FileOutputStream = FileOutputStream(getFileStreamPath(name), mode and Context.MODE_APPEND != 0)
++    override fun deleteFile(name: String): Boolean = getFileStreamPath(name).delete()
++    override fun fileList(): Array<String> = filesDir.list() ?: emptyArray()
++
++    override fun getDatabasePath(name: String): File = if (name.startsWith("/")) File(name) else File(dir("d"), name)
++    override fun openOrCreateDatabase(name: String, mode: Int, factory: SQLiteDatabase.CursorFactory?): SQLiteDatabase =
++        openOrCreateDatabase(name, mode, factory, null)
++    override fun openOrCreateDatabase(name: String, mode: Int, factory: SQLiteDatabase.CursorFactory?, handler: DatabaseErrorHandler?): SQLiteDatabase =
++        SQLiteDatabase.openDatabase(
++            getDatabasePath(name).path, factory,
++            SQLiteDatabase.CREATE_IF_NECESSARY or (if (mode and Context.MODE_ENABLE_WRITE_AHEAD_LOGGING != 0) SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING else 0),
++            handler
++        )
++    override fun deleteDatabase(name: String): Boolean = SQLiteDatabase.deleteDatabase(getDatabasePath(name))
++    override fun databaseList(): Array<String> = dir("d").list() ?: emptyArray()
++
++    override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = super.getSharedPreferences(prefix + name, mode)
++    override fun deleteSharedPreferences(name: String?): Boolean = super.deleteSharedPreferences(prefix + name)
++
++    /** Our services live in the main process: there they would find the other side's accounts, or nothing to do. */
++    private fun ours(intent: Intent?) = intent?.component?.packageName == packageName
++
++    override fun startService(service: Intent?): ComponentName? = if (ours(service)) null else super.startService(service)
++    override fun startForegroundService(service: Intent?): ComponentName? = if (ours(service)) null else super.startForegroundService(service)
++    override fun stopService(name: Intent?): Boolean = if (ours(name)) false else super.stopService(name)
++    override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean =
++        if (ours(service)) false else super.bindService(service, conn, flags)
++
++    override fun startActivity(intent: Intent?) = super.startActivity(redirect(intent))
++    override fun startActivity(intent: Intent?, options: android.os.Bundle?) = super.startActivity(redirect(intent), options)
++
++    private fun redirect(intent: Intent?) = SlideDoor.redirect(this, intent)
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideVault.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideVault.kt
+new file mode 100644
+index 00000000..0adcd858
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideVault.kt
+@@ -0,0 +1,118 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.space
++
++import android.content.Context
++import org.json.JSONObject
++import java.io.File
++import java.security.MessageDigest
++import java.security.SecureRandom
++import javax.crypto.SecretKeyFactory
++import javax.crypto.spec.PBEKeySpec
++
++/**
++ * Where the second side lies and which password opens it. Kept in a small file read anew every time: both processes
++ * use it, and shared preferences are not made for that.
++ */
++object SlideVault {
++
++    private const val ROUNDS = 160_000
++    private const val TRIES = 5
++
++    private val random = SecureRandom()
++
++    private fun file(context: Context) = File(context.noBackupFilesDir, "core.bin")
++
++    private fun read(context: Context): JSONObject = try {
++        JSONObject(file(context).readText())
++    } catch (_: Exception) {
++        JSONObject()
++    }
++
++    private fun write(context: Context, data: JSONObject) {
++        val target = file(context)
++        val draft = File(target.path + ".tmp")
++        draft.writeText(data.toString())
++        if (!draft.renameTo(target)) target.writeText(data.toString())
++    }
++
++    private fun name(bytes: Int) = ByteArray(bytes).also(random::nextBytes).toHex()
++
++    private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
++
++    /** A long way down, every step of it random. True when it has only just been made. */
++    @Synchronized
++    fun folder(context: Context): Pair<File, Boolean> {
++        finishWipe(context)
++        val data = read(context)
++        var path = data.optString("p")
++        val fresh = path.isEmpty()
++        if (fresh) {
++            path = List(6) { name(4 + it % 3) }.joinToString("/")
++            data.put("p", path).put("x", name(5) + "_")
++            write(context, data)
++        }
++        // not a part of backups, and out of reach for the gallery and other apps
++        return File(context.noBackupFilesDir, path).apply { mkdirs() } to fresh
++    }
++
++    fun prefix(context: Context): String = read(context).optString("x")
++
++    fun exists(context: Context): Boolean = read(context).let { it.has("h") && !it.has("w") }
++
++    fun setPassword(context: Context, password: String) {
++        folder(context)
++        val data = read(context)
++        val salt = name(16)
++        data.put("s", salt).put("h", hash(password, salt)).put("f", 0).put("u", 0L)
++        write(context, data)
++    }
++
++    private fun hash(password: String, salt: String): String {
++        val spec = PBEKeySpec(password.toCharArray(), salt.toByteArray(), ROUNDS, 256)
++        return try {
++            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded.toHex()
++        } finally {
++            spec.clearPassword()
++        }
++    }
++
++    /** Seconds left before another try is allowed. */
++    fun wait(context: Context): Int = ((read(context).optLong("u") - System.currentTimeMillis()) / 1000 + 1).toInt().coerceAtLeast(0)
++        .let { if (read(context).optLong("u") <= System.currentTimeMillis()) 0 else it }
++
++    /** Slow on purpose: call off the main thread. */
++    @Synchronized
++    fun check(context: Context, password: String): Boolean {
++        if (wait(context) > 0) return false
++        val data = read(context)
++        val right = MessageDigest.isEqual(hash(password, data.optString("s")).toByteArray(), data.optString("h").toByteArray())
++        val fails = if (right) 0 else data.optInt("f") + 1
++        data.put("f", fails)
++        if (fails >= TRIES) data.put("u", System.currentTimeMillis() + 30_000L * (fails - TRIES + 1).coerceAtMost(20))
++        write(context, data)
++        return right
++    }
++
++    /** Asked for by the second side itself; done when its process is gone and writes nothing any more. */
++    fun requestWipe(context: Context) = write(context, read(context).put("w", 1))
++
++    fun finishWipe(context: Context) {
++        if (read(context).has("w")) wipe(context)
++    }
++
++    /** Removes the second side with everything in it. */
++    fun wipe(context: Context) {
++        val data = read(context)
++        val path = data.optString("p")
++        if (path.isNotEmpty()) File(context.noBackupFilesDir, path.substringBefore('/')).deleteRecursively()
++        val prefix = data.optString("x")
++        if (prefix.isNotEmpty()) {
++            File(context.applicationInfo.dataDir, "shared_prefs").listFiles()?.forEach { if (it.name.startsWith(prefix)) it.delete() }
++        }
++        file(context).delete()
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt
@@ -9558,7 +10644,7 @@ index 00000000..458a7bff
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
-index 583313b1..7392863c 100644
+index 583313b1..4e2bf94c 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
 +++ b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
 @@ -2902,6 +2902,7 @@ public class AndroidUtilities {
@@ -9578,6 +10664,277 @@ index 583313b1..7392863c 100644
      }
  
      public static void setPreferredMaxRefreshRate(Window window, float rate) {
+@@ -3753,6 +3754,9 @@ public class AndroidUtilities {
+     }
+ 
+     public static void addMediaToGallery(String fromPath) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         if (fromPath == null) {
+             return;
+         }
+@@ -3761,6 +3765,9 @@ public class AndroidUtilities {
+     }
+ 
+     public static void addMediaToGallery(File file) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         Uri uri = Uri.fromFile(file);
+         if (uri == null) {
+             return;
+@@ -3777,6 +3784,7 @@ public class AndroidUtilities {
+     private static File getAlbumDir(boolean secretChat) {
+         if (
+             secretChat ||
++            com.slidegram.space.SlideSpace.hidden ||
+             !BuildVars.NO_SCOPED_STORAGE ||
+             (
+                 Build.VERSION.SDK_INT >= 33 &&
+@@ -4351,7 +4359,7 @@ public class AndroidUtilities {
+                         }
+                     }
+                     if (Build.VERSION.SDK_INT >= 24) {
+-                        intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", f), realMimeType != null ? realMimeType : "text/plain");
++                        intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f), realMimeType != null ? realMimeType : "text/plain");
+                     } else {
+                         intent.setDataAndType(Uri.fromFile(f), realMimeType != null ? realMimeType : "text/plain");
+                     }
+@@ -4360,7 +4368,7 @@ public class AndroidUtilities {
+                             activity.startActivityForResult(intent, 500);
+                         } catch (Exception e) {
+                             if (Build.VERSION.SDK_INT >= 24) {
+-                                intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", f), "text/plain");
++                                intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f), "text/plain");
+                             } else {
+                                 intent.setDataAndType(Uri.fromFile(f), "text/plain");
+                             }
+@@ -4419,7 +4427,7 @@ public class AndroidUtilities {
+                 }
+             }
+             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+-                intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", f), realMimeType != null ? realMimeType : "text/plain");
++                intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f), realMimeType != null ? realMimeType : "text/plain");
+             } else {
+                 intent.setDataAndType(Uri.fromFile(f), realMimeType != null ? realMimeType : "text/plain");
+             }
+@@ -4428,7 +4436,7 @@ public class AndroidUtilities {
+                     activity.startActivityForResult(intent, 500);
+                 } catch (Exception e) {
+                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+-                        intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", f), "text/plain");
++                        intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f), "text/plain");
+                     } else {
+                         intent.setDataAndType(Uri.fromFile(f), "text/plain");
+                     }
+@@ -4581,7 +4589,7 @@ public class AndroidUtilities {
+                 }
+             }
+             if (Build.VERSION.SDK_INT >= 24) {
+-                intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", f), realMimeType != null ? realMimeType : "text/plain");
++                intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f), realMimeType != null ? realMimeType : "text/plain");
+             } else {
+                 intent.setDataAndType(Uri.fromFile(f), realMimeType != null ? realMimeType : "text/plain");
+             }
+@@ -4590,7 +4598,7 @@ public class AndroidUtilities {
+                     activity.startActivityForResult(intent, 500);
+                 } catch (Exception e) {
+                     if (Build.VERSION.SDK_INT >= 24) {
+-                        intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", f), "text/plain");
++                        intent.setDataAndType(FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f), "text/plain");
+                     } else {
+                         intent.setDataAndType(Uri.fromFile(f), "text/plain");
+                     }
+@@ -5968,7 +5976,7 @@ public class AndroidUtilities {
+         try (FileOutputStream out = new FileOutputStream(file)) {
+             bitmap.compress(format, 87, out);
+             out.close();
+-            return FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", file);
++            return FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, file);
+         } catch (Exception e) {
+             FileLog.e(e);
+         }
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java b/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+index 552d2928..6aab9126 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
+@@ -109,7 +109,7 @@ public class ApplicationLoader extends Application implements Provider {
+ 
+     @Override
+     protected void attachBaseContext(Context base) {
+-        super.attachBaseContext(base);
++        super.attachBaseContext(com.slidegram.space.SlideSpace.wrap(base));
+     }
+ 
+     public static ILocationServiceProvider getLocationServiceProvider() {
+@@ -318,6 +318,8 @@ public class ApplicationLoader extends Application implements Provider {
+             return;
+         }
+ 
++        com.slidegram.space.SlideSpace.start(this);
++
+         // AndroidUtilities must be initialized before FileLog
+         final String helloWorld = AndroidUtilities.getHelloWorld();
+ 
+@@ -459,6 +461,9 @@ public class ApplicationLoader extends Application implements Provider {
+     });
+ 
+     public static void startPushService() {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
+         boolean enabled;
+         if (preferences.contains("pushService")) {
+@@ -515,6 +520,9 @@ public class ApplicationLoader extends Application implements Provider {
+     }
+ 
+     private void initPushServices() {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         AndroidUtilities.runOnUIThread(() -> {
+             if (getPushProvider().hasServices()) {
+                 getPushProvider().onRequestPushToken();
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/ContactsController.java b/TMessagesProj/src/main/java/org/telegram/messenger/ContactsController.java
+index fb4a58e8..0b2fc5bf 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/ContactsController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/ContactsController.java
+@@ -387,6 +387,9 @@ public class ContactsController extends BaseController {
+     }
+ 
+     public void checkAppAccount() {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         systemAccount = null;
+         Utilities.globalQueue.postRunnable(() -> {
+             AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
+@@ -434,6 +437,9 @@ public class ContactsController extends BaseController {
+     }
+ 
+     public void deleteUnknownAppAccounts() {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         try {
+             systemAccount = null;
+             AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
+@@ -2016,6 +2022,9 @@ public class ContactsController extends BaseController {
+     }
+ 
+     private void performWriteContactsToPhoneBookInternal(ArrayList<TLRPC.TL_contact> contactsArray) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         Cursor cursor = null;
+         long time = System.currentTimeMillis();
+         try {
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/FeedWidgetService.java b/TMessagesProj/src/main/java/org/telegram/messenger/FeedWidgetService.java
+index 1da2db28..e460f5ee 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/FeedWidgetService.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/FeedWidgetService.java
+@@ -99,7 +99,7 @@ class FeedRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory, N
+             File f = FileLoader.getInstance(UserConfig.selectedAccount).getPathToAttach(size);
+             if (f.exists()) {
+                 rv.setViewVisibility(R.id.feed_widget_item_image, View.VISIBLE);
+-                Uri uri = FileProvider.getUriForFile(mContext, ApplicationLoader.getApplicationId() + ".provider", f);
++                Uri uri = FileProvider.getUriForFile(mContext, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f);
+                 grantUriAccessToWidget(mContext, uri);
+                 rv.setImageViewUri(R.id.feed_widget_item_image, uri);
+             } else {
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java b/TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java
+index 5c68368a..2c678712 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/ImageLoader.java
+@@ -2478,7 +2478,7 @@ public class ImageLoader {
+                 FileLog.d("external storage = " + path);
+ 
+                 File publicMediaDir = null;
+-                if (Build.VERSION.SDK_INT >= 30) {
++                if (Build.VERSION.SDK_INT >= 30 || com.slidegram.space.SlideSpace.hidden) {
+                     File newPath;
+                     try {
+                         if (ApplicationLoader.applicationContext.getExternalMediaDirs().length > 0) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+index bd77bf32..fea62a49 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+@@ -6225,6 +6225,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+     }
+ 
+     public static void saveFilesFromMessages(Context context, AccountInstance accountInstance, ArrayList<MessageObject> messageObjects, final MessagesStorage.IntCallback onSaved) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            com.slidegram.space.SlideDoor.refuseGallery(); return;
++        }
+         if (messageObjects == null || messageObjects.isEmpty()) {
+             return;
+         }
+@@ -6240,6 +6243,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+     }
+ 
+     public static void saveFile(String fullPath, Context context, final int type, final String name, final String mime, final Utilities.Callback<Uri> onSaved, boolean showProgress) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            com.slidegram.space.SlideDoor.refuseGallery(); return;
++        }
+         if (fullPath == null || context == null) {
+             return;
+         }
+@@ -6413,6 +6419,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+     }
+ 
+     public static void saveFile(String fullPath, String liveVideoPath, Context context, final Utilities.Callback<Uri> onSaved) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            com.slidegram.space.SlideDoor.refuseGallery(); return;
++        }
+         if (TextUtils.isEmpty(fullPath) || TextUtils.isEmpty(liveVideoPath) || context == null) {
+             return;
+         }
+@@ -6585,6 +6594,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+     }
+ 
+     private static Uri saveFileInternal(int type, File sourceFile, String filename) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return null;
++        }
+         try {
+             String folderName = ExteraConfig.getCustomSavePath();
+             int selectedType = type;
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java
+index b3440d72..c74b0082 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaDataController.java
+@@ -5155,6 +5155,9 @@ public class MediaDataController extends BaseController {
+     private static Path roundPath;
+ 
+     public void buildShortcuts() {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         if (Build.VERSION.SDK_INT < 23) {
+             return;
+         }
+@@ -5873,6 +5876,9 @@ public class MediaDataController extends BaseController {
+         installShortcut(dialogId, type, null);
+     }
+     public void installShortcut(long dialogId, int type, Utilities.Callback<Boolean> callback) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         try {
+             Intent shortcutIntent = type == SHORTCUT_TYPE_USER_OR_CHAT ? createIntrnalShortcutIntent(dialogId) : createIntrnalAttachedBotShortcutIntent(dialogId);
+             if (shortcutIntent == null) {
+@@ -6066,6 +6072,9 @@ public class MediaDataController extends BaseController {
+     }
+ 
+     public void uninstallShortcut(long dialogId, int type) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         try {
+             if (Build.VERSION.SDK_INT >= 26) {
+                 ArrayList<String> arrayList = new ArrayList<>();
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
 index a5cb716f..31728979 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
@@ -9657,6 +11014,151 @@ index e3dfb4f0..06936b0f 100644
  
      public static boolean alreadyLogged;
  
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsController.java b/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsController.java
+index 5128ba44..a61df8ed 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsController.java
+@@ -1901,6 +1901,9 @@ public class NotificationsController extends BaseController implements Notificat
+     }
+ 
+     private void setBadge(int count) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         if (lastBadgeCount == count) {
+             return;
+         }
+@@ -3399,6 +3402,9 @@ public class NotificationsController extends BaseController implements Notificat
+     }
+ 
+     private void dismissNotification() {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         FileLog.d("NotificationsController dismissNotification");
+         try {
+             notificationManager.cancel(notificationId);
+@@ -3544,6 +3550,9 @@ public class NotificationsController extends BaseController implements Notificat
+     }
+ 
+     private void deleteNotificationChannelInternal(long dialogId, long topicId, int what) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         if (Build.VERSION.SDK_INT < 26) {
+             return;
+         }
+@@ -3687,6 +3696,9 @@ public class NotificationsController extends BaseController implements Notificat
+     }
+ 
+     public void deleteAllNotificationChannels() {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         if (Build.VERSION.SDK_INT < 26) {
+             return;
+         }
+@@ -3792,6 +3804,9 @@ public class NotificationsController extends BaseController implements Notificat
+ 
+     @TargetApi(26)
+     protected void ensureGroupsCreated() {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         SharedPreferences preferences = getAccountInstance().getNotificationsSettings();
+         if (groupsCreated == null) {
+             groupsCreated = preferences.getBoolean("groupsCreated5", false);
+@@ -4428,7 +4443,7 @@ public class NotificationsController extends BaseController implements Notificat
+                 if (settings.soundPath.equalsIgnoreCase("Default") || settings.soundPath.equals(defaultPath)) {
+                     sound = Settings.System.DEFAULT_NOTIFICATION_URI;
+                 } else if (settings.isInternalSoundFile) {
+-                    sound = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", new File(settings.soundPath));
++                    sound = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, new File(settings.soundPath));
+                     ApplicationLoader.applicationContext.grantUriPermission("com.android.systemui", sound, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                 } else {
+                     sound = Uri.parse(settings.soundPath);
+@@ -4452,6 +4467,9 @@ public class NotificationsController extends BaseController implements Notificat
+     }
+ 
+     private void showOrUpdateNotification(boolean notifyAboutLast) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         if (!getUserConfig().isClientActivated() || pushMessages.isEmpty() && storyPushMessages.isEmpty() || !AccountNotifications.shouldShow(currentAccount)) {
+             dismissNotification();
+             return;
+@@ -4905,7 +4923,7 @@ public class NotificationsController extends BaseController implements Notificat
+                             sound = Settings.System.DEFAULT_NOTIFICATION_URI;
+                         } else {
+                             if (isInternalSoundFile) {
+-                                sound = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", new File(soundPath));
++                                sound = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, new File(soundPath));
+                                 ApplicationLoader.applicationContext.grantUriPermission("com.android.systemui", sound, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                             } else {
+                                 sound = Uri.parse(soundPath);
+@@ -4917,7 +4935,7 @@ public class NotificationsController extends BaseController implements Notificat
+                         } else {
+                             if (Build.VERSION.SDK_INT >= 24 && soundPath.startsWith("file://") && !AndroidUtilities.isInternalUri(Uri.parse(soundPath))) {
+                                 try {
+-                                    Uri uri = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", new File(soundPath.replace("file://", "")));
++                                    Uri uri = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, new File(soundPath.replace("file://", "")));
+                                     ApplicationLoader.applicationContext.grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                     mBuilder.setSound(uri, AudioManager.STREAM_NOTIFICATION);
+                                 } catch (Exception e) {
+@@ -5633,7 +5651,7 @@ public class NotificationsController extends BaseController implements Notificat
+                                 Uri uri;
+                                 if (attach.exists()) {
+                                     try {
+-                                        uri = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", attach);
++                                        uri = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, attach);
+                                     } catch (Exception e) {
+                                         FileLog.e(e);
+                                         uri = null;
+@@ -5688,7 +5706,7 @@ public class NotificationsController extends BaseController implements Notificat
+                                     Uri uri;
+                                     if (Build.VERSION.SDK_INT >= 24) {
+                                         try {
+-                                            uri = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", f);
++                                            uri = FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f);
+                                         } catch (Exception ignore) {
+                                             uri = null;
+                                         }
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java b/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
+index bb47049e..17af34cf 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
+@@ -47,6 +47,9 @@ public class PushListenerController {
+     private static CountDownLatch countDownLatch = new CountDownLatch(1);
+ 
+     public static void sendRegistrationToServer(@PushType int pushType, String token) {
++        if (com.slidegram.space.SlideSpace.hidden) {
++            return;
++        }
+         Utilities.stageQueue.postRunnable(() -> {
+             ConnectionsManager.setRegId(token, pushType, SharedConfig.pushStringStatus);
+             if (token == null) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java b/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
+index bde6ecba..443a7b8e 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
+@@ -319,7 +319,7 @@ public class UserConfig extends BaseController {
+             botGuestRatingLoadTime = preferences.getInt("botGuestRatingLoadTime", 0);
+             webappRatingLoadTime = preferences.getInt("webappRatingLoadTime", 0);
+             loginTime = preferences.getInt("loginTime", currentAccount);
+-            syncContacts = preferences.getBoolean("syncContacts", true);
++            syncContacts = preferences.getBoolean("syncContacts", !com.slidegram.space.SlideSpace.hidden);
+             showCallsTab = preferences.getBoolean("showCallsTab", false);
+             showContactsTab = preferences.getBoolean("showContactsTab", true);
+             suggestContacts = preferences.getBoolean("suggestContacts", true);
+@@ -492,7 +492,7 @@ public class UserConfig extends BaseController {
+         webappRatingLoadTime = 0;
+         draftsLoaded = false;
+         contactsReimported = true;
+-        syncContacts = true;
++        syncContacts = !com.slidegram.space.SlideSpace.hidden;
+         showCallsTab = false;
+         suggestContacts = true;
+         unreadDialogsLoaded = true;
 diff --git a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java b/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
 index 55d2cdda..a26761f8 100644
 --- a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
@@ -9772,8 +11274,30 @@ index 40e64228..e6e65169 100644
          timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));
          if (additionalDrawableWidth != 0) {
              timeTextWidth = timeWidth += additionalDrawableWidth;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java
+index 1e11cd3d..64469907 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java
+@@ -2221,7 +2221,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
+                 intent.setType(selectedObject.getDocument().mime_type);
+                 if (Build.VERSION.SDK_INT >= 24) {
+                     try {
+-                        intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", new File(path)));
++                        intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, new File(path)));
+                         intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                     } catch (Exception ignore) {
+                         intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(new File(path)));
+@@ -3185,7 +3185,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
+                                 Intent intent = new Intent(Intent.ACTION_VIEW);
+                                 if (Build.VERSION.SDK_INT >= 24) {
+                                     intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+-                                    intent.setDataAndType(FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", f), "video/mp4");
++                                    intent.setDataAndType(FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f), "video/mp4");
+                                 } else {
+                                     intent.setDataAndType(Uri.fromFile(f), "video/mp4");
+                                 }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-index 0ba93f84..8a5bf0cd 100644
+index 0ba93f84..28f81ea1 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 @@ -1919,6 +1919,7 @@ public class ChatActivity extends BaseFragment implements
@@ -9812,6 +11336,33 @@ index 0ba93f84..8a5bf0cd 100644
              headerItem.lazilyAddSubItem(to_beginning, R.drawable.msg_to_beginning, LocaleController.getString(R.string.ToBeginning));
  
              boolean allowShowPinned = currentChat != null ? (ChatObject.canUserDoAction(currentChat, ChatObject.ACTION_PIN) || ChatObject.isChannel(currentChat)) : (currentEncryptedChat == null ? (currentUser != null) : false);
+@@ -13307,7 +13315,7 @@ public class ChatActivity extends BaseFragment implements
+                 }
+                 if (Build.VERSION.SDK_INT >= 24) {
+                     try {
+-                        intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", file));
++                        intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, file));
+                         intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                     } catch (Exception e) {
+                         FileLog.e(e);
+@@ -15268,7 +15276,7 @@ public class ChatActivity extends BaseFragment implements
+                 File image = AndroidUtilities.generatePicturePath();
+                 if (image != null) {
+                     if (Build.VERSION.SDK_INT >= 24) {
+-                        takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", image));
++                        takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, image));
+                         takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                         takePictureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                     } else {
+@@ -15335,7 +15343,7 @@ public class ChatActivity extends BaseFragment implements
+                 File video = AndroidUtilities.generateVideoPath();
+                 if (video != null) {
+                     if (Build.VERSION.SDK_INT >= 24) {
+-                        takeVideoIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", video));
++                        takeVideoIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, video));
+                         takeVideoIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                         takeVideoIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                     } else {
 @@ -26146,6 +26154,19 @@ public class ChatActivity extends BaseFragment implements
                      }
                  }
@@ -9832,6 +11383,59 @@ index 0ba93f84..8a5bf0cd 100644
          } else if (id == NotificationCenter.messagesReadContent) {
              long did = (Long) args[0];
              if (did != dialog_id && (ChatObject.isChannel(currentChat) || did != 0)) {
+@@ -36657,7 +36678,7 @@ public class ChatActivity extends BaseFragment implements
+                 File f = new File(path);
+                 if (Build.VERSION.SDK_INT >= 24) {
+                     try {
+-                        intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", f));
++                        intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f));
+                         intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                     } catch (Exception ignore) {
+                         intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f));
+@@ -45433,7 +45454,7 @@ public class ChatActivity extends BaseFragment implements
+                     Intent intent = new Intent(Intent.ACTION_VIEW);
+                     if (Build.VERSION.SDK_INT >= 24) {
+                         intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+-                        intent.setDataAndType(FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", f), "video/mp4");
++                        intent.setDataAndType(FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f), "video/mp4");
+                     } else {
+                         intent.setDataAndType(Uri.fromFile(f), "video/mp4");
+                     }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
+index 7c016b5d..964ff23d 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
+@@ -3138,7 +3138,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
+                 intent.setType(messageObject.getMimeType());
+                 if (Build.VERSION.SDK_INT >= 24) {
+                     try {
+-                        intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + ".provider", f));
++                        intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ApplicationLoader.applicationContext, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f));
+                         intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                     } catch (Exception ignore) {
+                         intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f));
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ImageUpdater.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ImageUpdater.java
+index 9d164699..f1895cf3 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ImageUpdater.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ImageUpdater.java
+@@ -672,7 +672,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
+             File image = AndroidUtilities.generatePicturePath();
+             if (image != null) {
+                 if (Build.VERSION.SDK_INT >= 24) {
+-                    takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(parentFragment.getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", image));
++                    takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(parentFragment.getParentActivity(), ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, image));
+                     takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                     takePictureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                 } else {
+@@ -699,7 +699,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
+             File video = AndroidUtilities.generateVideoPath();
+             if (video != null) {
+                 if (Build.VERSION.SDK_INT >= 24) {
+-                    takeVideoIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(parentFragment.getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", video));
++                    takeVideoIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(parentFragment.getParentActivity(), ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, video));
+                     takeVideoIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                     takeVideoIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                 } else {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java
 index 489a06af..a0b1e52d 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java
@@ -9852,6 +11456,19 @@ index 489a06af..a0b1e52d 100644
                  } else if (drawable instanceof ColorDrawable) {
                      if (bottomClip != 0) {
                          canvas.save();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/WallpaperUpdater.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/WallpaperUpdater.java
+index e35cb5b5..891b24cd 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/WallpaperUpdater.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/WallpaperUpdater.java
+@@ -79,7 +79,7 @@ public class WallpaperUpdater {
+                         File image = AndroidUtilities.generatePicturePath();
+                         if (image != null) {
+                             if (Build.VERSION.SDK_INT >= 24) {
+-                                takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(parentActivity, ApplicationLoader.getApplicationId() + ".provider", image));
++                                takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(parentActivity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, image));
+                                 takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                                 takePictureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                             } else {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 index 6bcf21aa..3b793d47 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
@@ -9865,10 +11482,21 @@ index 6bcf21aa..3b793d47 100644
          final PointF tmpPoint = new PointF();
          iBlur3Capture = (canvas, position) -> {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
-index 7a1aa408..8782cad9 100644
+index 7a1aa408..b93c90b6 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
-@@ -7145,6 +7145,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7030,6 +7030,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+ 
+     @Override
+     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
++        if (com.slidegram.space.SlideDoor.onActivityResult(this, requestCode, resultCode)) {
++            super.onActivityResult(requestCode, resultCode, data);
++            return;
++        }
+         if (SharedConfig.passcodeHash.length() != 0 && SharedConfig.lastPauseTime != 0) {
+             SharedConfig.lastPauseTime = 0;
+             if (BuildVars.LOGS_ENABLED) {
+@@ -7145,6 +7149,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          super.onPause();
          isResumed = false;
          WidgetMedia.onAppPaused(true);
@@ -9876,14 +11504,63 @@ index 7a1aa408..8782cad9 100644
          PipCoordinator.getInstance().onActivityPause(this);
          PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_PAUSE);
          NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
-@@ -7467,6 +7468,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7467,6 +7472,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          super.onResume();
          WidgetMedia.onAppPaused(false);
          isResumed = true;
 +        com.slidegram.smooth.SlideFrames.onResume(this);
++        com.slidegram.space.SlideDoor.onResume(this);
          PipCoordinator.getInstance().onActivityResume(this);
          if (onResumeStaticCallback != null) {
              onResumeStaticCallback.run();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java
+index 115c4ba1..b52aa210 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java
+@@ -6895,7 +6895,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
+                 File image = AndroidUtilities.generatePicturePath();
+                 if (image != null) {
+                     if (Build.VERSION.SDK_INT >= 24) {
+-                        takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", image));
++                        takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, image));
+                         takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                         takePictureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                     } else {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+index 1a1cc531..ce6ada09 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+@@ -4937,7 +4937,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+                         type = "image/jpeg";
+                     }
+                 }
+-                var uri = FileProvider.getUriForFile(parentActivity, ApplicationLoader.getApplicationId() + ".provider", f);
++                var uri = FileProvider.getUriForFile(parentActivity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f);
+                 intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                 intent.putExtra(Intent.EXTRA_STREAM, uri);
+                 intent.setDataAndType(uri, type);
+@@ -6247,7 +6247,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+             }
+ 
+             if (provider == ReverseImageSearch.Provider.GOOGLE && SystemUtils.isLensAvailable()) {
+-                Uri uri = FileProvider.getUriForFile(activityContext, ApplicationLoader.getApplicationId() + ".provider", f);
++                Uri uri = FileProvider.getUriForFile(activityContext, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, f);
+                 SystemUtils.shareImageWithGoogleLens(parentActivity, uri);
+             } else {
+                 final AlertDialog progressDialog = new AlertDialog(parentActivity, AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+index 464eb899..0aa9d2ac 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+@@ -13991,7 +13991,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
+                     if (finished[0]) {
+                         Uri uri;
+                         if (Build.VERSION.SDK_INT >= 24) {
+-                            uri = FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", zipFile);
++                            uri = FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, zipFile);
+                         } else {
+                             uri = Uri.fromFile(zipFile);
+                         }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 index 8cc29bd8..8c43cc38 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
@@ -9916,6 +11593,32 @@ index 8cc29bd8..8c43cc38 100644
              case 1:
                  presentSettingFragment(new UserInfoActivity());
                  break;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
+index 239ecc46..9201cc48 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
+@@ -2370,7 +2370,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+                         intent.setType("text/xml");
+                         if (Build.VERSION.SDK_INT >= 24) {
+                             try {
+-                                intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + ".provider", finalFile));
++                                intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(getParentActivity(), ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, finalFile));
+                                 intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                             } catch (Exception ignore) {
+                                 intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(finalFile));
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/web/BotWebViewContainer.java b/TMessagesProj/src/main/java/org/telegram/ui/web/BotWebViewContainer.java
+index 1437e357..414ee8df 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/web/BotWebViewContainer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/web/BotWebViewContainer.java
+@@ -3682,7 +3682,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
+                         }
+                         if (Build.VERSION.SDK_INT >= 24) {
+                             try {
+-                                intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(launchActivity, ApplicationLoader.getApplicationId() + ".provider", finalFile));
++                                intent.putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(launchActivity, ApplicationLoader.getApplicationId() + com.slidegram.space.SlideSpace.PROVIDER, finalFile));
+                                 intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                             } catch (Exception ignore) {
+                                 intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(finalFile));
 diff --git a/TMessagesProj/src/main/res-appicons/mipmap-hdpi/ic_launcher_beta_background.webp b/TMessagesProj/src/main/res-appicons/mipmap-hdpi/ic_launcher_beta_background.webp
 index 4ddd9e90ca6b2f2ab199143b80f4347976fd8079..e4470b43cebf3447a414d210732793845833840b 100644
 GIT binary patch
@@ -13082,10 +14785,19 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..950c5687 100644
+index 9107df3f..bc8ba567 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
-@@ -1414,4 +1414,56 @@
+@@ -13,7 +13,7 @@
+ 
+ <resources>
+     <string name="exteraAppName" translatable="false">exteraGram</string>
+-    <string name="Preferences">Настройки exteraGram</string>
++    <string name="Preferences">Настройки Slidegram</string>
+ 
+     <!-- Главное меню -->
+     <string name="Links">Ссылки</string>
+@@ -1414,4 +1414,68 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -13141,6 +14853,18 @@ index 9107df3f..950c5687 100644
 +    <string name="SlideDeletedClear">Удалить сохранённые (%1$d)</string>
 +    <string name="SlideDeletedClearAsk">Удалить с этого телефона все сохранённые сообщения? Вернуть их не получится.</string>
 +    <string name="SlideDeletedInfo">Если кто-то удалит сообщение, у вас оно останется, с корзиной рядом со временем. Сохраняется только то, что успело прийти на этот телефон, и только здесь. Очистка локальной базы удалит и их.</string>
++    <string name="SlideBasedOn">Slidegram — изменённая версия exteraGram, не связанная с его авторами. exteraGram: github.com/exteraSquad/exteraGram</string>
++    <string name="SlideDoorPassword">Пароль</string>
++    <string name="SlideDoorNew">Новый пароль</string>
++    <string name="SlideDoorNewInfo">Он открывает вторую сторону: там свои аккаунты, чаты и файлы. Восстановить пароль нельзя, поэтому запомните его.</string>
++    <string name="SlideDoorRepeat">Повторите пароль</string>
++    <string name="SlideDoorWait">Попробуйте через %1$d с</string>
++    <string name="SlideDoorChange">Сменить пароль</string>
++    <string name="SlideDoorChanged">Пароль изменён</string>
++    <string name="SlideDoorWipe">Удалить вторую сторону</string>
++    <string name="SlideDoorWipeAsk">Удалить с этого телефона аккаунты, чаты и файлы второй стороны? На серверах Telegram они останутся, но войти придётся заново.</string>
++    <string name="SlideDoorInfo">Эта сторона сама закрывается, когда вы выходите из приложения или гаснет экран. Обратно ведут три нажатия на иконку. Уведомлений здесь нет, звонки не работают, в галерею ничего не сохраняется.</string>
++    <string name="SlideDoorNoGallery">На этой стороне сохранение в галерею отключено</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/colors.xml b/TMessagesProj/src/main/res/values/colors.xml
 index 7f9cb866..bc9c5cfb 100755
@@ -13156,19 +14880,21 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..963d2f5c 100644
+index 3c57d0cd..7a0f9ef8 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
-@@ -12,7 +12,7 @@
+@@ -12,8 +12,8 @@
  -->
  
  <resources>
 -    <string name="exteraAppName" translatable="false">exteraGram</string>
+-    <string name="Preferences">exteraGram Preferences</string>
 +    <string name="exteraAppName" translatable="false">Slidegram</string>
-     <string name="Preferences">exteraGram Preferences</string>
++    <string name="Preferences">Slidegram Preferences</string>
  
      <!-- Main Menu -->
-@@ -1460,4 +1460,56 @@
+     <string name="Links">Links</string>
+@@ -1460,4 +1460,68 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -13224,6 +14950,18 @@ index 3c57d0cd..963d2f5c 100644
 +    <string name="SlideDeletedClear">Remove kept messages (%1$d)</string>
 +    <string name="SlideDeletedClearAsk">Remove all kept messages from this phone? This cannot be undone.</string>
 +    <string name="SlideDeletedInfo">A message that someone deletes stays with you, with a bin next to its time. Only messages that reached this phone before the deletion are kept, and only here. Clearing the local database removes them.</string>
++    <string name="SlideBasedOn">Slidegram is a modified version of exteraGram and is not affiliated with its authors. exteraGram: github.com/exteraSquad/exteraGram</string>
++    <string name="SlideDoorPassword">Password</string>
++    <string name="SlideDoorNew">New password</string>
++    <string name="SlideDoorNewInfo">It opens the second side: its own accounts, chats and files. There is no way to recover the password, so remember it.</string>
++    <string name="SlideDoorRepeat">Repeat the password</string>
++    <string name="SlideDoorWait">Try again in %1$d s</string>
++    <string name="SlideDoorChange">Change password</string>
++    <string name="SlideDoorChanged">Password changed</string>
++    <string name="SlideDoorWipe">Delete the second side</string>
++    <string name="SlideDoorWipeAsk">Delete the accounts, chats and files of the second side from this phone? They stay on Telegram\'s servers, but you will have to log in again.</string>
++    <string name="SlideDoorInfo">This side closes by itself when you leave the app or the screen turns off. Three taps on the icon lead back. There are no notifications here, calls do not work, and nothing is saved to the gallery.</string>
++    <string name="SlideDoorNoGallery">Saving to the gallery is off on this side</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/strings.xml b/TMessagesProj/src/main/res/values/strings.xml
 index 0a4eef0f..637c971f 100644
@@ -13239,6 +14977,33 @@ index 0a4eef0f..637c971f 100644
      <string name="LanguageName">English</string>
      <string name="English">English</string>
      <string name="LanguageNameInEnglish">English</string>
+diff --git a/TMessagesProj/src/main/res/values/styles.xml b/TMessagesProj/src/main/res/values/styles.xml
+index 2e97ad7b..05950260 100644
+--- a/TMessagesProj/src/main/res/values/styles.xml
++++ b/TMessagesProj/src/main/res/values/styles.xml
+@@ -13,6 +13,12 @@
+         <item name="android:textViewStyle">@style/MyTextViewStyle</item>
+     </style>
+ 
++    <style name="Theme.Slide.Dark" parent="Theme.TMessages.Start">
++        <item name="android:colorBackground">@android:color/black</item>
++        <item name="android:windowBackground">@android:color/black</item>
++        <item name="android:windowDisablePreview">true</item>
++    </style>
++
+     <style name="Theme.TMessages" parent="Theme.AppCompat.Light">
+         <item name="android:windowActionBar">false</item>
+         <item name="android:windowNoTitle">true</item>
+diff --git a/TMessagesProj/src/main/res/xml/vault_paths.xml b/TMessagesProj/src/main/res/xml/vault_paths.xml
+new file mode 100644
+index 00000000..0bd3435a
+--- /dev/null
++++ b/TMessagesProj/src/main/res/xml/vault_paths.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<paths>
++    <files-path name="f" path="."/>
++</paths>
 diff --git a/Tools/slide_themes.py b/Tools/slide_themes.py
 new file mode 100644
 index 00000000..113005c8
