@@ -8527,6 +8527,680 @@ index 00000000..b28c13a8
 +        const val GAP = 6f
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/folders/SlideFolderUi.kt b/TMessagesProj/src/main/java/com/slidegram/folders/SlideFolderUi.kt
+new file mode 100644
+index 00000000..07785ef6
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/folders/SlideFolderUi.kt
+@@ -0,0 +1,327 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.folders
++
++import android.annotation.SuppressLint
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.ColorFilter
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.PixelFormat
++import android.graphics.RectF
++import android.graphics.drawable.ColorDrawable
++import android.graphics.drawable.Drawable
++import android.text.InputType
++import android.util.TypedValue
++import android.view.Gravity
++import android.view.View
++import android.view.inputmethod.EditorInfo
++import android.widget.FrameLayout
++import android.widget.ImageView
++import android.widget.LinearLayout
++import android.widget.TextView
++import com.exteragram.messenger.getAvatarCorners
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dp
++import org.telegram.messenger.Emoji
++import org.telegram.messenger.LocaleController.formatString
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.R
++import org.telegram.ui.ActionBar.AlertDialog
++import org.telegram.ui.ActionBar.BaseFragment
++import org.telegram.ui.ActionBar.BottomSheet
++import org.telegram.ui.ActionBar.Theme
++import org.telegram.ui.Components.BulletinFactory
++import org.telegram.ui.Components.EditTextBoldCursor
++import org.telegram.ui.Components.ItemOptions
++import org.telegram.ui.Components.LayoutHelper
++import org.telegram.ui.UsersSelectActivity
++
++/** The avatar of a folder: the emoji its name begins with, or a folder in the colours of the theme. */
++class SlideFolderDrawable(private val account: Int, private val id: Int) : Drawable() {
++
++    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val shape = Path()
++    private val box = RectF()
++    private var name: String? = null
++    private var emoji: Drawable? = null
++
++    override fun draw(canvas: Canvas) {
++        val b = bounds
++        val size = minOf(b.width(), b.height()).toFloat()
++        if (size <= 0) return
++        val now = SlideFolders.nameOf(account, id)
++        if (now != name) {
++            name = now
++            emoji = SlideFolders.split(now).first?.let { Emoji.getEmojiBigDrawable(it) }
++        }
++        val picture = emoji
++        val back = Theme.getColor(Theme.key_featuredStickers_addButton)
++        paint.color = back
++        if (picture != null) paint.alpha = 0x33
++        val r = getAvatarCorners(size / AndroidUtilities.density).toFloat()
++        canvas.drawRoundRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), r, r, paint)
++        val x = b.exactCenterX()
++        val y = b.exactCenterY()
++        if (picture != null) {
++            val half = (size * .27f).toInt()
++            picture.setBounds(x.toInt() - half, y.toInt() - half, x.toInt() + half, y.toInt() + half)
++            picture.draw(canvas)
++            return
++        }
++        // the back with its tab, a gap in the colour of the circle, the front
++        val w = size * .23f
++        val h = size * .175f
++        val c = size * .045f
++        val top = y - h - size * .02f
++        paint.color = Theme.getColor(Theme.key_featuredStickers_buttonText)
++        shape.rewind()
++        box.set(x - w, top, x - w * .05f, y + h)
++        shape.addRoundRect(box, c, c, Path.Direction.CW)
++        box.set(x - w, top + size * .055f, x + w, y + h)
++        shape.addRoundRect(box, c, c, Path.Direction.CW)
++        canvas.drawPath(shape, paint)
++        paint.color = back
++        canvas.drawRect(x - w, y - size * .062f, x + w, y - size * .032f, paint)
++    }
++
++    override fun setAlpha(alpha: Int) {}
++    override fun setColorFilter(filter: ColorFilter?) {}
++
++    @Deprecated("Deprecated in Java")
++    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
++}
++
++/** The windows and menus of the folders. */
++object SlideFolderUi {
++
++    /** Asks for a name, makes the folder and goes on to choosing its chats, unless they are known already. */
++    @JvmStatic
++    fun create(fragment: BaseFragment, chats: List<Long>?) {
++        val account = fragment.currentAccount
++        name(fragment, getString(R.string.SlideFolderNew), getString(R.string.SlideFolderCreate), "") { name ->
++            val folder = SlideFolders.create(account, name.ifEmpty { getString(R.string.SlideFolderDefault) })
++            if (chats == null) choose(fragment, folder.id) else put(fragment, folder.id, chats)
++        }
++    }
++
++    @JvmStatic
++    fun rename(fragment: BaseFragment, id: Int, done: Runnable?) {
++        val account = fragment.currentAccount
++        name(fragment, getString(R.string.SlideFolderRename), getString(R.string.Save), SlideFolders.nameOf(account, id)) { name ->
++            if (name.isNotEmpty()) SlideFolders.rename(account, id, name)
++            done?.run()
++        }
++    }
++
++    @JvmStatic
++    fun delete(fragment: BaseFragment, id: Int, done: Runnable?) {
++        val context = fragment.parentActivity ?: return
++        val account = fragment.currentAccount
++        fragment.showDialog(
++            AlertDialog.Builder(context, fragment.resourceProvider)
++                .setTitle(formatString(R.string.SlideFolderDeleteTitle, SlideFolders.nameOf(account, id)))
++                .setMessage(getString(R.string.SlideFolderDeleteInfo))
++                .setPositiveButton(getString(R.string.Delete)) { _, _ ->
++                    SlideFolders.delete(account, id)
++                    done?.run()
++                }
++                .setNegativeButton(getString(R.string.Cancel), null)
++                .makeRed(AlertDialog.BUTTON_POSITIVE)
++                .create()
++        )
++    }
++
++    /** All chats with a tick at those in the folder. */
++    @JvmStatic
++    fun choose(fragment: BaseFragment, id: Int) {
++        val account = fragment.currentAccount
++        val folder = SlideFolders.find(account, id) ?: return
++        val controller = MessagesController.getInstance(account)
++        // secret chats and those not loaded yet are not on the list: they stay where they are
++        val shown = folder.chats.filter { if (it > 0) controller.getUser(it) != null else controller.getChat(-it) != null }
++        val picker = UsersSelectActivity(true, ArrayList(shown), 0)
++        picker.noChatTypes = true
++        picker.slideTitle = folder.name
++        picker.setDelegate { ids, _ ->
++            SlideFolders.put(account, 0, shown - ids.toSet())
++            move(account, id, ids)
++        }
++        fragment.presentFragment(picker)
++    }
++
++    /** Where to put the chosen chats. */
++    @JvmStatic
++    fun ask(fragment: BaseFragment, chats: List<Long>, done: Runnable?) {
++        val context = fragment.parentActivity ?: return
++        val account = fragment.currentAccount
++        if (chats.isEmpty()) return
++        val now = chats.map { SlideFolders.folderOf(account, it)?.id ?: 0 }
++        val names = ArrayList<CharSequence>()
++        val icons = ArrayList<Int>()
++        val actions = ArrayList<() -> Unit>()
++        for (folder in SlideFolders.all(account)) {
++            if (now.all { it == folder.id }) continue
++            names += Emoji.replaceEmoji(folder.name, null, false)
++            icons += R.drawable.msg_folders
++            actions += { put(fragment, folder.id, chats) }
++        }
++        if (names.isEmpty() && now.all { it == 0 }) {
++            create(fragment, chats)
++            done?.run()
++            return
++        }
++        names += getString(R.string.SlideFolderNew)
++        icons += R.drawable.msg_addfolder
++        actions += { create(fragment, chats) }
++        if (now.any { it != 0 }) {
++            names += getString(R.string.SlideFolderTakeOut)
++            icons += R.drawable.msg_removefolder
++            actions += { put(fragment, 0, chats) }
++        }
++        fragment.showDialog(
++            BottomSheet.Builder(context, false, fragment.resourceProvider)
++                .setTitle(getString(R.string.SlideFolderTo), true)
++                .setItems(names.toTypedArray(), icons.toIntArray()) { _, which ->
++                    actions[which]()
++                    done?.run()
++                }
++                .create()
++        )
++    }
++
++    /** Moves the chats and says so, with a way back. */
++    @JvmStatic
++    fun put(fragment: BaseFragment, id: Int, chats: List<Long>) {
++        val account = fragment.currentAccount
++        val before = chats.groupBy { SlideFolders.folderOf(account, it)?.id ?: 0 }
++        val archived = move(account, id, chats)
++        val text = if (id == 0) getString(R.string.SlideFolderTaken) else formatString(R.string.SlideFolderPut, SlideFolders.nameOf(account, id))
++        if (!BulletinFactory.canShowBulletin(fragment)) return
++        BulletinFactory.of(fragment).createUndoBulletin(text, {
++            before.forEach { (from, ids) -> SlideFolders.put(account, from, ids) }
++            if (archived.isNotEmpty()) MessagesController.getInstance(account).addDialogToFolder(archived, 1, -1, null, 0)
++        }, null).show()
++    }
++
++    /** A chat from the archive comes out of it, otherwise it would not be seen in the folder. */
++    private fun move(account: Int, id: Int, chats: List<Long>): ArrayList<Long> {
++        val controller = MessagesController.getInstance(account)
++        val archived = if (id == 0) ArrayList() else ArrayList(chats.filter { controller.dialogs_dict.get(it)?.folder_id == 1 })
++        if (archived.isNotEmpty()) controller.addDialogToFolder(archived, 0, -1, null, 0)
++        SlideFolders.put(account, id, chats)
++        return archived
++    }
++
++    /** What can be done with a folder, on its row and on its own screen; null leaves an item out. */
++    @JvmStatic
++    fun fill(menu: ItemOptions, fragment: BaseFragment, id: Int, up: Runnable?, down: Runnable?, read: Runnable?, renamed: Runnable?, deleted: Runnable?): ItemOptions {
++        return menu
++            .addIf(up != null, R.drawable.msg_go_up, getString(R.string.SlideFolderUp)) { up?.run() }
++            .addIf(down != null, R.drawable.msg_go_down, getString(R.string.SlideFolderDown)) { down?.run() }
++            .add(R.drawable.msg_contact_add, getString(R.string.SlideFolderChoose)) { choose(fragment, id) }
++            .add(R.drawable.msg_edit, getString(R.string.SlideFolderRename)) { rename(fragment, id, renamed) }
++            .addIf(read != null, R.drawable.msg_markread, getString(R.string.SlideFolderRead)) { read?.run() }
++            .add(R.drawable.msg_delete, getString(R.string.SlideFolderDelete), true) { delete(fragment, id, deleted) }
++    }
++
++    /** The row lifts above the dimmed list on the colour of the list itself. */
++    @JvmStatic
++    fun menu(fragment: BaseFragment, row: View): ItemOptions = ItemOptions.makeOptions(fragment, row)
++        .setSlideKeepsGesture()
++        .setScrimViewBackground(ColorDrawable(fragment.getThemedColor(Theme.key_windowBackgroundWhite)))
++
++    private fun name(fragment: BaseFragment, title: String, button: String, now: String, done: (String) -> Unit) {
++        val context = fragment.parentActivity ?: return
++        val field = EditTextBoldCursor(context)
++        field.lineYFix = true
++        field.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17f)
++        field.setText(now)
++        field.setTextColor(fragment.getThemedColor(Theme.key_dialogTextBlack))
++        field.setHintColor(fragment.getThemedColor(Theme.key_groupcreate_hintText))
++        field.setHintText(getString(R.string.SlideFolderDefault))
++        field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
++        field.isSingleLine = true
++        field.filters = arrayOf(android.text.InputFilter.LengthFilter(64))
++        field.imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
++        field.background = null
++        field.setLineColors(fragment.getThemedColor(Theme.key_windowBackgroundWhiteInputField), fragment.getThemedColor(Theme.key_windowBackgroundWhiteInputFieldActivated), fragment.getThemedColor(Theme.key_text_RedRegular))
++        field.setCursorColor(fragment.getThemedColor(Theme.key_windowBackgroundWhiteInputFieldActivated))
++        field.setPadding(0, dp(6f), 0, dp(6f))
++        val box = LinearLayout(context)
++        box.orientation = LinearLayout.VERTICAL
++        box.addView(field, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 36, 24f, 0f, 24f, 0f))
++        val about = TextView(context)
++        about.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
++        about.setTextColor(fragment.getThemedColor(Theme.key_dialogTextGray3))
++        about.text = getString(R.string.SlideFolderNameInfo)
++        box.addView(about, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24f, 8f, 24f, 10f))
++        val dialog = AlertDialog.Builder(context, fragment.resourceProvider)
++            .setTitle(title)
++            .makeCustomMaxHeight()
++            .setView(box)
++            .setWidth(dp(292f))
++            .setPositiveButton(button) { _, _ -> done(field.text?.toString()?.trim().orEmpty()) }
++            .setNegativeButton(getString(R.string.Cancel), null)
++            .create()
++        field.setOnEditorActionListener { _, action, _ ->
++            if (action == EditorInfo.IME_ACTION_DONE) {
++                dialog.dismiss()
++                done(field.text?.toString()?.trim().orEmpty())
++            }
++            action == EditorInfo.IME_ACTION_DONE
++        }
++        dialog.setOnDismissListener { AndroidUtilities.hideKeyboard(field) }
++        dialog.setOnShowListener {
++            field.requestFocus()
++            field.setSelection(field.length())
++            AndroidUtilities.showKeyboard(field)
++        }
++        fragment.showDialog(dialog)
++    }
++}
++
++/** A folder with nothing in it yet: what it is for and a button. */
++@SuppressLint("ViewConstructor")
++class SlideFolderEmpty(context: Context, private val account: Int, private val id: Int, choose: Runnable) : FrameLayout(context) {
++
++    private val title = TextView(context)
++
++    init {
++        val column = LinearLayout(context)
++        column.orientation = LinearLayout.VERTICAL
++        column.gravity = Gravity.CENTER_HORIZONTAL
++        val picture = ImageView(context)
++        picture.setImageDrawable(SlideFolderDrawable(account, id))
++        column.addView(picture, LayoutHelper.createLinear(84, 84, Gravity.CENTER_HORIZONTAL))
++        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20f)
++        title.typeface = AndroidUtilities.bold()
++        title.gravity = Gravity.CENTER
++        title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
++        title.text = getString(R.string.SlideFolderEmpty)
++        column.addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 18, 0, 0))
++        val about = TextView(context)
++        about.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
++        about.gravity = Gravity.CENTER
++        about.setLineSpacing(dp(2f).toFloat(), 1f)
++        about.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText))
++        about.text = getString(R.string.SlideFolderEmptyInfo)
++        column.addView(about, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 0))
++        val button = TextView(context)
++        button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
++        button.typeface = AndroidUtilities.bold()
++        button.gravity = Gravity.CENTER
++        button.setPadding(dp(24f), 0, dp(24f), 0)
++        button.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText))
++        button.background = Theme.createSimpleSelectorRoundRectDrawable(dp(24f), Theme.getColor(Theme.key_featuredStickers_addButton), Theme.getColor(Theme.key_featuredStickers_addButtonPressed))
++        button.text = getString(R.string.SlideFolderChoose)
++        button.setOnClickListener { choose.run() }
++        column.addView(button, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 48, Gravity.CENTER_HORIZONTAL, 0, 22, 0, 0))
++        addView(column, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.TOP, 32f, 96f, 32f, 32f))
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/folders/SlideFolders.kt b/TMessagesProj/src/main/java/com/slidegram/folders/SlideFolders.kt
+new file mode 100644
+index 00000000..06a0b69f
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/folders/SlideFolders.kt
+@@ -0,0 +1,335 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.folders
++
++import android.content.Context
++import android.text.SpannableStringBuilder
++import android.text.Spanned
++import android.text.TextUtils
++import org.json.JSONArray
++import org.json.JSONObject
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.ApplicationLoader
++import org.telegram.messenger.DialogObject
++import org.telegram.messenger.Emoji
++import org.telegram.messenger.FileLog
++import org.telegram.messenger.LocaleController
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.MessageObject
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.NotificationCenter
++import org.telegram.messenger.R
++import org.telegram.messenger.UserConfig
++import org.telegram.tgnet.TLRPC
++import org.telegram.ui.ActionBar.Theme
++import org.telegram.ui.Cells.DialogCell
++import org.telegram.ui.Components.ForegroundColorSpanThemable
++
++/**
++ * Folders that stand among the chats, like the archive but never hidden: a chat put into one leaves the main list.
++ *
++ * Telegram's servers know only the main list (0) and the archive (1), so these live in the phone, by the id of the account's
++ * owner. For the screens a folder is one more list with its own number ([FIRST] and up); for the server and the database its
++ * chats stay in the main list, see [server].
++ *
++ * Everything here runs on the main thread, where Telegram sorts its chats.
++ */
++object SlideFolders {
++
++    const val FIRST = 1_000_000
++    private const val PAGES = 30
++
++    class Folder(@JvmField val id: Int, @JvmField var name: String, @JvmField var place: Int) {
++        /** The chats, by the id of the dialog. */
++        @JvmField val chats = LinkedHashSet<Long>()
++    }
++
++    private class Book(val owner: Long) {
++        val folders = ArrayList<Folder>()
++        val index = HashMap<Long, Folder>()
++        var next = FIRST
++        var pages = 0
++    }
++
++    private val books = HashMap<Int, Book>()
++
++    private val prefs get() = ApplicationLoader.applicationContext.getSharedPreferences("slide_folders", Context.MODE_PRIVATE)
++
++    // which list
++
++    @JvmStatic
++    fun isOurs(folderId: Int) = folderId >= FIRST
++
++    /** The list that Telegram itself knows these chats by. */
++    @JvmStatic
++    fun server(folderId: Int) = if (isOurs(folderId)) 0 else folderId
++
++    /** The list a chat is shown in. A chat in the archive stays there even if it is in a folder. */
++    @JvmStatic
++    fun listOf(account: Int, dialog: TLRPC.Dialog): Int {
++        if (dialog.folder_id != 0 || dialog is TLRPC.TL_dialogFolder) return dialog.folder_id
++        val book = book(account)
++        return if (book.index.isEmpty()) 0 else book.index[dialog.id]?.id ?: 0
++    }
++
++    @JvmStatic
++    fun any(account: Int) = book(account).folders.isNotEmpty()
++
++    /** In the order they stand. */
++    @JvmStatic
++    fun all(account: Int): List<Folder> = ArrayList(book(account).folders)
++
++    @JvmStatic
++    fun find(account: Int, id: Int): Folder? = book(account).folders.find { it.id == id }
++
++    @JvmStatic
++    fun nameOf(account: Int, id: Int): String = find(account, id)?.name.orEmpty()
++
++    @JvmStatic
++    fun folderOf(account: Int, dialogId: Long): Folder? = book(account).index[dialogId]
++
++    // changes
++
++    fun create(account: Int, name: String): Folder {
++        val book = book(account)
++        val folder = Folder(book.next++, name, 0)
++        book.folders.forEach { it.place++ }
++        book.folders.add(0, folder)
++        save(account, book)
++        return folder
++    }
++
++    fun rename(account: Int, id: Int, name: String) {
++        find(account, id)?.name = name
++        save(account, book(account))
++    }
++
++    /** The chats go back to the main list. */
++    fun delete(account: Int, id: Int) {
++        val book = book(account)
++        val folder = book.folders.find { it.id == id } ?: return
++        folder.chats.forEach { book.index.remove(it) }
++        book.folders.remove(folder)
++        save(account, book)
++    }
++
++    /** Puts the chats into a folder, out of any other; 0 is the main list. */
++    @JvmStatic
++    fun put(account: Int, id: Int, chats: Collection<Long>) {
++        val book = book(account)
++        val folder = book.folders.find { it.id == id }
++        if (folder == null && id != 0) return
++        for (chat in chats) {
++            book.index.remove(chat)?.chats?.remove(chat)
++            if (folder != null) {
++                folder.chats.add(chat)
++                book.index[chat] = folder
++            }
++        }
++        save(account, book)
++    }
++
++    /** Where the folders stand among the chats, 0 is the top. */
++    @JvmStatic
++    fun place(account: Int, places: Map<Int, Int>) {
++        val book = book(account)
++        book.folders.forEach { folder -> places[folder.id]?.let { folder.place = it } }
++        book.folders.sortBy { it.place }
++        save(account, book, reload = false)
++    }
++
++    /** The chat is gone for good. */
++    @JvmStatic
++    fun forget(account: Int, chat: Long) {
++        val book = book(account)
++        val folder = book.index.remove(chat) ?: return
++        folder.chats.remove(chat)
++        save(account, book, reload = false)
++    }
++
++    /** A group that became a supergroup has a new id. */
++    @JvmStatic
++    fun moved(account: Int, from: Long, to: Long) {
++        val book = book(account)
++        val folder = book.index.remove(from) ?: return
++        folder.chats.remove(from)
++        if (to != 0L && to !in book.index) {
++            folder.chats.add(to)
++            book.index[to] = folder
++        }
++        save(account, book, reload = false)
++        AndroidUtilities.runOnUIThread { reload(account) } // the new chat may be in the main list already
++    }
++
++    // the order of the rows
++
++    /**
++     * Where each folder comes in a list of [chats] chats: the places are kept, but never past the end and never two at once.
++     * [folders] are in the order of their places.
++     */
++    @JvmStatic
++    fun slots(folders: List<Folder>, chats: Int): IntArray {
++        val slots = IntArray(folders.size)
++        var last = -1
++        for (i in folders.indices) {
++            last = maxOf(last + 1, minOf(maxOf(folders[i].place, 0), chats + i))
++            slots[i] = last
++        }
++        return slots
++    }
++
++    /** The places after the row at [from] was taken out and put in at [to]; [slots] are the rows of the folders now. */
++    @JvmStatic
++    fun shifted(slots: IntArray, from: Int, to: Int) = IntArray(slots.size) { i ->
++        val slot = slots[i]
++        when {
++            slot == from -> to
++            from < to && slot in from + 1..to -> slot - 1
++            to < from && slot in to until from -> slot + 1
++            else -> slot
++        }
++    }
++
++    // loading
++
++    /** Whether some chats of a folder have not come from the phone's database yet. */
++    @JvmStatic
++    fun missing(account: Int, id: Int): Boolean {
++        val dialogs = MessagesController.getInstance(account).dialogs_dict
++        return find(account, id)?.chats?.any { dialogs.get(it) == null } ?: false
++    }
++
++    /** Chats come in pages, the latest first. An old chat in a folder would be counted only after a long scroll. */
++    @JvmStatic
++    fun loadMissing(account: Int) {
++        val book = book(account)
++        val controller = MessagesController.getInstance(account)
++        if (book.index.isEmpty() || book.pages >= PAGES || controller.dialogs_dict.size() == 0) return
++        if (controller.isLoadingDialogs(0) || controller.isDialogsEndReached(0) || book.folders.none { missing(account, it.id) }) return
++        book.pages++
++        controller.loadDialogs(0, -1, 100, true)
++    }
++
++    // the row
++
++    /** A name may begin with an emoji: then that is the picture of the folder, and the rest is its name. */
++    @JvmStatic
++    fun split(name: String): Pair<String?, String> {
++        val first = Emoji.parseEmojis(name).firstOrNull()?.takeIf { it.start == 0 } ?: return null to name
++        val rest = name.substring(first.end).trim()
++        return first.code.toString() to rest.ifEmpty { name }
++    }
++
++    /** Unread messages and the latest one, whichever chat it is in. */
++    @JvmStatic
++    fun describe(account: Int, id: Int, row: DialogCell.CustomDialog) {
++        val controller = MessagesController.getInstance(account)
++        val chats = controller.getDialogs(id)
++        row.name = split(nameOf(account, id)).second
++        var unread = 0
++        var loud = false
++        var latest: MessageObject? = null
++        var from = 0L
++        for (chat in chats) {
++            val count = maxOf(controller.getDialogUnreadCount(chat), if (chat.unread_mark) 1 else 0)
++            if (count > 0) {
++                unread += count
++                loud = loud || !controller.isDialogMuted(chat.id, 0)
++            }
++            val message = controller.dialogMessage.get(chat.id)?.firstOrNull() ?: continue
++            if (message.messageOwner != null && message.messageOwner.date > (latest?.messageOwner?.date ?: 0)) {
++                latest = message
++                from = chat.id
++            }
++        }
++        row.unread_count = unread
++        row.muted = unread > 0 && !loud
++        row.date = latest?.messageOwner?.date ?: 0
++        row.message = ""
++        row.text = when {
++            latest != null -> line(titleOf(account, from), textOf(latest))
++            chats.isEmpty() && find(account, id)?.chats.isNullOrEmpty() -> getString(R.string.SlideFolderEmptyRow)
++            else -> LocaleController.formatPluralString("Chats", chats.size)
++        }
++    }
++
++    private fun line(title: String, text: String): CharSequence {
++        if (title.isEmpty()) return text
++        val line = SpannableStringBuilder(title).append(": ")
++        line.setSpan(ForegroundColorSpanThemable(Theme.key_chats_nameMessage, null), 0, line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++        return line.append(text)
++    }
++
++    private fun titleOf(account: Int, dialogId: Long): String {
++        val controller = MessagesController.getInstance(account)
++        if (dialogId == UserConfig.getInstance(account).getClientUserId()) return getString(R.string.SavedMessages)
++        val id = if (DialogObject.isEncryptedDialog(dialogId)) controller.getEncryptedChat(DialogObject.getEncryptedChatId(dialogId))?.user_id ?: return "" else dialogId
++        return DialogObject.getName(account, id).orEmpty().replace('\n', ' ')
++    }
++
++    private fun textOf(message: MessageObject): String {
++        val caption = message.caption
++        val text = StringBuilder((if (TextUtils.isEmpty(caption)) message.messageText else caption)?.toString().orEmpty())
++        if (caption != null || message.messageText?.toString() == message.messageOwner.message) hide(text, message.messageOwner.entities)
++        return text.toString().take(150).replace('\n', ' ')
++    }
++
++    /** What is under a spoiler in the chat is not told here either. */
++    internal fun hide(text: StringBuilder, entities: List<TLRPC.MessageEntity>?) {
++        entities?.forEach { entity ->
++            if (entity is TLRPC.TL_messageEntitySpoiler) {
++                for (i in maxOf(0, entity.offset) until minOf(text.length, entity.offset + entity.length)) if (!text[i].isWhitespace()) text.setCharAt(i, '•')
++            }
++        }
++    }
++
++    // storage
++
++    private fun book(account: Int): Book {
++        val owner = UserConfig.getInstance(account).getClientUserId()
++        books[account]?.let { if (it.owner == owner) return it }
++        return read(owner).also { books[account] = it }
++    }
++
++    private fun read(owner: Long): Book {
++        val book = Book(owner)
++        if (owner == 0L) return book
++        try {
++            val json = JSONObject(prefs.getString(owner.toString(), null) ?: return book)
++            val list = json.getJSONArray("folders")
++            for (i in 0 until list.length()) {
++                val one = list.getJSONObject(i)
++                val folder = Folder(one.getInt("id"), one.getString("name"), one.getInt("place"))
++                val chats = one.getJSONArray("chats")
++                for (c in 0 until chats.length()) {
++                    val chat = chats.getLong(c)
++                    if (book.index.putIfAbsent(chat, folder) == null) folder.chats.add(chat)
++                }
++                book.folders.add(folder)
++            }
++            book.folders.sortBy { it.place }
++            book.next = maxOf(json.optInt("next", FIRST), (book.folders.maxOfOrNull { it.id } ?: (FIRST - 1)) + 1)
++        } catch (e: Exception) {
++            FileLog.e(e)
++        }
++        return book
++    }
++
++    private fun save(account: Int, book: Book, reload: Boolean = true) {
++        if (book.owner == 0L) return
++        val list = JSONArray()
++        for (folder in book.folders) {
++            list.put(JSONObject().put("id", folder.id).put("name", folder.name).put("place", folder.place).put("chats", JSONArray(folder.chats)))
++        }
++        prefs.edit().putString(book.owner.toString(), JSONObject().put("next", book.next).put("folders", list).toString()).apply()
++        if (reload) reload(account)
++    }
++
++    private fun reload(account: Int) {
++        MessagesController.getInstance(account).sortDialogs(null)
++        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.dialogsNeedReload)
++    }
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/ghost/SlideDeleted.kt b/TMessagesProj/src/main/java/com/slidegram/ghost/SlideDeleted.kt
 new file mode 100644
 index 00000000..c55d8cca
@@ -15105,10 +15779,10 @@ index 00000000..1489b90d
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt
 new file mode 100644
-index 00000000..cd99baea
+index 00000000..ce98f9df
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt
-@@ -0,0 +1,325 @@
+@@ -0,0 +1,334 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -15137,22 +15811,25 @@ index 00000000..cd99baea
 +import org.telegram.messenger.AndroidUtilities
 +import org.telegram.messenger.AndroidUtilities.dp
 +import org.telegram.messenger.AndroidUtilities.dpf2
++import org.telegram.messenger.LiteMode
 +import org.telegram.messenger.LocaleController.getString
 +import org.telegram.messenger.R
 +import org.telegram.ui.ActionBar.Theme
 +import org.telegram.ui.Components.ScaleStateListAnimator
 +import org.telegram.ui.Components.UItem
 +import org.telegram.ui.Components.UniversalAdapter
++import org.telegram.ui.LiteModeSettingsActivity
 +
 +/** Settings > Themes: every theme as a small living picture; a tap applies it. */
 +class SlideThemesActivity : BasePreferencesActivity() {
 +
-+    private enum class Item { ANIMATE, IN_LIST, RESET, ADD }
++    private enum class Item { ANIMATE, IN_LIST, RESET, ADD, SAVING }
 +
 +    private val adding = SlideOwnImport(this)
 +    private var ownGrid: Grid? = null
 +    private var animatedGrid: Grid? = null
 +    private var calmGrid: Grid? = null
++    private var saving = false
 +
 +    override fun getTitle(): String = getString(R.string.SlideThemes)
 +
@@ -15172,7 +15849,7 @@ index 00000000..cd99baea
 +    override fun onResume() {
 +        super.onResume()
 +        adding.onResume()
-+        if (ownGrid?.show(SlideThemes.own) == true) listView.adapter?.update(false)
++        if (ownGrid?.show(SlideThemes.own) == true || saving != LiteMode.isPowerSaverApplied()) listView.adapter?.update(false)
 +        invalidateCards()
 +    }
 +
@@ -15191,6 +15868,11 @@ index 00000000..cd99baea
 +    }
 +
 +    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
++        saving = LiteMode.isPowerSaverApplied()
++        if (saving) {
++            items.add(UItem.asButton(Item.SAVING.ordinal + 1, R.drawable.msg2_battery, getString(R.string.SlideThemesSaving)).accent())
++            items.add(UItem.asShadow(getString(R.string.SlideThemesSavingInfo)))
++        }
 +        items.add(UItem.asHeader(getString(R.string.SlideThemesOwn)))
 +        if (SlideThemes.own.isNotEmpty()) items.add(UItem.asFullyCustom(ownGrid).setId(103))
 +        items.add(UItem.asButton(Item.ADD.ordinal + 1, R.drawable.msg_photos, getString(R.string.SlideOwnAdd)).accent())
@@ -15219,6 +15901,7 @@ index 00000000..cd99baea
 +            Item.IN_LIST.ordinal + 1 -> toggleBooleanSettingAndRefresh(item) { SlideThemes.showInList = it }
 +            Item.RESET.ordinal + 1 -> SlideThemes.previous()?.let { SlideThemeSwitch.to(this, it, view, ::refresh) }
 +            Item.ADD.ordinal + 1 -> adding.pick(::open)
++            Item.SAVING.ordinal + 1 -> presentFragment(LiteModeSettingsActivity())
 +        }
 +    }
 +
@@ -18818,7 +19501,7 @@ index b3440d72..c74b0082 100644
              if (Build.VERSION.SDK_INT >= 26) {
                  ArrayList<String> arrayList = new ArrayList<>();
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
-index a5cb716f..ad94d8bf 100644
+index a5cb716f..61b6d22e 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
 +++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
 @@ -937,7 +937,7 @@ public class MessagesController extends BaseController implements NotificationCe
@@ -18875,7 +19558,86 @@ index a5cb716f..ad94d8bf 100644
          updateEmojiStatusUntilUpdate(user.id, user.emoji_status);
          if (oldUser != null && oldUser.access_hash == 0 && user.fromMessageDialogId != 0 && user.fromMessageId != 0) {
              oldUser.fromMessageDialogId = user.fromMessageDialogId;
-@@ -14738,6 +14744,7 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -9784,14 +9790,20 @@ public class MessagesController extends BaseController implements NotificationCe
+     }
+ 
+     public boolean isDialogsEndReached(int folderId) {
++        if (com.slidegram.folders.SlideFolders.isOurs(folderId)) {
++            return dialogsEndReached.get(0) || !com.slidegram.folders.SlideFolders.missing(currentAccount, folderId);
++        }
+         return dialogsEndReached.get(folderId);
+     }
+ 
+     public boolean isLoadingDialogs(int folderId) {
+-        return loadingDialogs.get(folderId);
++        return loadingDialogs.get(com.slidegram.folders.SlideFolders.server(folderId));
+     }
+ 
+     public boolean isServerDialogsEndReached(int folderId) {
++        if (com.slidegram.folders.SlideFolders.isOurs(folderId)) {
++            return serverDialogsEndReached.get(0) || !com.slidegram.folders.SlideFolders.missing(currentAccount, folderId);
++        }
+         return serverDialogsEndReached.get(folderId);
+     }
+ 
+@@ -9981,6 +9993,20 @@ public class MessagesController extends BaseController implements NotificationCe
+         return dialogs;
+     }
+ 
++    /** The chats of a list as the server knows it: the folders of ours are a part of the main one. */
++    public ArrayList<TLRPC.Dialog> getServerDialogs(int folderId) {
++        folderId = com.slidegram.folders.SlideFolders.server(folderId);
++        if (folderId != 0 || !com.slidegram.folders.SlideFolders.any(currentAccount)) {
++            return getDialogs(folderId);
++        }
++        final ArrayList<TLRPC.Dialog> dialogs = new ArrayList<>(getDialogs(0));
++        for (com.slidegram.folders.SlideFolders.Folder folder : com.slidegram.folders.SlideFolders.all(currentAccount)) {
++            dialogs.addAll(getDialogs(folder.id));
++        }
++        Collections.sort(dialogs, dialogComparator);
++        return dialogs;
++    }
++
+     public int getAllFoldersDialogsCount() {
+         int count = 0;
+         for (int i = 0; i < dialogsByFolder.size(); i++) {
+@@ -10078,7 +10104,7 @@ public class MessagesController extends BaseController implements NotificationCe
+         }
+         dialogs_dict.remove(did);
+ 
+-        ArrayList<TLRPC.Dialog> dialogs = dialogsByFolder.get(dialog.folder_id);
++        ArrayList<TLRPC.Dialog> dialogs = dialogsByFolder.get(com.slidegram.folders.SlideFolders.listOf(currentAccount, dialog));
+         if (dialogs != null) {
+             dialogs.remove(dialog);
+         }
+@@ -10259,6 +10285,7 @@ public class MessagesController extends BaseController implements NotificationCe
+                         sortDialogs(null);
+                     } else {
+                         removeDialog(dialog);
++                        com.slidegram.folders.SlideFolders.forget(currentAccount, did);
+                         int offset = nextDialogsCacheOffset.get(dialog.folder_id, 0);
+                         if (offset > 0) {
+                             nextDialogsCacheOffset.put(dialog.folder_id, offset - 1);
+@@ -12527,7 +12554,7 @@ public class MessagesController extends BaseController implements NotificationCe
+     }
+ 
+     public void checkIfFolderEmpty(int folderId) {
+-        if (folderId == 0) {
++        if (com.slidegram.folders.SlideFolders.server(folderId) == 0) {
+             return;
+         }
+         getMessagesStorage().checkIfFolderEmpty(folderId);
+@@ -12629,7 +12656,8 @@ public class MessagesController extends BaseController implements NotificationCe
+         loadDialogs(folderId, offset, count, fromCache, null);
+     }
+ 
+-    public void loadDialogs(final int folderId, int offset, int count, boolean fromCache, Runnable onEmptyCallback) {
++    public void loadDialogs(final int folder, int offset, int count, boolean fromCache, Runnable onEmptyCallback) {
++        final int folderId = com.slidegram.folders.SlideFolders.server(folder);
+         if (loadingDialogs.get(folderId) || resetingDialogs) {
+             return;
+         }
+@@ -14738,6 +14766,7 @@ public class MessagesController extends BaseController implements NotificationCe
              TLRPC.TL_channels_readMessageContents req = new TLRPC.TL_channels_readMessageContents();
              req.channel = inputChannel;
              req.id.add(mid);
@@ -18883,7 +19645,7 @@ index a5cb716f..ad94d8bf 100644
              getConnectionsManager().sendRequest(req, (response, error) -> {
                  if (newTaskId != 0) {
                      getMessagesStorage().removePendingTask(newTaskId);
-@@ -14746,6 +14753,7 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -14746,6 +14775,7 @@ public class MessagesController extends BaseController implements NotificationCe
          } else {
              TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
              req.id.add(mid);
@@ -18891,7 +19653,61 @@ index a5cb716f..ad94d8bf 100644
              getConnectionsManager().sendRequest(req, (response, error) -> {
                  if (error == null) {
                      TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
-@@ -18720,6 +18728,8 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -17442,14 +17472,15 @@ public class MessagesController extends BaseController implements NotificationCe
+         }));
+     }
+ 
+-    public void reorderPinnedDialogs(int folderId, ArrayList<TLRPC.InputDialogPeer> order, long taskId) {
++    public void reorderPinnedDialogs(int folder, ArrayList<TLRPC.InputDialogPeer> order, long taskId) {
++        final int folderId = com.slidegram.folders.SlideFolders.server(folder);
+         TLRPC.TL_messages_reorderPinnedDialogs req = new TLRPC.TL_messages_reorderPinnedDialogs();
+         req.folder_id = folderId;
+         req.force = true;
+ 
+         long newTaskId;
+         if (taskId == 0) {
+-            ArrayList<TLRPC.Dialog> dialogs = getDialogs(folderId);
++            ArrayList<TLRPC.Dialog> dialogs = getServerDialogs(folderId);
+             if (dialogs.isEmpty()) {
+                 return;
+             }
+@@ -17519,12 +17550,13 @@ public class MessagesController extends BaseController implements NotificationCe
+             return dialog != null;
+         }
+         int folderId = dialog.folder_id;
+-        ArrayList<TLRPC.Dialog> dialogs = getDialogs(folderId);
++        ArrayList<TLRPC.Dialog> dialogs = getDialogs(com.slidegram.folders.SlideFolders.listOf(currentAccount, dialog));
++        final ArrayList<TLRPC.Dialog> serverDialogs = pin ? getServerDialogs(folderId) : dialogs;
+         dialog.pinned = pin;
+         if (pin) {
+             int maxPinnedNum = 0;
+-            for (int a = 0; a < dialogs.size(); a++) {
+-                TLRPC.Dialog d = dialogs.get(a);
++            for (int a = 0; a < serverDialogs.size(); a++) {
++                TLRPC.Dialog d = serverDialogs.get(a);
+                 if (d instanceof TLRPC.TL_dialogFolder) {
+                     continue;
+                 }
+@@ -17587,7 +17619,8 @@ public class MessagesController extends BaseController implements NotificationCe
+         return true;
+     }
+ 
+-    public void loadPinnedDialogs(final int folderId, long newDialogId, ArrayList<Long> order) {
++    public void loadPinnedDialogs(final int folder, long newDialogId, ArrayList<Long> order) {
++        final int folderId = com.slidegram.folders.SlideFolders.server(folder);
+         if (loadingPinnedDialogs.indexOfKey(folderId) >= 0 || getUserConfig().isPinnedDialogsLoaded(folderId)) {
+             return;
+         }
+@@ -17695,7 +17728,7 @@ public class MessagesController extends BaseController implements NotificationCe
+                     boolean added = false;
+                     int maxPinnedNum = 0;
+ 
+-                    ArrayList<TLRPC.Dialog> dialogs = getDialogs(folderId);
++                    ArrayList<TLRPC.Dialog> dialogs = getServerDialogs(folderId);
+ 
+                     int pinnedNum = firstIsFolder ? 1 : 0;
+                     for (int a = 0; a < dialogs.size(); a++) {
+@@ -18720,6 +18753,8 @@ public class MessagesController extends BaseController implements NotificationCe
          LongSparseArray<ArrayList<Integer>> markContentAsReadMessages = null;
          SparseIntArray markAsReadEncrypted = null;
          LongSparseArray<ArrayList<Integer>> deletedMessages = null;
@@ -18900,7 +19716,7 @@ index a5cb716f..ad94d8bf 100644
          LongSparseArray<ArrayList<Integer>> deletedQuickReplyMessages = null;
          LongSparseArray<ArrayList<Integer>> scheduledDeletedMessages = null;
          LongSparseArray<ArrayList<Integer>> scheduledDeletedMessagesSent = null;
-@@ -19117,6 +19127,13 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -19117,6 +19152,13 @@ public class MessagesController extends BaseController implements NotificationCe
                  dialogs_read_outbox_max.put(dialogId, Math.max(value, update.max_id));
              } else if (baseUpdate instanceof TL_update.TL_updateDeleteMessages) {
                  TL_update.TL_updateDeleteMessages update = (TL_update.TL_updateDeleteMessages) baseUpdate;
@@ -18914,7 +19730,7 @@ index a5cb716f..ad94d8bf 100644
                  if (deletedMessages == null) {
                      deletedMessages = new LongSparseArray<>();
                  }
-@@ -19646,6 +19663,13 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -19646,6 +19688,13 @@ public class MessagesController extends BaseController implements NotificationCe
                  if (BuildVars.LOGS_ENABLED) {
                      FileLog.d(baseUpdate + " channelId = " + update.channel_id);
                  }
@@ -18928,7 +19744,7 @@ index a5cb716f..ad94d8bf 100644
                  if (deletedMessages == null) {
                      deletedMessages = new LongSparseArray<>();
                  }
-@@ -20279,6 +20303,7 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -20279,6 +20328,7 @@ public class MessagesController extends BaseController implements NotificationCe
                              currentUser.id = update.user_id;
                              currentUser.emoji_status = update.emoji_status;
                              if (UserObject.isUserSelf(currentUser)) {
@@ -18936,7 +19752,7 @@ index a5cb716f..ad94d8bf 100644
                                  getNotificationCenter().postNotificationName(NotificationCenter.userEmojiStatusUpdated, currentUser);
                              }
                          }
-@@ -21550,6 +21575,9 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -21550,6 +21600,9 @@ public class MessagesController extends BaseController implements NotificationCe
                  getMessagesStorage().markMessagesContentAsRead(key, arrayList, currentTime2, markContentAsReadMessagesDate);
              }
          }
@@ -18946,7 +19762,33 @@ index a5cb716f..ad94d8bf 100644
          if (deletedMessages != null) {
              for (int a = 0, size = deletedMessages.size(); a < size; a++) {
                  long key = deletedMessages.keyAt(a);
-@@ -24578,7 +24606,7 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -22304,7 +22357,7 @@ public class MessagesController extends BaseController implements NotificationCe
+                     nextDialogsCacheOffset.put(dialog.folder_id, offset - 1);
+                 }
+                 dialogMessage.remove(dialog.id);
+-                ArrayList<TLRPC.Dialog> dialogs = dialogsByFolder.get(dialog.folder_id);
++                ArrayList<TLRPC.Dialog> dialogs = dialogsByFolder.get(com.slidegram.folders.SlideFolders.listOf(currentAccount, dialog));
+                 if (dialogs != null) {
+                     dialogs.remove(dialog);
+                 }
+@@ -22320,6 +22373,7 @@ public class MessagesController extends BaseController implements NotificationCe
+                 getNotificationsController().removeNotificationsForDialog(dialog.id);
+                 getNotificationCenter().postNotificationName(NotificationCenter.needReloadRecentDialogsSearch);
+             }
++            com.slidegram.folders.SlideFolders.moved(currentAccount, dialogId, -lastMessage.messageOwner.action.channel_id);
+             if (DialogObject.isChatDialog(dialogId)) {
+                 ChatObject.Call call = getGroupCall(-dialogId, false);
+                 if (call != null) {
+@@ -22917,7 +22971,7 @@ public class MessagesController extends BaseController implements NotificationCe
+         if (dialog instanceof TLRPC.TL_dialogFolder) {
+             folderId = 0;
+         } else {
+-            folderId = dialog.folder_id;
++            folderId = com.slidegram.folders.SlideFolders.listOf(currentAccount, dialog);
+         }
+         ArrayList<TLRPC.Dialog> dialogs = dialogsByFolder.get(folderId);
+         if (dialogs == null) {
+@@ -24578,7 +24632,7 @@ public class MessagesController extends BaseController implements NotificationCe
      }
  
      public boolean isStoryQualityFullOnAccount() {
@@ -19442,31 +20284,35 @@ index 1d14d4e1..07957799 100644
          return fallbackKeys;
      }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java
-index 9666f5a0..90f16195 100644
+index 9666f5a0..14ae550b 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java
-@@ -113,7 +113,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+@@ -113,7 +113,10 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
              VIEW_TYPE_GRAY_SECTION = 20,
              VIEW_TYPE_FORWARD_TO_STORIES_CELL = 21,
              VIEW_TYPE_HEADER_3 = 22,
 -            VIEW_TYPE_DIALOG_COMMUNITY = 23;
 +            VIEW_TYPE_DIALOG_COMMUNITY = 23,
-+            VIEW_TYPE_SLIDE_LIKED = 4210;
++            VIEW_TYPE_SLIDE_LIKED = 4210,
++            VIEW_TYPE_SLIDE_FOLDER = 4211,
++            VIEW_TYPE_SLIDE_FOLDER_EMPTY = 4212;
  
      private Context mContext;
      private ArchiveHintCell archiveHintCell;
-@@ -185,6 +186,10 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+@@ -185,6 +188,12 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
      }
  
      public int fixPosition(int position) {
-+        final int slideRow = findSlideLiked();
-+        if (slideRow >= 0 && position > slideRow) {
-+            position--;
++        for (int i = Math.min(position, itemInternals.size()) - 1; i >= 0; i--) {
++            final int type = itemInternals.get(i).viewType;
++            if (type == VIEW_TYPE_SLIDE_LIKED || type == VIEW_TYPE_SLIDE_FOLDER) {
++                position--;
++            }
 +        }
          if (hasChatlistHint) {
              position--;
          }
-@@ -238,6 +243,33 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+@@ -238,6 +247,111 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
          return currentCount;
      }
  
@@ -19497,10 +20343,115 @@ index 9666f5a0..90f16195 100644
 +        itemInternals.add(index, new ItemInternal(VIEW_TYPE_SLIDE_LIKED, "slide_liked"));
 +    }
 +
++    /** The first row that a folder of ours can stand in: under the archive and the liked ones. */
++    private int slideTop() {
++        int top = 0;
++        while (top < itemInternals.size() && (itemInternals.get(top).isFolder || itemInternals.get(top).viewType == VIEW_TYPE_SLIDE_LIKED)) {
++            top++;
++        }
++        return top;
++    }
++
++    /** The row after the last chat. */
++    private int slideBottom(int top) {
++        while (top < itemInternals.size() && (itemInternals.get(top).viewType == VIEW_TYPE_DIALOG || itemInternals.get(top).viewType == VIEW_TYPE_SLIDE_FOLDER)) {
++            top++;
++        }
++        return top;
++    }
++
++    /** The folders of ours keep their places among the chats, whatever chats come up around them. */
++    private void insertSlideFolders() {
++        if (parentFragment == null || dialogsType != DialogsActivity.DIALOGS_TYPE_DEFAULT || folderId != 0 || communityId != 0 || isOnlySelect || !com.slidegram.folders.SlideFolders.any(currentAccount)) {
++            return;
++        }
++        final java.util.List<com.slidegram.folders.SlideFolders.Folder> folders = com.slidegram.folders.SlideFolders.all(currentAccount);
++        final int top = slideTop();
++        final int[] slots = com.slidegram.folders.SlideFolders.slots(folders, slideBottom(top) - top);
++        for (int i = 0; i < slots.length; i++) {
++            final ItemInternal item = new ItemInternal(VIEW_TYPE_SLIDE_FOLDER, "slide_folder_" + folders.get(i).id);
++            item.slideFolder = folders.get(i).id;
++            itemInternals.add(top + slots[i], item);
++        }
++    }
++
++    public boolean isSlideFolder(int position) {
++        return position >= 0 && position < itemInternals.size() && itemInternals.get(position).viewType == VIEW_TYPE_SLIDE_FOLDER;
++    }
++
++    public int findSlideFolder(int id) {
++        for (int i = 0; i < itemInternals.size(); i++) {
++            if (itemInternals.get(i).viewType == VIEW_TYPE_SLIDE_FOLDER && itemInternals.get(i).slideFolder == id) {
++                return i;
++            }
++        }
++        return -1;
++    }
++
++    public boolean canMoveSlideFolder(int from, int to) {
++        final int top = slideTop();
++        return isSlideFolder(from) && to >= top && to < slideBottom(top);
++    }
++
++    /** The folder goes to the row at {@code to}, everything between makes room. */
++    public boolean moveSlideFolder(int from, int to) {
++        if (from == to || !canMoveSlideFolder(from, to)) {
++            return false;
++        }
++        final int top = slideTop();
++        final ArrayList<Integer> ids = new ArrayList<>();
++        final ArrayList<Integer> rows = new ArrayList<>();
++        for (int i = top, bottom = slideBottom(top); i < bottom; i++) {
++            if (itemInternals.get(i).viewType == VIEW_TYPE_SLIDE_FOLDER) {
++                ids.add(itemInternals.get(i).slideFolder);
++                rows.add(i - top);
++            }
++        }
++        final int[] slots = new int[rows.size()];
++        for (int i = 0; i < slots.length; i++) {
++            slots[i] = rows.get(i);
++        }
++        final int[] shifted = com.slidegram.folders.SlideFolders.shifted(slots, from - top, to - top);
++        final java.util.HashMap<Integer, Integer> places = new java.util.HashMap<>();
++        for (int i = 0; i < shifted.length; i++) {
++            places.put(ids.get(i), shifted[i]);
++        }
++        com.slidegram.folders.SlideFolders.place(currentAccount, places);
++        updateList(null);
++        return true;
++    }
++
      public int findDialogPosition(long dialogId) {
          for (int i = 0; i < itemInternals.size(); i++) {
              if (itemInternals.get(i).dialog != null && itemInternals.get(i).dialog.id == dialogId) {
-@@ -687,6 +719,12 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+@@ -299,6 +413,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+         }
+ 
+         private final int stableId;
++        private int slideFolder;
+         private String title;
+         private TLRPC.Chat chat;
+         private TLRPC.User user;
+@@ -443,6 +558,9 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+             if (viewType == VIEW_TYPE_LAST_EMPTY) {
+                 return false;
+             }
++            if (viewType == VIEW_TYPE_SLIDE_FOLDER) {
++                return slideFolder == itemInternal.slideFolder;
++            }
+             return true;
+         }
+ 
+@@ -642,7 +760,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+         return viewType != VIEW_TYPE_FLICKER && viewType != VIEW_TYPE_EMPTY && viewType != VIEW_TYPE_DIVIDER &&
+                 viewType != VIEW_TYPE_SHADOW && viewType != VIEW_TYPE_HEADER &&
+                 viewType != VIEW_TYPE_LAST_EMPTY && viewType != VIEW_TYPE_NEW_CHAT_HINT && viewType != VIEW_TYPE_CONTACTS_FLICKER &&
+-                viewType != VIEW_TYPE_REQUIREMENTS && viewType != VIEW_TYPE_REQUIRED_EMPTY && viewType != VIEW_TYPE_STORIES && viewType != VIEW_TYPE_ARCHIVE_FULLSCREEN && viewType != VIEW_TYPE_GRAY_SECTION;
++                viewType != VIEW_TYPE_REQUIREMENTS && viewType != VIEW_TYPE_REQUIRED_EMPTY && viewType != VIEW_TYPE_STORIES && viewType != VIEW_TYPE_ARCHIVE_FULLSCREEN && viewType != VIEW_TYPE_SLIDE_FOLDER_EMPTY && viewType != VIEW_TYPE_GRAY_SECTION;
+     }
+ 
+     private static final int SLOT_SHADOW_BACKGROUND = 101;
+@@ -687,6 +805,20 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                  }
                  view = dialogCell2;
                  break;
@@ -19510,10 +20461,18 @@ index 9666f5a0..90f16195 100644
 +                likedCell.setIsTransitionSupport(isTransitionSupport);
 +                view = likedCell;
 +                break;
++            case VIEW_TYPE_SLIDE_FOLDER:
++                DialogCell folderCell = new DialogCell(parentFragment, mContext, true, false, currentAccount, null);
++                folderCell.setIsTransitionSupport(isTransitionSupport);
++                view = folderCell;
++                break;
++            case VIEW_TYPE_SLIDE_FOLDER_EMPTY:
++                view = new com.slidegram.folders.SlideFolderEmpty(mContext, currentAccount, folderId, () -> com.slidegram.folders.SlideFolderUi.choose(parentFragment, folderId));
++                break;
              case VIEW_TYPE_FORWARD_TO_STORIES_CELL:
              case VIEW_TYPE_DIALOG:
                  if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO ||
-@@ -943,6 +981,21 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+@@ -943,6 +1075,38 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                  cell.checkHeight();
                  break;
              }
@@ -19532,32 +20491,56 @@ index 9666f5a0..90f16195 100644
 +                }
 +                break;
 +            }
++            case VIEW_TYPE_SLIDE_FOLDER: {
++                DialogCell cell = (DialogCell) holder.itemView;
++                final int folder = itemInternals.get(i).slideFolder;
++                if (cell.getSlideFolder() != folder) {
++                    cell.setSlideAvatar(new com.slidegram.folders.SlideFolderDrawable(currentAccount, folder));
++                    cell.setSlideFolder(folder, row -> com.slidegram.folders.SlideFolders.describe(currentAccount, folder, row));
++                }
++                cell.useSeparator = false;
++                cell.fullSeparator = false;
++                cell.setDialog(new DialogCell.CustomDialog());
++                cell.checkHeight();
++                if (cell.collapsed != collapsedView) {
++                    cell.collapsed = collapsedView;
++                    cell.requestLayout();
++                }
++                break;
++            }
              case VIEW_TYPE_DIALOG_COMMUNITY: {
                  Object item = getItem(i);
                  DialogCell cell = (DialogCell) holder.itemView;
-@@ -1552,7 +1605,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+@@ -1552,7 +1716,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                          } else {
                              dialogsHeight += cellHeight;
                          }
 -                    } else  if (itemInternals.get(i).viewType == VIEW_TYPE_FLICKER) {
-+                    } else  if (itemInternals.get(i).viewType == VIEW_TYPE_FLICKER || itemInternals.get(i).viewType == VIEW_TYPE_SLIDE_LIKED) {
++                    } else  if (itemInternals.get(i).viewType == VIEW_TYPE_FLICKER || itemInternals.get(i).viewType == VIEW_TYPE_SLIDE_LIKED || itemInternals.get(i).viewType == VIEW_TYPE_SLIDE_FOLDER) {
                          dialogsHeight += cellHeight;
                      }
                  }
-@@ -1650,6 +1703,11 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+@@ -1650,6 +1814,12 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
      }
  
      private void updateItemList() {
 +        updateChatList();
 +        insertSlideLiked();
++        insertSlideFolders();
 +    }
 +
 +    private void updateChatList() {
          if (communityId != 0) {
              updateItemListForCommunity();
              return;
-@@ -1678,7 +1736,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+@@ -1676,9 +1846,13 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+             itemInternals.add(new ItemInternal(VIEW_TYPE_ARCHIVE_FULLSCREEN));
+             return;
          }
++        if (dialogsCount == 0 && com.slidegram.folders.SlideFolders.isOurs(folderId) && messagesController.isDialogsEndReached(folderId)) {
++            itemInternals.add(new ItemInternal(VIEW_TYPE_SLIDE_FOLDER_EMPTY));
++            return;
++        }
  
          if (!hasHints && dialogsType == 0 && folderId == 0 && messagesController.isDialogsEndReached(folderId) && !forceUpdatingContacts) {
 -            if (messagesController.getAllFoldersDialogsCount() <= 10 && ContactsController.getInstance(currentAccount).doneLoadingContacts && !ContactsController.getInstance(currentAccount).contacts.isEmpty()) {
@@ -19565,11 +20548,11 @@ index 9666f5a0..90f16195 100644
                  onlineContacts = new ArrayList<>(ContactsController.getInstance(currentAccount).contacts);
                  long selfId = UserConfig.getInstance(currentAccount).clientUserId;
                  for (int a = 0, N = onlineContacts.size(); a < N; a++) {
-@@ -1863,6 +1921,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+@@ -1863,6 +2037,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
              } else {
                  return AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1;
              }
-+        } else if (itemInternals.get(position).viewType == VIEW_TYPE_SLIDE_LIKED) {
++        } else if (itemInternals.get(position).viewType == VIEW_TYPE_SLIDE_LIKED || itemInternals.get(position).viewType == VIEW_TYPE_SLIDE_FOLDER) {
 +            return AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1;
          }
          return 0;
@@ -19678,18 +20661,40 @@ index 40e64228..17626c85 100644
  
          animateCheckboxTranslation();
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
-index f35a03a7..1cfcfb16 100644
+index f35a03a7..ce4c8bc9 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
-@@ -340,6 +340,17 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
+@@ -340,6 +340,39 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
          this.isTransitionSupport = isTransitionSupport;
      }
  
++    /** Tells what is new in a list of ours each time the row is refreshed. */
++    public interface SlideRow {
++        void fill(CustomDialog dialog);
++    }
++
 +    private Drawable slideAvatar;
++    private SlideRow slideRow;
++    private int slideFolder;
 +
 +    /** A row that stands for a list of ours rather than for a chat. */
 +    public void setSlideAvatar(Drawable drawable) {
 +        slideAvatar = drawable;
++    }
++
++    public void setSlideFolder(int id, SlideRow row) {
++        slideFolder = id;
++        slideRow = row;
++    }
++
++    /** The folder of ours this row stands for, 0 if none. */
++    public int getSlideFolder() {
++        return slideFolder;
++    }
++
++    /** Tells the rows of a list apart: those of ours have no chat of their own. */
++    public long getRowKey() {
++        return slideAvatar != null ? Long.MIN_VALUE + slideFolder : getDialogId();
 +    }
 +
 +    public boolean isSlideRow() {
@@ -19699,18 +20704,45 @@ index f35a03a7..1cfcfb16 100644
      public void setIsShareToStoryCell() {
          repostStoryDrawable = new ShareDialogCell.RepostStoryDrawable(getContext(), this, R.drawable.forward_to_stories, resourcesProvider);
          isShareToStoryCell = true;
-@@ -1425,6 +1436,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
+@@ -452,6 +485,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
+         public boolean verified;
+         public boolean isMedia;
+         public int sent = -1;
++        public CharSequence text; // instead of message, with colours
+     }
+ 
+     private int paintIndex;
+@@ -1425,6 +1459,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
              showChecks = false;
              drawTime = false;
          }
 +        if (slideAvatar != null) {
 +            showChecks = false;
-+            drawTime = false;
++            drawTime = customDialog != null && customDialog.date != 0;
 +        }
  
          if (customDialog != null) {
              if (customDialog.type == 2) {
-@@ -3504,6 +3519,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
+@@ -1486,7 +1524,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
+                 }
+                 messageString = Emoji.replaceEmoji(stringBuilder, Theme.dialogs_messagePaint[paintIndex].getFontMetricsInt(), false);
+             } else {
+-                messageString = customDialog.message;
++                messageString = customDialog.text != null ? Emoji.replaceEmoji(customDialog.text, Theme.dialogs_messagePaint[paintIndex].getFontMetricsInt(), false) : customDialog.message;
+                 if (customDialog.isMedia) {
+                     currentMessagePaint = Theme.dialogs_messagePrintingPaint[paintIndex];
+                 }
+@@ -3494,6 +3532,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
+         ttlPeriod = 0;
+ 
+         if (customDialog != null) {
++            if (slideRow != null) {
++                slideRow.fill(customDialog);
++            }
+             lastMessageDate = customDialog.date;
+             lastUnreadState = customDialog.unread_count != 0;
+             unreadCount = customDialog.unread_count;
+@@ -3504,6 +3545,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
              avatarDrawable.setInfo(customDialog.id, customDialog.name, null);
              if (isShareToStoryCell) {
                  avatarImage.setImage(null, "50_50", repostStoryDrawable, null, 0);
@@ -19718,6 +20750,15 @@ index f35a03a7..1cfcfb16 100644
 +                avatarImage.setImage(null, "50_50", slideAvatar, null, 0);
              } else {
                  avatarImage.setImage(null, "50_50", avatarDrawable, null, 0);
+             }
+@@ -4189,7 +4232,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
+                 } else {
+                     backgroundColor = Theme.getColor(Theme.key_chats_archivePinBackground, resourcesProvider);
+                     revealBackgroundColor = Theme.getColor(Theme.key_chats_archiveBackground, resourcesProvider);
+-                    swipeMessage = getString(swipeMessageStringId = R.string.Unarchive);
++                    swipeMessage = getString(swipeMessageStringId = com.slidegram.folders.SlideFolders.isOurs(folderId) ? R.string.SlideFolderSwipe : R.string.Unarchive);
+                     translationDrawable = Theme.dialogs_unarchiveDrawable;
+                 }
              }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemePreviewMessagesCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemePreviewMessagesCell.java
 index e73cedff..84101505 100644
@@ -20447,6 +21488,35 @@ index 67292155..8a6407f6 100644
      private AnimationCallback animationCallback;
      private TrimCallback trimCallback;
      private RecordingUiFrameCallback recordingUiFrameCallback;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ItemOptions.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ItemOptions.java
+index 49564b29..544f4f45 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ItemOptions.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ItemOptions.java
+@@ -172,6 +172,15 @@ public class ItemOptions {
+         return this;
+     }
+ 
++    private boolean slideKeepsGesture;
++
++    /** The finger that opened the menu goes on in the list: moved, it can drag the row it is on. */
++    public ItemOptions setSlideKeepsGesture() {
++        slideKeepsGesture = true;
++        longPressSelectionEnabled = false;
++        return this;
++    }
++
+     public ItemOptions setBlur(boolean blur, boolean blurForMenu) {
+         this.blur = blur;
+         this.blurForMenu = blurForMenu;
+@@ -1804,7 +1813,7 @@ public class ItemOptions {
+             }
+         }
+ 
+-        if (!longPressSelectionEnabled) {
++        if (!longPressSelectionEnabled && !slideKeepsGesture) {
+             // End the gesture that opened the menu so its source view cannot keep scrolling.
+             if (fragment != null && fragment.getFragmentView() != null) {
+                 fragment.getFragmentView().getRootView().dispatchTouchEvent(AndroidUtilities.emptyMotionEvent());
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ScrimOptions.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ScrimOptions.java
 index 32e0d50b..c20c514a 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ScrimOptions.java
@@ -20690,19 +21760,159 @@ index bcc8ecb7..05ad8082 100644
  
      @Override
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
-index 6bcf21aa..aa417e6f 100644
+index 6bcf21aa..f8d33692 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
-@@ -2500,7 +2500,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -607,6 +607,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+     private ActionBarMenuSubItem pin2Item;
+     @Nullable
+     private ActionBarMenuSubItem addToFolderItem;
++    private ActionBarMenuSubItem slideFolderItem;
+     @Nullable
+     private ActionBarMenuSubItem archiveItem;
+     @Nullable
+@@ -734,6 +735,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+     private final static int archive2 = 107;
+     private final static int pin2 = 108;
+     private final static int add_to_folder = 109;
++    private final static int slide_folder = 4211;
+     private final static int community_ungroup = 111;
+ 
+     private final static int ARCHIVE_ITEM_STATE_PINNED = 0;
+@@ -1896,7 +1898,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                 for (int i = 0; i < animationSupportListView.getChildCount(); i++) {
+                     View child = animationSupportListView.getChildAt(i);
+                     if (child instanceof DialogCell && child.getBottom() > 0) {
+-                        animationSupportViewsByDialogId.put(((DialogCell) child).getDialogId(), child);
++                        animationSupportViewsByDialogId.put(((DialogCell) child).getRowKey(), child);
+                     }
+                 }
+             }
+@@ -1917,9 +1919,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                         dialogCell.setDialogSelected(dialogCell.getDialogId() == openedDialogId.dialogId);
+                     }
+                     if (animationSupportViewsByDialogId != null && animationSupportListView != null) {
+-                        View animateToView = animationSupportViewsByDialogId.get(dialogCell.getDialogId());
++                        View animateToView = animationSupportViewsByDialogId.get(dialogCell.getRowKey());
+ 
+-                        animationSupportViewsByDialogId.delete(dialogCell.getDialogId());
++                        animationSupportViewsByDialogId.delete(dialogCell.getRowKey());
+                         if (animateToView != null) {
+                             int supportViewPosition = animationSupportListView.getChildLayoutPosition(animateToView);
+                             if (supportViewPosition > maxSupportedViewsPosition) {
+@@ -2482,12 +2484,22 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+         private RecyclerView.ViewHolder currentItemViewHolder;
+         private boolean swipingFolder;
+         private boolean swipeFolderBack;
++        private boolean slideDragging;
+         private ViewPage parentPage;
+ 
+         public SwipeController(ViewPage page) {
+             parentPage = page;
+         }
+ 
++        /** The row of a folder of ours follows the finger that held it. */
++        private void dragSlideFolder(RecyclerView.ViewHolder viewHolder) {
++            slideDragging = true;
++            parentPage.itemTouchhelper.startDrag(viewHolder);
++            if (currentItemViewHolder != viewHolder) {
++                slideDragging = false;
++            }
++        }
++
+         @Override
+         public int getMovementFlags(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
+             if (waitingForDialogsAnimationEnd(parentPage) || parentLayout != null && parentLayout.isInPreviewMode() || rightSlidingDialogContainer.hasFragment() || communityId != 0) {
+@@ -2500,7 +2512,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                  swipingFolder = false;
                  return 0;
              }
 -            if (!onlySelect && parentPage.isDefaultDialogType() && slidingView == null && viewHolder.itemView instanceof DialogCell) {
++            if (slideDragging && viewHolder.itemView instanceof DialogCell && ((DialogCell) viewHolder.itemView).getSlideFolder() != 0) {
++                movingView = (DialogCell) viewHolder.itemView;
++                ThemeBind.backgroundColor(movingView, Theme.key_windowBackgroundWhite, DialogsActivity.this.getResourceProvider());
++                swipeFolderBack = false;
++                return makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
++            }
 +            if (!onlySelect && parentPage.isDefaultDialogType() && slidingView == null && viewHolder.itemView instanceof DialogCell && !((DialogCell) viewHolder.itemView).isSlideRow()) {
                  DialogCell dialogCell = (DialogCell) viewHolder.itemView;
                  long dialogId = dialogCell.getDialogId();
                  if (actionBar.isActionModeShowed(null)) {
-@@ -4225,6 +4225,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -2521,7 +2539,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                     boolean folderSwipeAction = SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS;
+                     boolean disableSwipe = folderSwipeAction && getMessagesController().getDialogFilters().size() <= 1;
+                     boolean changeFolderSwipe = folderSwipeAction && filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE;
+-                    if (disableSwipe || changeFolderSwipe || !allowSwipeDuringCurrentTouch || ((dialogId == getUserConfig().clientUserId || dialogId == 777000 || currentDialogsType == 7 || currentDialogsType == 8) && SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_ARCHIVE) || getMessagesController().isPromoDialog(dialogId, false) && getMessagesController().promoDialogType != MessagesController.PROMO_TYPE_PSA) {
++                    if (disableSwipe || changeFolderSwipe || !allowSwipeDuringCurrentTouch || (!com.slidegram.folders.SlideFolders.isOurs(folderId) && (dialogId == getUserConfig().clientUserId || dialogId == 777000 || currentDialogsType == 7 || currentDialogsType == 8) && SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_ARCHIVE) || getMessagesController().isPromoDialog(dialogId, false) && getMessagesController().promoDialogType != MessagesController.PROMO_TYPE_PSA) {
+                         return 0;
+                     }
+                     if (folderId != 0 && ExteraConfig.getDisableUnarchiveSwipe()) {
+@@ -2555,6 +2573,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                 return false;
+             }
+             DialogCell dialogCell = (DialogCell) target.itemView;
++            final boolean slideSource = source.itemView instanceof DialogCell && ((DialogCell) source.itemView).getSlideFolder() != 0;
++            if (slideSource || dialogCell.getSlideFolder() != 0) {
++                // a folder over a chat, or a pinned chat over a folder: either way it is the folder that changes its place
++                final int folder = (slideSource ? source : target).getAdapterPosition();
++                final int place = (slideSource ? target : source).getAdapterPosition();
++                if (!parentPage.dialogsAdapter.canMoveSlideFolder(folder, place)) {
++                    return false;
++                }
++                if (parentPage.listView.getItemAnimator() == null) {
++                    parentPage.listView.setItemAnimator(parentPage.dialogsItemAnimator);
++                }
++                return parentPage.dialogsAdapter.moveSlideFolder(folder, place);
++            }
+             long dialogId = dialogCell.getDialogId();
+             TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(dialogId);
+             if (dialog == null || !isDialogPinned(dialog) || DialogObject.isFolderDialogId(dialogId)) {
+@@ -2636,7 +2667,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                         parentPage.dialogsItemAnimator.prepareForRemove();
+                         parentPage.updateList(true);
+                     } else {
+-                        int added = getMessagesController().addDialogToFolder(dialog.id, folderId == 0 ? 1 : 0, -1, 0);
++                        final int added;
++                        if (com.slidegram.folders.SlideFolders.isOurs(folderId)) {
++                            added = 0;
++                            com.slidegram.folders.SlideFolderUi.put(DialogsActivity.this, 0, Collections.singletonList(dialog.id));
++                            AndroidUtilities.runOnUIThread(() -> setDialogsListFrozen(false), 300);
++                        } else {
++                            added = getMessagesController().addDialogToFolder(dialog.id, folderId == 0 ? 1 : 0, -1, 0);
++                        }
+                         if (added != 2 || position != 0) {
+                             parentPage.dialogsItemAnimator.prepareForRemove();
+                             parentPage.updateList(true);
+@@ -2737,6 +2775,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+         public void onSelectedChanged(RecyclerView.ViewHolder viewHolder, int actionState) {
+             if (viewHolder != null) {
+                 parentPage.listView.hideSelector(false);
++            } else {
++                slideDragging = false;
+             }
+             currentItemViewHolder = viewHolder;
+             if (viewHolder != null && viewHolder.itemView instanceof DialogCell) {
+@@ -3698,7 +3738,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+             if (searchString != null || folderId != 0 || communityId != 0) {
+                 actionBar.setBackButtonDrawable(backDrawable = new BackDrawable(false));
+             }
+-            if (folderId != 0) {
++            if (com.slidegram.folders.SlideFolders.isOurs(folderId)) {
++                updateSlideFolderTitle();
++            } else if (folderId != 0) {
+                 actionBar.setTitle(getString(R.string.ArchivedChats));
+             } else if (communityId != 0) {
+                 actionBar.setTitle(DialogObject.getName(community));
+@@ -4150,6 +4192,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                     fragmentSearchFieldWatcher.toggleSearch(true);
+                 } else if (id == 11) {
+                     openAccountSelector(switchItem);
++                } else if (id == slide_folder) {
++                    com.slidegram.folders.SlideFolderUi.ask(DialogsActivity.this, new ArrayList<>(selectedDialogs), () -> hideActionMode(true));
+                 } else if (id == add_to_folder) {
+                     FiltersListBottomSheet sheet = new FiltersListBottomSheet(DialogsActivity.this, selectedDialogs);
+                     sheet.setDelegate((filter, checked) -> {
+@@ -4225,6 +4269,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
  
          ContentView contentView = new ContentView(context);
          fragmentView = contentView;
@@ -20710,20 +21920,75 @@ index 6bcf21aa..aa417e6f 100644
  
          final PointF tmpPoint = new PointF();
          iBlur3Capture = (canvas, position) -> {
-@@ -4573,6 +4574,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -4573,6 +4618,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
              viewPage.listView.setOnItemClickListener((view, position, x, y) -> {
                  if (view instanceof GraySectionCell)
                      return;
 +                if (view instanceof DialogCell && ((DialogCell) view).isSlideRow()) {
 +                    if (!actionBar.isActionModeShowed(null) && getParentActivity() != null) {
-+                        presentFragment(new com.slidegram.liked.SlideLikedActivity());
++                        final int slideFolder = ((DialogCell) view).getSlideFolder();
++                        if (slideFolder != 0) {
++                            final Bundle args = new Bundle();
++                            args.putInt("folderId", slideFolder);
++                            presentFragment(new DialogsActivity(args));
++                        } else {
++                            presentFragment(new com.slidegram.liked.SlideLikedActivity());
++                        }
 +                    }
 +                    return;
 +                }
                  if (view instanceof DialogCell && ((DialogCell) view).isBlocked()) {
                      showPremiumBlockedToast(view, ((DialogCell) view).getDialogId());
                      return;
-@@ -6015,21 +6022,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -4637,8 +4695,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                 onItemClick(view, position, viewPage.dialogsAdapter, x, y);
+             });
+             viewPage.listView.setOnItemLongClickListener(new RecyclerListView.OnItemLongClickListenerExtended() {
++                private ItemOptions slideMenu;
++                private View slideRow;
++
+                 @Override
+                 public boolean onItemClick(View view, int position, float x, float y) {
++                    slideMenu = null;
++                    slideRow = null;
++                    if (view instanceof DialogCell && ((DialogCell) view).getSlideFolder() != 0) {
++                        slideMenu = showSlideFolderMenu(viewPage, (DialogCell) view);
++                        slideRow = view;
++                        return slideMenu != null;
++                    }
+                     if (view instanceof DialogCell && ((DialogCell) view).isBlocked()) {
+                         showPremiumBlockedToast(view, ((DialogCell) view).getDialogId());
+                         return true;
+@@ -4655,6 +4723,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+ 
+                 @Override
+                 public void onMove(float dx, float dy) {
++                    if (slideRow != null) {
++                        final ItemOptions menu = slideMenu;
++                        slideMenu = null;
++                        // the menu is up, and yet the finger goes on: the row is to be moved
++                        if (menu != null && menu.isShown() && slideRow.getParent() == viewPage.listView) {
++                            menu.dismiss();
++                            viewPage.swipeController.dragSlideFolder(viewPage.listView.getChildViewHolder(slideRow));
++                        }
++                        return;
++                    }
+                     if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
+                         movePreviewFragment(dy);
+                     }
+@@ -4662,6 +4740,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+ 
+                 @Override
+                 public void onLongClickRelease() {
++                    if (slideRow != null) {
++                        slideMenu = null;
++                        slideRow = null;
++                        return;
++                    }
+                     if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
+                         finishPreviewFragment();
+                     }
+@@ -6015,21 +6098,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
      }
  
      public boolean isPremiumRestoreHintVisible() {
@@ -20748,7 +22013,7 @@ index 6bcf21aa..aa417e6f 100644
              if (MessagesController.getInstance(currentAccount).pendingSuggestions.contains("PREMIUM_UPGRADE") && getUserConfig().isPremium() || MessagesController.getInstance(currentAccount).pendingSuggestions.contains("PREMIUM_ANNUAL") && !getUserConfig().isPremium()) {
                  if (UserConfig.getInstance(currentAccount).isPremium() ? !BuildVars.useInvoiceBilling() && MediaDataController.getInstance(currentAccount).getPremiumHintAnnualDiscount(true) != null : MediaDataController.getInstance(currentAccount).getPremiumHintAnnualDiscount(false) != null) {
                      isPremiumHintUpgrade = MessagesController.getInstance(currentAccount).pendingSuggestions.contains("PREMIUM_UPGRADE");
-@@ -6931,7 +6938,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -6931,7 +7014,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                  break;
              }
          }
@@ -20757,7 +22022,15 @@ index 6bcf21aa..aa417e6f 100644
          animatorSpeedButtonVisible.setValue(visible, true);
      }
  
-@@ -7333,6 +7340,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -6972,6 +7055,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+         archiveItem = otherItem.addSubItem(archive, R.drawable.msg_archive, LocaleController.getString(R.string.Archive));
+         pin2Item = otherItem.addSubItem(pin2, R.drawable.msg_pin, LocaleController.getString(R.string.DialogPin));
+         addToFolderItem = otherItem.addSubItem(add_to_folder, R.drawable.msg_addfolder, LocaleController.getString(R.string.FilterAddTo));
++        slideFolderItem = otherItem.addSubItem(slide_folder, R.drawable.msg_folders, LocaleController.getString(R.string.SlideFolderTo));
+         readItem = otherItem.addSubItem(read, R.drawable.msg_markread, LocaleController.getString(R.string.MarkAsRead));
+         clearItem = otherItem.addSubItem(clear, R.drawable.msg_clear, LocaleController.getString(R.string.ClearHistory));
+         blockItem = otherItem.addSubItem(block, R.drawable.msg_block, LocaleController.getString(R.string.BlockUser));
+@@ -7333,6 +7417,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
          mainTabsHiddenByScroll = false;
          hideOnScrollTracker.reset();
          checkUi_mainTabsVisible();
@@ -20772,7 +22045,7 @@ index 6bcf21aa..aa417e6f 100644
          if (dialogStoriesCell != null) {
              dialogStoriesCell.onResume();
          }
-@@ -7398,6 +7413,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -7398,6 +7490,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                          return;
                      }
                      afterSignup = false;
@@ -20782,7 +22055,16 @@ index 6bcf21aa..aa417e6f 100644
                      if (hasNotNotificationsPermission || hasNotContactsPermission || hasNotStoragePermission) {
                          askingForPermissions = true;
                          if (hasNotNotificationsPermission && NotificationPermissionDialog.shouldAsk(activity)) {
-@@ -8653,7 +8671,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -7879,7 +7974,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                 FiltersView.MediaFilterData filterData = new FiltersView.MediaFilterData(R.drawable.search_users_filled, DialogObject.getShortName(community), null, FiltersView.FILTER_TYPE_CHAT);
+                 filterData.setUser(community);
+                 addSearchFilter(filterData);
+-            } else if (folderId != 0 && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment())) {
++            } else if (isArchive() && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment())) {
+                 FiltersView.MediaFilterData filterData = new FiltersView.MediaFilterData(R.drawable.chats_archive, R.string.ArchiveSearchFilter, null, FiltersView.FILTER_TYPE_ARCHIVE);
+                 addSearchFilter(filterData);
+             }
+@@ -8653,7 +8748,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
      }
  
      private boolean onItemLongClick(RecyclerListView listView, View view, int position, float x, float y, int dialogsType, RecyclerListView.Adapter adapter) {
@@ -20791,6 +22073,196 @@ index 6bcf21aa..aa417e6f 100644
              return false;
          }
          if (adapter.getItemViewType(position) == DialogsAdapter.VIEW_TYPE_FORWARD_TO_STORIES_CELL) {
+@@ -9125,7 +9220,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+             int pinnedSecretCount = 0;
+             int newPinnedCount = 0;
+             int newPinnedSecretCount = 0;
+-            ArrayList<TLRPC.Dialog> dialogs = getMessagesController().getDialogs(folderId);
++            ArrayList<TLRPC.Dialog> dialogs = getMessagesController().getServerDialogs(folderId);
+             for (int a = 0, N = dialogs.size(); a < N; a++) {
+                 TLRPC.Dialog dialog1 = dialogs.get(a);
+                 if (dialog1 instanceof TLRPC.TL_dialogFolder) {
+@@ -9155,7 +9250,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+             int maxPinnedCount;
+             if (containsFilter && filter != null) {
+                 maxPinnedCount = 100 - filter.alwaysShow.size();
+-            } else if (folderId != 0 || filter != null) {
++            } else if (com.slidegram.folders.SlideFolders.server(folderId) != 0 || filter != null) {
+                 if (getUserConfig().isPremium()) {
+                     maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountPremium;
+                 } else {
+@@ -9656,7 +9751,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                 }
+                 final UndoView undoView = getUndoView();
+                 if (undoView != null) {
+-                    undoView.showWithAction(0, undoAction, null, () -> getMessagesController().addDialogToFolder(copy, folderId == 0 && communityId == 0 ? 0 : 1, -1, null, 0));
++                    undoView.showWithAction(0, undoAction, null, () -> getMessagesController().addDialogToFolder(copy, com.slidegram.folders.SlideFolders.server(folderId) == 0 && communityId == 0 ? 0 : 1, -1, null, 0));
+                 }
+             } else {
+                 ArrayList<TLRPC.Dialog> dialogs = getMessagesController().getDialogs(folderId);
+@@ -9673,7 +9768,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+             int pinnedSecretCount = 0;
+             int newPinnedCount = 0;
+             int newPinnedSecretCount = 0;
+-            ArrayList<TLRPC.Dialog> dialogs = getMessagesController().getDialogs(folderId);
++            ArrayList<TLRPC.Dialog> dialogs = getMessagesController().getServerDialogs(folderId);
+             for (int a = 0, N = dialogs.size(); a < N; a++) {
+                 TLRPC.Dialog dialog = dialogs.get(a);
+                 if (dialog instanceof TLRPC.TL_dialogFolder) {
+@@ -9708,7 +9803,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+             int maxPinnedCount;
+             if (containsFilter) {
+                 maxPinnedCount = 100 - filter.alwaysShow.size();
+-            } else if (folderId != 0 || filter != null) {
++            } else if (com.slidegram.folders.SlideFolders.server(folderId) != 0 || filter != null) {
+                 if (UserConfig.getInstance(currentAccount).isPremium()) {
+                     maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountPremium;
+                 } else {
+@@ -9718,7 +9813,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                 maxPinnedCount = getUserConfig().isPremium() ? getMessagesController().dialogFiltersPinnedLimitPremium : getMessagesController().dialogFiltersPinnedLimitDefault;
+             }
+             if (newPinnedSecretCount + pinnedSecretCount > maxPinnedCount || newPinnedCount + pinnedCount - alreadyAdded > maxPinnedCount) {
+-                if (folderId != 0 || filter != null) {
++                if (com.slidegram.folders.SlideFolders.server(folderId) != 0 || filter != null) {
+                     AlertsCreator.showSimpleAlert(DialogsActivity.this, LocaleController.formatString("PinFolderLimitReached", R.string.PinFolderLimitReached, LocaleController.formatPluralString("Chats", maxPinnedCount)));
+                 } else {
+                     LimitReachedBottomSheet limitReachedBottomSheet = new LimitReachedBottomSheet(this, getParentActivity(), LimitReachedBottomSheet.TYPE_PIN_DIALOGS, currentAccount, null);
+@@ -9782,7 +9877,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                                 performSelectedDialogsAction(didsCopy, action, false, false, param ? dialogsIdsPossibleToRevoke : null);
+                                 getMessagesController().setDialogsInTransaction(false);
+                                 getMessagesController().checkIfFolderEmpty(folderId);
+-                                if (folderId != 0 && getDialogsArray(currentAccount, viewPages[0].dialogsType, folderId, false).size() == 0) {
++                                if (com.slidegram.folders.SlideFolders.server(folderId) != 0 && getDialogsArray(currentAccount, viewPages[0].dialogsType, folderId, false).size() == 0) {
+                                     viewPages[0].listView.setEmptyView(null);
+                                     viewPages[0].progressView.setVisibility(View.INVISIBLE);
+                                     finishFragment();
+@@ -10406,6 +10501,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                 blockItem.setVisibility(View.VISIBLE);
+             }
+         }
++        if (slideFolderItem != null) {
++            boolean canMove = communityId == 0 && communitiesCount == 0 && initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect;
++            for (int a = 0; a < count && canMove; a++) {
++                final long dialogId = selectedDialogs.get(a);
++                canMove = getMessagesController().dialogs_dict.get(dialogId) != null && !DialogObject.isFolderDialogId(dialogId) && !getMessagesController().isPromoDialog(dialogId, false);
++            }
++            slideFolderItem.setVisibility(canMove ? View.VISIBLE : View.GONE);
++        }
+         if (addToFolderItem != null) {
+             boolean canShowAddToFolder = false;
+             if (folderId == 1) {
+@@ -10990,6 +11093,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+     @Override
+     public void didReceivedNotification(int id, int account, Object... args) {
+         if (id == NotificationCenter.dialogsNeedReload) {
++            com.slidegram.folders.SlideFolders.loadMissing(currentAccount);
+             if (viewPages == null || dialogsListFrozen) {
+                 return;
+             }
+@@ -11480,7 +11584,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+         }
+         MessagesController messagesController = AccountInstance.getInstance(currentAccount).getMessagesController();
+         if (dialogsType == DIALOGS_TYPE_DEFAULT) {
+-            return messagesController.getDialogs(folderId);
++            // where a chat is only chosen there are no folders of ours, so their chats are among the others
++            return onlySelect && !com.slidegram.folders.SlideFolders.isOurs(folderId) ? messagesController.getServerDialogs(folderId) : messagesController.getDialogs(folderId);
+         } else if (dialogsType == DIALOGS_TYPE_WIDGET || dialogsType == DIALOGS_TYPE_IMPORT_HISTORY) {
+             return messagesController.dialogsServerOnly;
+         } else if (dialogsType == DIALOGS_TYPE_ADD_USERS_TO) {
+@@ -13192,7 +13297,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+         } else if (!onlySelect) {
+             type = 1;
+         }
+-        searchViewPager = new SearchViewPager(getContext(), this, type, initialDialogsType, folderId, communityId, new SearchViewPager.ChatPreviewDelegate() {
++        searchViewPager = new SearchViewPager(getContext(), this, type, initialDialogsType, com.slidegram.folders.SlideFolders.server(folderId), communityId, new SearchViewPager.ChatPreviewDelegate() {
+             @Override
+             public void startChatPreview(RecyclerListView listView, DialogCell cell) {
+                 showChatPreview(cell);
+@@ -13929,6 +14034,51 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+         presentFragment(dialogsActivity, onlySelect);
+     }
+ 
++    private void updateSlideFolderTitle() {
++        actionBar.setTitle(Emoji.replaceEmoji(com.slidegram.folders.SlideFolders.nameOf(currentAccount, folderId), null, false));
++        actionBarDefaultTitle = actionBar.getTitle();
++    }
++
++    /** Marks every chat of a folder of ours as read; null if there is nothing to read. */
++    private Runnable slideFolderReader(int folder) {
++        final ArrayList<Long> unread = new ArrayList<>();
++        for (TLRPC.Dialog dialog : getMessagesController().getDialogs(folder)) {
++            if (dialog.unread_mark || getMessagesController().getDialogUnreadCount(dialog) > 0) {
++                unread.add(dialog.id);
++            }
++        }
++        return unread.isEmpty() ? null : () -> {
++            for (long dialogId : unread) {
++                markAsRead(dialogId);
++            }
++        };
++    }
++
++    private ItemOptions showSlideFolderMenu(ViewPage page, DialogCell row) {
++        if (getParentActivity() == null || onlySelect || inPreviewMode || actionBar.isActionModeShowed() || rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment()) {
++            return null;
++        }
++        final int folder = row.getSlideFolder();
++        final int position = page.dialogsAdapter.findSlideFolder(folder);
++        final ItemOptions menu = com.slidegram.folders.SlideFolderUi.menu(this, row);
++        com.slidegram.folders.SlideFolderUi.fill(menu, this, folder,
++            page.dialogsAdapter.canMoveSlideFolder(position, position - 1) ? () -> stepSlideFolder(page, folder, -1) : null,
++            page.dialogsAdapter.canMoveSlideFolder(position, position + 1) ? () -> stepSlideFolder(page, folder, 1) : null,
++            slideFolderReader(folder), null, null);
++        return menu.show();
++    }
++
++    private void stepSlideFolder(ViewPage page, int folder, int by) {
++        final int position = page.dialogsAdapter.findSlideFolder(folder);
++        if (position < 0) {
++            return;
++        }
++        if (page.listView.getItemAnimator() == null) {
++            page.listView.setItemAnimator(page.dialogsItemAnimator);
++        }
++        page.dialogsAdapter.moveSlideFolder(position, position + by);
++    }
++
+     private void showItemOptions() {
+         ItemOptions io = ItemOptions.makeOptions(this, optionsItem, true);
+         //io.setColors(getThemedColor(Theme.key_actionBarDefaultTitle), getThemedColor(Theme.key_actionBarDefaultTitle));
+@@ -13983,6 +14133,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+             return;
+         }
+ 
++        if (com.slidegram.folders.SlideFolders.isOurs(folderId)) {
++            com.slidegram.folders.SlideFolderUi.fill(io, this, folderId, null, null, slideFolderReader(folderId), this::updateSlideFolderTitle, this::finishFragment);
++            io.show();
++            io.setTranslationY(-dp(64));
++            return;
++        }
++
+         final boolean isCurrentThemeDark;
+         if (resourceProvider != null) {
+             isCurrentThemeDark = resourceProvider.isDark();
+@@ -14024,6 +14181,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                 presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_NIGHT));
+             });
+         });
++        if (!onlySelect && initialDialogsType == DIALOGS_TYPE_DEFAULT && searchString == null) {
++            io.add(R.drawable.msg_addfolder, getString(R.string.SlideFolderCreateMenu), () -> com.slidegram.folders.SlideFolderUi.create(this, null));
++        }
+         io.addGap();
+         MainMenuHelper.addConfiguredItemOptions(io, mainMenuContext);
+ 
+@@ -14389,7 +14549,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+         final float factor1 = 1f - animatorSearchVisible.getFloatValue();
+         final float factor2 = 1f - getRightSlidingProgress();
+         final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();
+-        final float drawerFactor = ExteraConfig.getNavigationDrawer() ? 0f : 1f;
++        final float drawerFactor = ExteraConfig.getNavigationDrawer() && !com.slidegram.folders.SlideFolders.isOurs(folderId) ? 0f : 1f;
+         final float factor = factor1 * factor2 * factor3 * drawerFactor;
+         FragmentFloatingButton.setAnimatedVisibility(optionsItem, factor);
+     }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/FilterCreateActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/FilterCreateActivity.java
 index f5ca3970..7f49ffc5 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/FilterCreateActivity.java
@@ -21342,6 +22814,50 @@ index 239ecc46..9f0116e6 100644
              } else if (position == backgroundRow || position == editThemeRow || position == createNewThemeRow ||
                          position == liteModeRow || position == stickersRow || position == browseThemesRow) {
                  return TYPE_TEXT_PREFERENCE;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/UsersSelectActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/UsersSelectActivity.java
+index ed0ff3f7..15f03b68 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/UsersSelectActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/UsersSelectActivity.java
+@@ -117,6 +117,8 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
+     public boolean allowSelf;
+     public boolean allowBots;
+     public boolean doNotNewChats;
++    /** Set when chats are chosen for a folder of ours: its name, and no limit on their number. */
++    public CharSequence slideTitle;
+     private boolean isInclude;
+     private int filterFlags;
+     private ArrayList<Long> initialIds;
+@@ -484,7 +486,9 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
+         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
+         actionBar.setAllowOverlayTitle(true);
+         if (type == TYPE_FILTER || type == TYPE_PRIVATE) {
+-            if (isInclude) {
++            if (slideTitle != null) {
++                actionBar.setTitle(slideTitle);
++            } else if (isInclude) {
+                 actionBar.setTitle(getString(R.string.FilterAlwaysShow));
+             } else {
+                 actionBar.setTitle(getString(R.string.FilterNeverShow));
+@@ -817,7 +821,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
+                     GroupCreateSpan span = selectedContacts.get(id);
+                     spansContainer.removeSpan(span);
+                 } else {
+-                    if (!(object instanceof String) && (!getUserConfig().isPremium() && selectedCount >= MessagesController.getInstance(currentAccount).dialogFiltersChatsLimitDefault) || selectedCount >= MessagesController.getInstance(currentAccount).dialogFiltersChatsLimitPremium) {
++                    if (slideTitle == null && (!(object instanceof String) && (!getUserConfig().isPremium() && selectedCount >= MessagesController.getInstance(currentAccount).dialogFiltersChatsLimitDefault) || selectedCount >= MessagesController.getInstance(currentAccount).dialogFiltersChatsLimitPremium)) {
+                         LimitReachedBottomSheet limitReachedBottomSheet = new LimitReachedBottomSheet(this, context, LimitReachedBottomSheet.TYPE_CHATS_IN_FOLDER, currentAccount, null);
+                         limitReachedBottomSheet.setCurrentValue(selectedCount);
+                         showDialog(limitReachedBottomSheet);
+@@ -1126,7 +1130,9 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
+     }
+ 
+     private void updateHint() {
+-        if (type == TYPE_FILTER) {
++        if (slideTitle != null) {
++            actionBar.setSubtitle(selectedCount == 0 ? getString(R.string.SelectChats) : LocaleController.formatPluralString("Chats", selectedCount));
++        } else if (type == TYPE_FILTER) {
+             int limit = getUserConfig().isPremium() ? getMessagesController().dialogFiltersChatsLimitPremium : getMessagesController().dialogFiltersChatsLimitDefault;
+             if (selectedCount == 0) {
+                 actionBar.setSubtitle(formatString("MembersCountZero", R.string.MembersCountZero, LocaleController.formatPluralString("Chats", limit)));
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/web/BotWebViewContainer.java b/TMessagesProj/src/main/java/org/telegram/ui/web/BotWebViewContainer.java
 index 1437e357..414ee8df 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/web/BotWebViewContainer.java
@@ -24582,7 +26098,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..61d4b868 100644
+index 9107df3f..a25a5266 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -24603,7 +26119,7 @@ index 9107df3f..61d4b868 100644
      <string name="BottomNavigationBarMode">Нижняя панель навигации</string>
      <string name="BottomNavigationModeShow">Показывать</string>
      <string name="BottomNavigationModeHide">Скрывать</string>
-@@ -1414,4 +1416,229 @@
+@@ -1414,4 +1416,252 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -24832,6 +26348,29 @@ index 9107df3f..61d4b868 100644
 +    <string name="SlideSpeechOfferText">Когда вы записываете голосовое, над строкой могут появляться ваши слова. Телефон распознаёт их сам, но для этого нужно один раз скачать модель: **%1$s**, %2$s.\n\nЭто можно сделать и позже: Настройки &gt; Текст при записи.</string>
 +    <string name="SlideSpeechDownload">Скачать</string>
 +    <string name="SlideSpeechLater">Не сейчас</string>
++    <string name="SlideFolderCreateMenu">Создать папку</string>
++    <string name="SlideFolderNew">Новая папка</string>
++    <string name="SlideFolderCreate">Создать</string>
++    <string name="SlideFolderDefault">Папка</string>
++    <string name="SlideFolderNameInfo">Папка стоит прямо в списке чатов. Начните название с эмодзи — он станет картинкой папки.</string>
++    <string name="SlideFolderTo">Убрать в папку</string>
++    <string name="SlideFolderTakeOut">Убрать из папки</string>
++    <string name="SlideFolderSwipe">Из папки</string>
++    <string name="SlideFolderPut">Убрано в папку «%1$s»</string>
++    <string name="SlideFolderTaken">Возвращено в общий список</string>
++    <string name="SlideFolderChoose">Добавить чаты</string>
++    <string name="SlideFolderRename">Переименовать</string>
++    <string name="SlideFolderRead">Прочитать всё</string>
++    <string name="SlideFolderUp">Поднять выше</string>
++    <string name="SlideFolderDown">Опустить ниже</string>
++    <string name="SlideFolderDelete">Удалить папку</string>
++    <string name="SlideFolderDeleteTitle">Удалить папку «%1$s»?</string>
++    <string name="SlideFolderDeleteInfo">Удалится только папка. Чаты вернутся в общий список.</string>
++    <string name="SlideFolderEmpty">Здесь пока пусто</string>
++    <string name="SlideFolderEmptyInfo">Чаты, которые вы сюда уберёте, исчезнут из общего списка. Новые сообщения из них видно на строке папки.</string>
++    <string name="SlideFolderEmptyRow">Пока нет чатов</string>
++    <string name="SlideThemesSaving">Фон стоит: включено энергосбережение</string>
++    <string name="SlideThemesSavingInfo">Пока включено энергосбережение, живые фоны и блики на строке ввода не двигаются. Обычно оно включается само при низком заряде.</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/colors.xml b/TMessagesProj/src/main/res/values/colors.xml
 index 7f9cb866..bc9c5cfb 100755
@@ -24847,7 +26386,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..659c1471 100644
+index 3c57d0cd..b00dbd99 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -24870,7 +26409,7 @@ index 3c57d0cd..659c1471 100644
      <string name="BottomNavigationBarMode">Bottom Navigation Bar</string>
      <string name="BottomNavigationModeShow">Show</string>
      <string name="BottomNavigationModeHide">Hide</string>
-@@ -1460,4 +1462,229 @@
+@@ -1460,4 +1462,252 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -25099,6 +26638,29 @@ index 3c57d0cd..659c1471 100644
 +    <string name="SlideSpeechOfferText">While you record a voice message, your words can appear above the message field. The phone recognizes them by itself, but it has to download the model once: **%1$s**, %2$s.\n\nYou can also do it later in Settings &gt; Text while recording.</string>
 +    <string name="SlideSpeechDownload">Download</string>
 +    <string name="SlideSpeechLater">Not now</string>
++    <string name="SlideFolderCreateMenu">Create folder</string>
++    <string name="SlideFolderNew">New folder</string>
++    <string name="SlideFolderCreate">Create</string>
++    <string name="SlideFolderDefault">Folder</string>
++    <string name="SlideFolderNameInfo">The folder stands among your chats. Begin the name with an emoji and it becomes the picture of the folder.</string>
++    <string name="SlideFolderTo">Move to folder</string>
++    <string name="SlideFolderTakeOut">Take out of the folder</string>
++    <string name="SlideFolderSwipe">From folder</string>
++    <string name="SlideFolderPut">Moved to “%1$s”</string>
++    <string name="SlideFolderTaken">Back in the main list</string>
++    <string name="SlideFolderChoose">Add chats</string>
++    <string name="SlideFolderRename">Rename</string>
++    <string name="SlideFolderRead">Mark all as read</string>
++    <string name="SlideFolderUp">Move up</string>
++    <string name="SlideFolderDown">Move down</string>
++    <string name="SlideFolderDelete">Delete folder</string>
++    <string name="SlideFolderDeleteTitle">Delete “%1$s”?</string>
++    <string name="SlideFolderDeleteInfo">Only the folder goes. Its chats return to the main list.</string>
++    <string name="SlideFolderEmpty">Nothing here yet</string>
++    <string name="SlideFolderEmptyInfo">Chats you put here leave the main list. New messages in them are seen on the row of the folder.</string>
++    <string name="SlideFolderEmptyRow">No chats yet</string>
++    <string name="SlideThemesSaving">Backgrounds are paused by power saving</string>
++    <string name="SlideThemesSavingInfo">While Telegram’s power saving is on, live backgrounds and the glints on the message field stand still. By default it turns on by itself at a low battery.</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/strings.xml b/TMessagesProj/src/main/res/values/strings.xml
 index 0a4eef0f..637c971f 100644
