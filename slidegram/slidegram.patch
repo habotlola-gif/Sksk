@@ -6229,7 +6229,7 @@ index 00000000..0d0c3c4e
 +HSPLcom/slidegram/**->**(**)**
 +Lcom/slidegram/**;
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt
-index dca16bce..1d4ecf5a 100644
+index dca16bce..3c625c6f 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt
 +++ b/TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt
 @@ -249,6 +249,7 @@ var centerTitle by BooleanPref(false)
@@ -6240,11 +6240,12 @@ index dca16bce..1d4ecf5a 100644
  var senderMiniAvatars by BooleanPref(true)
  var titleText by IntegerPref(0)
  var tabIcons by EnumPref(TITLES_ONLY)
-@@ -299,6 +300,7 @@ val springSwipeback get() = transitionAnimation != TransitionAnimation.DEFAULT
+@@ -299,6 +300,8 @@ val springSwipeback get() = transitionAnimation != TransitionAnimation.DEFAULT
  // Blur Preferences
  var glassOutlineStyle by EnumPref(GlassOutlineStyle.GLARE)
  var glassMessageMenu by BooleanPref(true)
 +var slideFocus by BooleanPref(true)
++var slideLiquidTabs by BooleanPref(true)
  var headerBlurStyle by EnumPref(HeaderBlurStyle.PROGRESSIVE)
  
  // Event icon style
@@ -6450,7 +6451,7 @@ index 3ef2e12c..b32244a3 100644
          items.add(uCheck(OtherItem.CRASHLYTICS, "Crashlytics", useGoogleCrashlytics, icon = R.drawable.msg_report, linkAlias = "crashlytics"))
          items.add(uCheck(OtherItem.ANALYTICS, "Analytics", useGoogleAnalytics, icon = R.drawable.msg_data, linkAlias = "analytics"))
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt
-index d9c6f4df..509e667f 100644
+index d9c6f4df..d33bad2e 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt
 +++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt
 @@ -65,6 +65,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
@@ -6462,15 +6463,16 @@ index d9c6f4df..509e667f 100644
          SENDER_MINI_AVATARS,
          ACTION_BAR_TITLE,
          PILL_STACK,
-@@ -90,6 +92,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -90,6 +92,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
          GLASS_OUTLINE_STYLE,
          HEADER_BLUR_STYLE,
          GLASS_MESSAGE_MENU,
 +        SLIDE_FOCUS,
++        SLIDE_LIQUID_TABS,
          NEW_CHAT_HEADER_STYLE,
          NEW_NAVIGATION_BAR_STYLE,
          NEW_FAB_STYLE,
-@@ -187,6 +190,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -187,6 +191,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
          items.add(uCheck(AppearanceItem.HIDE_STORIES, getString(R.string.HideStories), hideStories, linkAlias = "hideStories"))
          items.add(uCheck(AppearanceItem.HIDE_FLOATING_BUTTON, getString(R.string.HideFloatingButton), hideFloatingButton, linkAlias = "hideFloatingButton"))
          items.add(uCheck(AppearanceItem.HIDE_DIALOGS_SEARCH_BAR, getString(R.string.HideDialogsSearchBar), hideDialogsSearchBar, linkAlias = "hideDialogsSearchBar"))
@@ -6478,7 +6480,7 @@ index d9c6f4df..509e667f 100644
          items.add(uCheck(AppearanceItem.SENDER_MINI_AVATARS, getString(R.string.SenderMiniAvatars), senderMiniAvatars, linkAlias = "senderMiniAvatars"))
          items.add(uButton(AppearanceItem.ACTION_BAR_TITLE, getString(R.string.ActionBarTitle), value = titles[titleText], linkAlias = "actionBarTitle"))
          items.add(UItem.asShadow(getString(R.string.ListOfChatsInfo)))
-@@ -198,6 +202,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -198,6 +203,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
          items.add(uCheck(AppearanceItem.HIDE_ALL_CHATS, LocaleController.formatString(R.string.HideAllChats, getString(R.string.FilterAllChats)), hideAllChats, linkAlias = "hideAllChats"))
          items.add(UItem.asShadow(getString(R.string.FoldersInfo)))
  
@@ -6486,15 +6488,16 @@ index d9c6f4df..509e667f 100644
          items.add(uButton(AppearanceItem.APP_NAVIGATION_SETTINGS, getString(R.string.AppNavigation), R.drawable.msg_newphone, subtext = getString(R.string.AppNavigationInfo), linkAlias = "appNavigationSettings"))
          items.add(uButton(AppearanceItem.APP_ICON, getString(R.string.AppIcon), R.drawable.menu_edit_appearance, subtext = AppIconController.getSelectedIcon().getTitle(), linkAlias = "appIcon")
              .onBind { view ->
-@@ -234,6 +239,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -234,6 +240,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
          items.add(UItem.asHeader(getString(R.string.BlurOptions)))
          items.add(uButton(AppearanceItem.GLASS_OUTLINE_STYLE, getString(R.string.GlassOutlineStyle), value = glassOutlineStyles[glassOutlineStyle.ordinal], linkAlias = "glassOutlineStyle"))
          items.add(uCheck(AppearanceItem.GLASS_MESSAGE_MENU, getString(R.string.GlassMessageMenu), glassMessageMenu, getString(R.string.GlassMessageMenuInfo), linkAlias = "glassMessageMenu"))
++        items.add(uCheck(AppearanceItem.SLIDE_LIQUID_TABS, getString(R.string.SlideLiquidTabs), slideLiquidTabs, getString(R.string.SlideLiquidTabsInfo), linkAlias = "slideLiquidTabs"))
 +        items.add(uCheck(AppearanceItem.SLIDE_FOCUS, getString(R.string.SlideFocus), slideFocus, getString(R.string.SlideFocusInfo), linkAlias = "slideFocus"))
          items.addIf(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S, uButton(AppearanceItem.HEADER_BLUR_STYLE, getString(R.string.HeaderBlurStyle), value = getHeaderBlurStyleName(currentHeaderBlurStyle()), linkAlias = "headerBlurStyle"))
          items.add(UItem.asShadow())
      }
-@@ -275,6 +281,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -275,6 +283,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
                  toggleBooleanSettingAndRefresh(item) { hideDialogsSearchBar = it }
                  parentLayout.rebuildFragments(0)
              }
@@ -6505,7 +6508,7 @@ index d9c6f4df..509e667f 100644
              AppearanceItem.SENDER_MINI_AVATARS ->
                  toggleBooleanSettingAndRefresh(item) { senderMiniAvatars = it }
              AppearanceItem.TAB_TITLE ->
-@@ -291,6 +301,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -291,6 +303,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
                  toggleBooleanSettingAndRefresh(item) { hideAllChats = it }
                  handleHideAllChatsClick()
              }
@@ -6516,10 +6519,14 @@ index d9c6f4df..509e667f 100644
              AppearanceItem.APP_NAVIGATION_SETTINGS -> presentFragment(AppNavigationPreferencesActivity())
              AppearanceItem.APP_ICON -> presentFragment(AppIconsActivity())
              AppearanceItem.ICON_PACKS -> presentFragment(IconPacksActivity())
-@@ -334,6 +348,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -334,6 +350,11 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
                  toggleBooleanSettingAndRefresh(item) { glassMessageMenu = it }
                  handleGlassMessageMenuChange()
              }
++            AppearanceItem.SLIDE_LIQUID_TABS -> {
++                toggleBooleanSettingAndRefresh(item) { slideLiquidTabs = it }
++                parentLayout.rebuildFragments(0)
++            }
 +            AppearanceItem.SLIDE_FOCUS -> toggleBooleanSettingAndRefresh(item) { slideFocus = it }
              else -> {}
          }
@@ -13643,6 +13650,398 @@ index 00000000..c2693ab4
 +            File(context.applicationInfo.dataDir, "shared_prefs").listFiles()?.forEach { if (it.name.startsWith(prefix)) it.delete() }
 +        }
 +        file(context).delete()
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/tabs/SlideDrop.kt b/TMessagesProj/src/main/java/com/slidegram/tabs/SlideDrop.kt
+new file mode 100644
+index 00000000..bc9c6e02
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/tabs/SlideDrop.kt
+@@ -0,0 +1,386 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.tabs
++
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.LinearGradient
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.RenderEffect
++import android.graphics.RenderNode
++import android.graphics.RuntimeShader
++import android.graphics.Shader
++import android.os.Build
++import android.view.View
++import android.view.animation.AnimationUtils
++import androidx.annotation.RequiresApi
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.FileLog
++import org.telegram.messenger.LiteMode
++import org.telegram.messenger.SharedConfig
++import org.telegram.ui.ActionBar.Theme
++import kotlin.math.PI
++import kotlin.math.abs
++import kotlin.math.cos
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.sqrt
++
++/** A number pulled to [target] by a spring. */
++internal class SlideSpring {
++    var value = 0f
++    var target = 0f
++    private var speed = 0f
++
++    fun jump(to: Float) {
++        value = to
++        target = to
++        speed = 0f
++    }
++
++    fun step(seconds: Float, stiffness: Float, damping: Float) {
++        var left = seconds
++        while (left > 0f) {
++            val dt = min(left, 0.004f)
++            speed += ((target - value) * stiffness - speed * 2f * damping * sqrt(stiffness)) * dt
++            value += speed * dt
++            left -= dt
++        }
++    }
++
++    fun still(near: Float) = abs(target - value) < near && abs(speed) < near * 10f
++}
++
++/**
++ * The outline of the drop: the head runs ahead, the tail is pulled after it, a neck joins them. All of it lies on one
++ * horizontal axis. Distances are negative inside.
++ */
++internal class SlideDropShape {
++    var headX = 0f
++    var headHalf = 0f
++    var headRadius = 0f
++    var tailX = 0f
++    var tailHalf = 0f
++    var tailRadius = 0f
++    var neck = 0f
++    var blend = 0f
++
++    /** [head] and [tail] are the centers, [half] and [height] are half the size of the drop at rest. */
++    fun set(head: Float, tail: Float, half: Float, height: Float, dp: Float) {
++        val stretch = abs(head - tail) / max(half * 2f, 1f)
++        val flow = smooth(stretch / 0.85f)
++        headX = head
++        tailX = tail
++        headRadius = height * (1f - 0.05f * flow)
++        headHalf = max(headRadius, mix(half, max(height * 1.12f, half * 0.74f), flow))
++        tailRadius = height * (1f - 0.46f * flow)
++        tailHalf = max(tailRadius, mix(half, tailRadius, flow))
++        neck = height * (1f - 0.66f * flow)
++        blend = max(16f * dp * smooth((stretch - 0.12f) / 0.5f), 0.01f)
++    }
++
++    fun distance(x: Float, y: Float): Float {
++        val a = capsule(x - headX, y, headHalf, headRadius)
++        val b = capsule(x - tailX, y, tailHalf, tailRadius)
++        val along = x - x.coerceIn(min(headX, tailX), max(headX, tailX))
++        val c = sqrt(along * along + y * y) - neck
++        return soft(soft(a, c), b)
++    }
++
++    private fun capsule(x: Float, y: Float, half: Float, radius: Float): Float {
++        val q = max(abs(x) - half + radius, 0f)
++        return sqrt(q * q + y * y) - radius
++    }
++
++    private fun soft(a: Float, b: Float): Float {
++        val h = max(blend - abs(a - b), 0f)
++        return min(a, b) - h * h * 0.25f / blend
++    }
++
++    /** The same outline as a path around [y]. */
++    fun into(path: Path, y: Float) {
++        path.rewind()
++        val from = min(headX - headHalf, tailX - tailHalf)
++        val to = max(headX + headHalf, tailX + tailHalf)
++        val start = edge(from + min(headRadius, tailRadius), 0f, -1f, 0f)
++        val end = edge(to - min(headRadius, tailRadius), 0f, 1f, 0f)
++        val left = from + min(headRadius, tailRadius) - start
++        val right = to - min(headRadius, tailRadius) + end
++        path.moveTo(left, y)
++        for (i in 1 until STEPS) {
++            val x = (left + right) / 2f - (right - left) / 2f * cos(PI.toFloat() * i / STEPS)
++            tops[i] = edge(x, 0f, 0f, 1f)
++            path.lineTo(x, y - tops[i])
++        }
++        path.lineTo(right, y)
++        for (i in STEPS - 1 downTo 1) {
++            val x = (left + right) / 2f - (right - left) / 2f * cos(PI.toFloat() * i / STEPS)
++            path.lineTo(x, y + tops[i])
++        }
++        path.close()
++    }
++
++    private val tops = FloatArray(STEPS)
++
++    /** How far the edge is from a point inside, going the given way. */
++    private fun edge(x: Float, y: Float, dx: Float, dy: Float): Float {
++        var near = 0f
++        var far = (headRadius + tailRadius) * 2f
++        repeat(14) {
++            val middle = (near + far) / 2f
++            if (distance(x + dx * middle, y + dy * middle) < 0f) near = middle else far = middle
++        }
++        return near
++    }
++
++    companion object {
++        private const val STEPS = 72
++
++        fun smooth(t: Float): Float {
++            val x = t.coerceIn(0f, 1f)
++            return x * x * (3f - 2f * x)
++        }
++
++        fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
++    }
++}
++
++/**
++ * The selection of the bottom bar as a drop of glass: it rises, flows from one tab to another, bends what is under it and
++ * lies down as the usual pale spot.
++ */
++class SlideDrop(private val view: View) {
++
++    fun interface Tabs {
++        fun draw(canvas: Canvas)
++    }
++
++    /** Where the drop belongs now; [held] while a finger leads it. */
++    @JvmField var x = 0f
++    @JvmField var y = 0f
++    @JvmField var halfWidth = 0f
++    @JvmField var halfHeight = 0f
++    @JvmField var held = false
++    /** A finger is on the tab with the drop. */
++    @JvmField var pressed = false
++    @JvmField var color = 0
++
++    private val head = SlideSpring()
++    private val tail = SlideSpring()
++    private val size = SlideSpring()
++    private val lift = SlideSpring()
++    private val shape = SlideDropShape()
++    private var placed = false
++    private var time = 0L
++
++    private val dp = AndroidUtilities.dpf2(1f)
++    private var glass: SlideDropGlass? = null
++    private val path by lazy(LazyThreadSafetyMode.NONE) { Path() }
++    private val fill by lazy(LazyThreadSafetyMode.NONE) { Paint(Paint.ANTI_ALIAS_FLAG) }
++    private val line by lazy(LazyThreadSafetyMode.NONE) { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE } }
++
++    /** The next time the drop is at its place at once. */
++    fun jump() {
++        placed = false
++        view.invalidate()
++    }
++
++    fun draw(canvas: Canvas, tabs: Tabs) {
++        if (halfWidth <= 0f || halfHeight <= 0f) {
++            placed = false
++            tabs.draw(canvas)
++            return
++        }
++        val moving = step(AnimationUtils.currentAnimationTimeMillis())
++        measure()
++        val up = lift.value.coerceIn(0f, 1f)
++        if (moving && canvas.isHardwareAccelerated && Build.VERSION.SDK_INT >= 33 && !LiteMode.isPowerSaverApplied() && SlideDropGlass.works) {
++            val glass = glass ?: SlideDropGlass().also { glass = it }
++            glass.set(shape, y, up, color, dp)
++            glass.draw(canvas, view.width, view.height, tabs)
++        } else {
++            paint(canvas, up)
++            tabs.draw(canvas)
++        }
++        if (moving) {
++            view.postInvalidateOnAnimation()
++        }
++    }
++
++    /** Whether the drop is still on its way. */
++    internal fun step(now: Long): Boolean {
++        if (!placed || !SharedConfig.animationsEnabled()) {
++            placed = true
++            head.jump(x)
++            tail.jump(x)
++            size.jump(halfWidth)
++            lift.jump(0f)
++            time = 0L
++            return false
++        }
++        head.target = x
++        tail.target = x
++        size.target = halfWidth
++        val away = abs(x - head.value) > 3f * dp || abs(head.value - tail.value) > 3f * dp
++        lift.target = if (held || away) 1f else if (pressed) 0.55f else 0f
++        if (lift.target == 0f && head.still(0.3f) && tail.still(0.3f) && size.still(0.3f) && lift.still(0.004f)) {
++            head.jump(x)
++            tail.jump(x)
++            size.jump(halfWidth)
++            lift.jump(0f)
++            time = 0L
++            return false
++        }
++        val seconds = if (time == 0L) 0.008f else (now - time).coerceIn(0L, 40L) / 1000f
++        time = now
++        if (held) {
++            head.step(seconds, 1500f, 0.95f)
++            tail.step(seconds, 260f, 0.85f)
++        } else {
++            head.step(seconds, 560f, 0.80f)
++            tail.step(seconds, 135f, 0.82f)
++        }
++        size.step(seconds, 420f, 1f)
++        lift.step(seconds, if (lift.target > lift.value) 420f else 210f, 0.62f)
++        return true
++    }
++
++    internal fun measure(): SlideDropShape {
++        val grow = lift.value.coerceIn(-0.2f, 1.15f) * halfHeight
++        shape.set(head.value, tail.value, size.value + grow * 0.30f, halfHeight + grow * 0.27f, dp)
++        return shape
++    }
++
++    internal val up get() = lift.value.coerceIn(0f, 1f)
++
++    /** Without the glass: the same outline, a spot with a bright rim. */
++    internal fun paint(canvas: Canvas, up: Float) {
++        shape.into(path, y)
++        fill.color = Theme.multAlpha(color, 1f - 0.35f * up)
++        canvas.drawPath(path, fill)
++        if (up > 0f) {
++            val r = shape.headRadius
++            line.strokeWidth = dp
++            line.shader = LinearGradient(0f, y - r, 0f, y + r, intArrayOf(0xB0FFFFFF.toInt(), 0x24000000, 0x24000000, 0x70FFFFFF), floatArrayOf(0f, 0.3f, 0.75f, 1f), Shader.TileMode.CLAMP)
++            line.alpha = (255 * up).toInt()
++            canvas.drawPath(path, line)
++        }
++    }
++}
++
++/** The tabs seen through the drop, computed pixel by pixel. */
++@RequiresApi(Build.VERSION_CODES.TIRAMISU)
++internal class SlideDropGlass {
++
++    private val node = RenderNode("SlideDrop")
++    val shader = RuntimeShader(CODE)
++
++    fun set(drop: SlideDropShape, y: Float, up: Float, color: Int, dp: Float) {
++        val s = shader
++        s.setFloatUniform("head", drop.headX, drop.headHalf, drop.headRadius, y)
++        s.setFloatUniform("tail", drop.tailX, drop.tailHalf, drop.tailRadius, drop.neck)
++        s.setFloatUniform("lens", min(drop.headRadius * 0.36f, drop.neck * 0.95f), 9f * dp * up, 0.16f, 1f + 0.14f * up)
++        s.setFloatUniform("look", up, drop.blend, dp)
++        s.setFloatUniform("spot", Color.red(color) / 255f, Color.green(color) / 255f, Color.blue(color) / 255f, Color.alpha(color) / 255f)
++    }
++
++    fun draw(canvas: Canvas, width: Int, height: Int, tabs: SlideDrop.Tabs) {
++        node.setPosition(0, 0, width, height)
++        val inner = node.beginRecording(width, height)
++        try {
++            tabs.draw(inner)
++        } finally {
++            node.endRecording()
++        }
++        node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "img"))
++        canvas.drawRenderNode(node)
++    }
++
++    companion object {
++        /** If some phone does not take the code, the drop is drawn there as on older systems. */
++        val works: Boolean by lazy {
++            try {
++                RuntimeShader(CODE)
++                true
++            } catch (e: Throwable) {
++                FileLog.e(e)
++                false
++            }
++        }
++
++        const val CODE = """
++uniform shader img;
++uniform float4 head;
++uniform float4 tail;
++uniform float4 lens;
++uniform float3 look;
++uniform float4 spot;
++
++float capsule(float2 p, float3 c) {
++    return length(float2(max(abs(p.x - c.x) - c.y + c.z, 0.0), p.y)) - c.z;
++}
++
++float soft(float a, float b) {
++    float h = max(look.y - abs(a - b), 0.0);
++    return min(a, b) - h * h * 0.25 / look.y;
++}
++
++float2 axis(float2 p) {
++    return float2(clamp(p.x, min(head.x, tail.x), max(head.x, tail.x)), 0.0);
++}
++
++float drop(float2 p) {
++    return soft(soft(capsule(p, head.xyz), length(p - axis(p)) - tail.w), capsule(p, tail.xyz));
++}
++
++half4 main(float2 at) {
++    float2 p = at - float2(0.0, head.w);
++    float up = look.x;
++    float dp = look.z;
++    half4 under = img.eval(at);
++    float d = drop(p);
++    if (d > 12.0 * dp) {
++        return under;
++    }
++    float shade = up * 0.20 * exp(-max(drop(p - float2(0.0, 1.5 * dp)), 0.0) / (2.6 * dp));
++    float4 outside = float4(under) + float4(0.0, 0.0, 0.0, shade) * (1.0 - under.a);
++    if (d > 1.0) {
++        return half4(outside);
++    }
++
++    float2 n = float2(drop(p + float2(1.0, 0.0)) - d, drop(p + float2(0.0, 1.0)) - d);
++    n /= max(length(n), 0.001);
++    float t = clamp(1.0 + d / lens.x, 0.0, 1.0);
++    float slope = 1.0 - sqrt(max(1.0 - t * t, 0.0));
++
++    // the middle of the drop magnifies, its edge throws the picture inside and parts the colours
++    float2 c = axis(p);
++    float2 seen = c + (p - c) / lens.w + float2(0.0, head.w);
++    float2 shift = n * lens.y * slope;
++    half4 green = img.eval(seen - shift);
++    half4 red = img.eval(seen - shift * (1.0 - lens.z));
++    half4 blue = img.eval(seen - shift * (1.0 + lens.z));
++    float whole = (red.a + green.a + blue.a) / 3.0;
++    float4 icon = float4(min(float3(red.r, green.g, blue.b), whole), whole);
++
++    float4 body = float4(spot.rgb, 1.0) * spot.a * (1.0 - 0.45 * up);
++    float sheen = up * (0.16 + 0.14 * clamp(-p.y / head.z, -1.0, 1.0));
++    body += float4(sheen) * (1.0 - body.a);
++    float4 col = icon + body * (1.0 - icon.a);
++
++    // light falls from the upper left: it catches that edge and, through the glass, the opposite one
++    float facing = dot(n, float2(-0.45, -0.893));
++    float glint = pow(abs(facing), 3.0);
++    float line = 1.0 - smoothstep(0.35, 1.4, abs(d / dp + 0.7));
++    col = mix(col, float4(0.0, 0.0, 0.0, 1.0), up * (0.05 * t * t + 0.05 * t * t * max(-facing, 0.0) + 0.16 * line * (1.0 - glint)));
++    col = mix(col, float4(1.0), up * (0.16 * t * t * max(facing, 0.0) + line * (0.12 + 0.78 * glint)));
++
++    return half4(mix(outside, col, clamp(0.5 - d, 0.0, 1.0)));
++}
++"""
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt
@@ -21759,6 +22158,76 @@ index bcc8ecb7..05ad8082 100644
      private boolean captured;
  
      @Override
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/glass/GlassTabView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/glass/GlassTabView.java
+index 274bc612..dfdd7216 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/glass/GlassTabView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/glass/GlassTabView.java
+@@ -184,6 +184,33 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
+         invalidate();
+     }
+ 
++    /** The bar itself draws the selection, see {@link com.slidegram.tabs.SlideDrop}. */
++    private boolean slideDrop;
++
++    public void setSlideDrop(boolean slideDrop) {
++        this.slideDrop = slideDrop;
++        invalidate();
++    }
++
++    /** How much of the selection a swipe between the pages gives to this tab, negative without a swipe. */
++    public float getSlideShare() {
++        return hasGestureSelectedOverride ? gestureSelectedOverride : -1f;
++    }
++
++    /** The place of the selection in this tab. */
++    public void getSlideBounds(RectF bounds) {
++        final float viewWidth = hasVisualWidth ? visualWidth : getWidth();
++        if (useMainTabSelectedIndicator) {
++            MainTabsUiHelper.setMainTabSelectedIndicatorBounds(bounds, viewWidth, getHeight(), 1f);
++        } else {
++            bounds.set(0, 0, viewWidth, getHeight());
++        }
++    }
++
++    public int getSlideColor() {
++        return useMainTabSelectedIndicator ? MainTabsUiHelper.getMainTabSelectedIndicatorColor(colorSelected, 1f) : Theme.multAlpha(colorSelected, 0.09f);
++    }
++
+     public void setSkipDrawSelector(boolean skipDrawSelector) {
+         if (this.skipDrawSelector != skipDrawSelector) {
+             this.skipDrawSelector = skipDrawSelector;
+@@ -196,7 +223,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
+         final float viewWidth = hasVisualWidth ? visualWidth : getWidth();
+         final float selectedFactor = hasGestureSelectedOverride ? gestureSelectedOverride : isSelectedAnimator.getFloatValue();
+         final float indicatorFactor = useMainTabSelectedIndicator ? indicatorSizeProgress : selectedFactor;
+-        if (indicatorFactor > 0 && !skipDrawSelector) {
++        if (indicatorFactor > 0 && !skipDrawSelector && !slideDrop) {
+             final float scale;
+             if (useMainTabSelectedIndicator) {
+                 paintCounterBackground.setColor(MainTabsUiHelper.getMainTabSelectedIndicatorColor(colorSelected, MathUtils.clamp(indicatorFactor, 0, 1)));
+@@ -288,9 +315,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
+ 
+     @Override
+     public void drawScrim(Canvas canvas, float progress) {
++        final boolean drop = slideDrop;
++        slideDrop = false;
+         drawingScrim = useMainTabSelectedIndicator;
+         draw(canvas);
+         drawingScrim = false;
++        slideDrop = drop;
+     }
+ 
+     @Override
+@@ -335,6 +365,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
+             isSelectedAnimator.setValue(selected, animated);
+         }
+         checkPlayAnimation(animated);
++        if (slideDrop && getParent() instanceof MainTabsLayout) {
++            ((MainTabsLayout) getParent()).onSlideSelected(animated);
++        }
+ 
+         textView.setTypeface(useMainTabSelectedIndicator || !selected
+                 ? AndroidUtilities.bold()
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 index 6bcf21aa..f8d33692 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
@@ -22429,6 +22898,165 @@ index 7a1aa408..a89bf3a0 100644
          PipCoordinator.getInstance().onActivityResume(this);
          if (onResumeStaticCallback != null) {
              onResumeStaticCallback.run();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
+index 466f8ab2..48d5c67b 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
+@@ -514,6 +514,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+             tabsView.addView(tabs[index]);
+             tabsView.setViewVisible(tabs[index], true, false);
+         }
++        tabsView.setSlideDrop(ExteraConfig.getSlideLiquidTabs());
+         checkUi_contactsOrFeedTabVisible(false);
+         checkUi_callTabVisible(getUserConfig().showCallsTab, false);
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/MainTabsLayout.java
+index d7fcf224..bc3c0520 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsLayout.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/MainTabsLayout.java
+@@ -7,6 +7,7 @@ import android.annotation.SuppressLint;
+ import android.content.Context;
+ import android.graphics.Canvas;
+ import android.graphics.Paint;
++import android.graphics.RectF;
+ import android.view.HapticFeedbackConstants;
+ import android.view.MotionEvent;
+ import android.view.View;
+@@ -20,6 +21,8 @@ import androidx.dynamicanimation.animation.FloatPropertyCompat;
+ import androidx.dynamicanimation.animation.SpringAnimation;
+ import androidx.dynamicanimation.animation.SpringForce;
+ 
++import com.slidegram.tabs.SlideDrop;
++
+ import android.util.Log;
+ 
+ import org.telegram.messenger.AndroidUtilities;
+@@ -313,6 +316,9 @@ public class MainTabsLayout extends AnimatedLinearLayout {
+     protected void onItemsChanged() {
+         super.onItemsChanged();
+         checkVisualWidth();
++        if (slideDrop != null) {
++            invalidate();
++        }
+     }
+ 
+     private void checkVisualWidth() {
+@@ -382,8 +388,86 @@ public class MainTabsLayout extends AnimatedLinearLayout {
+ 
+ 
+ 
++    /** The selection flowing between the tabs; null when every tab shows its own. */
++    @Nullable
++    private SlideDrop slideDrop;
++    private final RectF slideRect = new RectF();
++    private final SlideDrop.Tabs slideTabs = super::dispatchDraw;
++
++    /** After the tabs are added. */
++    public void setSlideDrop(boolean enabled) {
++        slideDrop = enabled ? new SlideDrop(this) : null;
++        for (int a = 0, N = getChildCount(); a < N; a++) {
++            if (getChildAt(a) instanceof GlassTabView) {
++                ((GlassTabView) getChildAt(a)).setSlideDrop(enabled);
++            }
++        }
++        invalidate();
++    }
++
++    public void onSlideSelected(boolean animated) {
++        if (slideDrop == null) {
++            return;
++        }
++        if (animated) {
++            invalidate();
++        } else {
++            slideDrop.jump();
++        }
++    }
++
++    /** Where the drop belongs: under the finger, between two pages being swiped or on the selected tab. */
++    private void updateSlideDrop(SlideDrop drop) {
++        float x = 0, half = 0, share = 0;
++        GlassTabView home = null;
++        for (int a = 0, N = getChildCount(); a < N; a++) {
++            final View child = getChildAt(a);
++            if (!(child instanceof GlassTabView) || child.getVisibility() != View.VISIBLE || !isViewVisible(child)) {
++                continue;
++            }
++            final GlassTabView tab = (GlassTabView) child;
++            if (home == null || tab.isTabSelected()) {
++                home = tab;
++            }
++            final float part = tab.getSlideShare();
++            if (part > 0) {
++                tab.getSlideBounds(slideRect);
++                x += (tab.getX() + slideRect.centerX()) * part;
++                half += slideRect.width() / 2f * part;
++                share += part;
++            }
++        }
++        if (home == null) {
++            drop.halfWidth = 0;
++            return;
++        }
++        home.getSlideBounds(slideRect);
++        drop.y = home.getTop() + slideRect.centerY();
++        drop.halfHeight = slideRect.height() / 2f;
++        drop.color = home.getSlideColor();
++        drop.held = true;
++        if (isInLongPress) {
++            drop.x = animatedLongSelectedViewCenterX;
++            drop.halfWidth = getInterpolatedWidthByX(drop.x, this) / 2f;
++        } else if (share > 0.01f) {
++            drop.x = x / share;
++            drop.halfWidth = half / share;
++        } else {
++            drop.x = home.getX() + slideRect.centerX();
++            drop.halfWidth = slideRect.width() / 2f;
++            drop.held = false;
++        }
++    }
++
+     @Override
+     protected void dispatchDraw(@NonNull Canvas canvas) {
++        if (slideDrop != null) {
++            updateSlideDrop(slideDrop);
++            slideDrop.draw(canvas, slideTabs);
++            drawTopDivider(canvas);
++            return;
++        }
++
+         if (drawCustomSelector) {
+             final float x = animatedLongSelectedViewCenterX + animatedLongSelectedViewOffsetX;
+             final float sWidth = getInterpolatedWidthByX(x, this);
+@@ -396,7 +480,10 @@ public class MainTabsLayout extends AnimatedLinearLayout {
+         }
+ 
+         super.dispatchDraw(canvas);
++        drawTopDivider(canvas);
++    }
+ 
++    private void drawTopDivider(Canvas canvas) {
+         if (drawTopDivider) {
+             dividerPaint.setColor(Theme.getDividerColor(resourcesProvider));
+             canvas.drawLine(0, 1, getMeasuredWidth(), 1, dividerPaint);
+@@ -683,6 +770,17 @@ public class MainTabsLayout extends AnimatedLinearLayout {
+ 
+     @Override
+     public boolean dispatchTouchEvent(MotionEvent ev) {
++        if (slideDrop != null) {
++            final int action = ev.getActionMasked();
++            if (action == MotionEvent.ACTION_DOWN) {
++                final View under = findChildUnder(this, ev.getX(), ev.getY());
++                slideDrop.pressed = under instanceof GlassTabView && ((GlassTabView) under).isTabSelected();
++                invalidate();
++            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
++                slideDrop.pressed = false;
++                invalidate();
++            }
++        }
+         // extera
+         if (swipeSelectionEnabled) {
+             final int action = ev.getActionMasked();
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java
 index 115c4ba1..b52aa210 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java
@@ -26098,7 +26726,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..a25a5266 100644
+index 9107df3f..d2f4839c 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -26119,7 +26747,7 @@ index 9107df3f..a25a5266 100644
      <string name="BottomNavigationBarMode">Нижняя панель навигации</string>
      <string name="BottomNavigationModeShow">Показывать</string>
      <string name="BottomNavigationModeHide">Скрывать</string>
-@@ -1414,4 +1416,252 @@
+@@ -1414,4 +1416,254 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -26325,6 +26953,8 @@ index 9107df3f..a25a5266 100644
 +    <string name="SlideCleanRemoved">Убрано чатов: %1$d</string>
 +    <string name="SlideCleanArchived">Чатов в архиве: %1$d</string>
 +    <string name="SlideCleanFailed">Не получилось: %1$d</string>
++    <string name="SlideLiquidTabs">Жидкая нижняя панель</string>
++    <string name="SlideLiquidTabsInfo">Выделение перетекает между вкладками, как капля стекла, и увеличивает то, что под ним.</string>
 +    <string name="SlideFocus">Фокус на сообщении</string>
 +    <string name="SlideFocusInfo">Пока открыто меню сообщения, всё вокруг размыто, а само сообщение чуть ближе.</string>
 +    <string name="SlideMaterial">Материал сообщений</string>
@@ -26386,7 +27016,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..b00dbd99 100644
+index 3c57d0cd..184a6278 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -26409,7 +27039,7 @@ index 3c57d0cd..b00dbd99 100644
      <string name="BottomNavigationBarMode">Bottom Navigation Bar</string>
      <string name="BottomNavigationModeShow">Show</string>
      <string name="BottomNavigationModeHide">Hide</string>
-@@ -1460,4 +1462,252 @@
+@@ -1460,4 +1462,254 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -26615,6 +27245,8 @@ index 3c57d0cd..b00dbd99 100644
 +    <string name="SlideCleanRemoved">Chats removed: %1$d</string>
 +    <string name="SlideCleanArchived">Chats archived: %1$d</string>
 +    <string name="SlideCleanFailed">Failed: %1$d</string>
++    <string name="SlideLiquidTabs">Liquid Bottom Bar</string>
++    <string name="SlideLiquidTabsInfo">The selection flows between the tabs like a drop of glass and magnifies what is under it.</string>
 +    <string name="SlideFocus">Focus on the Message</string>
 +    <string name="SlideFocusInfo">While the message menu is open, everything around the message is blurred and the message comes a little closer.</string>
 +    <string name="SlideMaterial">Message material</string>
