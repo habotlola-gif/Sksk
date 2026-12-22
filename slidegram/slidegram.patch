@@ -12420,10 +12420,10 @@ index 00000000..e5a5442d
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlidePreview.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlidePreview.kt
 new file mode 100644
-index 00000000..ad3dc7cd
+index 00000000..2e7f934d
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlidePreview.kt
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,216 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -12437,6 +12437,7 @@ index 00000000..ad3dc7cd
 +import android.graphics.LinearGradient
 +import android.graphics.Paint
 +import android.graphics.Path
++import android.graphics.Rect
 +import android.graphics.RectF
 +import android.graphics.Shader
 +import android.view.MotionEvent
@@ -12503,6 +12504,10 @@ index 00000000..ad3dc7cd
 +    private val clip = Path()
 +    private val phone = RectF()
 +    private val picture = RectF()
++    private val bar = Rect()
++    private val barOutline = Path()
++    private val barFill = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val tap = SlideTap(this, .5f)
 +    private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dpf2(1f) }
 +
 +    private var lastX = 0f
@@ -12520,6 +12525,10 @@ index 00000000..ad3dc7cd
 +        phone.set((width - w) / 2, dpf2(16f), (width + w) / 2, dpf2(16f) + h)
 +        clip.rewind()
 +        clip.addRoundRect(phone, dpf2(22f), dpf2(22f), Path.Direction.CW)
++        val edge = dpf2(8f)
++        bar.set((phone.left + edge).toInt(), (phone.bottom - edge - dpf2(25f)).toInt(), (phone.right - edge).toInt(), (phone.bottom - edge).toInt())
++        barOutline.rewind()
++        barOutline.addRoundRect(RectF(bar), bar.height() / 2f, bar.height() / 2f, Path.Direction.CW)
 +        bubbles.area(spec, phone.left, phone.centerY(), phone.right, phone.bottom)
 +        setMeasuredDimension(width, (phone.bottom + dpf2(16f)).toInt())
 +    }
@@ -12539,7 +12548,8 @@ index 00000000..ad3dc7cd
 +
 +        val m = dpf2(9f)
 +        val l = phone.left + m; val r = phone.right - m
-+        var y = phone.bottom - m
++        field(canvas)
++        var y = bar.top - dpf2(7f)
 +        fun message(share: Float, tall: Float, mine: Boolean, lines: Int) {
 +            y -= dpf2(tall)
 +            val bw = w * share
@@ -12557,8 +12567,23 @@ index 00000000..ad3dc7cd
 +        SlideThemes.scheduleFrame(this, scene)
 +    }
 +
++    /** The message field, to see what it does when it is touched. */
++    private fun field(canvas: Canvas) {
++        barFill.color = spec.surface
++        canvas.drawPath(barOutline, barFill)
++        tap.draw(canvas, barOutline, bar)
++        barFill.color = if (spec.dark) 0x66FFFFFF else 0x66000000
++        val y = bar.exactCenterY(); val r = dpf2(1.75f); val x = bar.left + dpf2(12f)
++        canvas.drawRoundRect(x, y - r, x + bar.width() * .34f, y + r, r, r, barFill)
++        canvas.drawCircle(bar.right - dpf2(13f), y, dpf2(5f), barFill)
++    }
++
++    /** As if a finger touched the field. */
++    fun playTap() = tap.play(spec, bar.width() * .3f, bar.height() * .5f)
++
 +    @SuppressLint("ClickableViewAccessibility")
 +    override fun onTouchEvent(e: MotionEvent): Boolean {
++        if (e.actionMasked == MotionEvent.ACTION_DOWN && bar.contains(e.x.toInt(), e.y.toInt())) tap.play(spec, e.x - bar.left, e.y - bar.top)
 +        val scene = spec.scene() as? PictureScene ?: return super.onTouchEvent(e)
 +        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
 +            held = scene.isReady && phone.contains(e.x, e.y)
@@ -12615,12 +12640,265 @@ index 00000000..ad3dc7cd
 +        invalidate()
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideTap.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideTap.kt
+new file mode 100644
+index 00000000..e9d51393
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideTap.kt
+@@ -0,0 +1,247 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes
++
++import android.animation.ValueAnimator
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.LinearGradient
++import android.graphics.Matrix
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.Rect
++import android.graphics.Shader
++import android.graphics.SweepGradient
++import android.os.Build
++import android.view.View
++import android.view.ViewGroup
++import android.view.animation.AnimationUtils
++import android.widget.EditText
++import com.slidegram.themes.scene.SlideScene
++import org.telegram.messenger.AndroidUtilities.dpf2
++import org.telegram.messenger.LiteMode
++import kotlin.math.cos
++import kotlin.math.floor
++import kotlin.math.pow
++import kotlin.math.sin
++
++/**
++ * What the message field answers to a touch, inside its own outline and under the text: rings that run from the finger
++ * and break up, like from a stone thrown into a pond, or a line of light that crosses it once.
++ */
++class SlideTap @JvmOverloads constructor(private val view: View, private val scale: Float = 1f) {
++
++    private class Drop {
++        var kind = NONE
++        var x = 0f
++        var y = 0f
++        var age = 0f
++        var last = 0L
++        var spec: SlideThemes.Spec? = null
++    }
++
++    /** A second touch does not cut the first one short. */
++    private val drops = Array(3) { Drop() }
++    private var next = 0
++
++    private val even = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
++    private val broken = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
++    private val band = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
++    private val matrix = Matrix()
++    private var pieces: Shader? = null
++    private var light: Shader? = null
++    private var colored = 0
++
++    /** A touch of the [bar], in the coordinates of the view that draws it. Only the field itself answers, not the buttons. */
++    fun touch(x: Float, y: Float, bar: Rect, content: ViewGroup) {
++        val spec = SlideThemes.current() ?: return
++        if (spec.tune.tap == NONE || !bar.contains(x.toInt(), y.toInt())) return
++        if (under(content, x - content.left - content.translationX, y - content.top - content.translationY) != true) return
++        play(spec, x - bar.left, y - bar.top)
++    }
++
++    /** [x] and [y] are counted from the corner of the bar: it rides up with the keyboard, and the rings with it. */
++    fun play(spec: SlideThemes.Spec, x: Float, y: Float) {
++        if (spec.tune.tap == NONE || LiteMode.isPowerSaverApplied()) return
++        if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return
++        val drop = drops[next]
++        next = (next + 1) % drops.size
++        drop.kind = spec.tune.tap
++        drop.spec = spec
++        drop.x = x; drop.y = y
++        drop.age = 0f; drop.last = 0L
++        view.invalidate()
++    }
++
++    /** True for the text field, false for something else that takes the touch, null for nothing at all. */
++    private fun under(group: ViewGroup, x: Float, y: Float): Boolean? {
++        for (i in group.childCount - 1 downTo 0) {
++            val child = group.getChildAt(i)
++            if (child.visibility != View.VISIBLE || child.alpha == 0f) continue
++            val cx = x + group.scrollX - child.left - child.translationX
++            val cy = y + group.scrollY - child.top - child.translationY
++            if (cx < 0 || cy < 0 || cx >= child.width || cy >= child.height) continue
++            if (child is EditText) return true
++            if (child is ViewGroup) under(child, cx, cy)?.let { return it }
++            if (child.isClickable) return false
++        }
++        return null
++    }
++
++    @JvmOverloads
++    fun draw(canvas: Canvas, outline: Path, bar: Rect, alpha: Float = 1f) {
++        var alive = false
++        val now = AnimationUtils.currentAnimationTimeMillis()
++        for (drop in drops) {
++            val spec = drop.spec ?: continue
++            // counted from the first frame, and a long one does not swallow the start: the keyboard opens right now
++            if (drop.last != 0L) drop.age += (now - drop.last).coerceIn(0, 50) / 1000f
++            drop.last = now
++            if (drop.age >= if (drop.kind == GLINT) GLINT_TIME else LIFE + GAP * (STRENGTH.size - 1)) {
++                drop.spec = null
++                continue
++            }
++            alive = true
++            color(spec)
++            canvas.save()
++            canvas.clipPath(outline)
++            if (drop.kind == GLINT) glint(canvas, outline, bar, drop.age / GLINT_TIME, alpha)
++            else rings(canvas, bar.left + drop.x, bar.top + drop.y, drop.age, spec.dark, alpha)
++            canvas.restore()
++        }
++        if (alive) view.postInvalidateOnAnimation()
++    }
++
++    private fun color(spec: SlideThemes.Spec) {
++        val color = if (spec.dark) SlideScene.mix(spec.accent, Color.WHITE, .4f) else spec.accent
++        if (color == colored && pieces != null) return
++        colored = color
++        val clear = color and 0xFFFFFF
++        // pieces of uneven length and strength; the ends meet
++        pieces = SweepGradient(0f, 0f, IntArray(PIECES + 1) {
++            val i = it % PIECES
++            val v = smooth(.5f + .9f * sin(i * 1.7f + 1.9f * sin(i * .83f)))
++            clear or ((v * 255).toInt() shl 24)
++        }, null)
++        light = LinearGradient(-1f, 0f, 1f, 0f,
++            intArrayOf(clear, clear or (0x30 shl 24), clear or (0xFF shl 24), clear or (0x30 shl 24), clear),
++            floatArrayOf(0f, .36f, .5f, .64f, 1f), Shader.TileMode.CLAMP)
++        broken.shader = pieces
++        rim.shader = light
++    }
++
++    private fun rings(canvas: Canvas, x: Float, y: Float, age: Float, dark: Boolean, alpha: Float) {
++        for (i in STRENGTH.indices) {
++            val u = (age - GAP * i) / LIFE
++            if (u <= 0f || u >= 1f) continue
++            val radius = reach(u)
++            val fade = STRENGTH[i] * (1f - u).pow(1.2f) * alpha
++            val wide = (dpf2(1.5f) + dpf2(3.5f) * u) * scale
++            // whole at first, then it falls to pieces
++            val apart = smooth((u - .1f) / .38f)
++            if (apart < 1f) {
++                // the hollow behind the crest
++                even.color = if (dark) Color.BLACK else Color.WHITE
++                wave(canvas, even, x, y, radius - wide * 2.4f, wide, fade * .6f * (1f - apart))
++                even.color = colored
++                wave(canvas, even, x, y, radius, wide, fade * 1.15f * (1f - apart))
++            }
++            if (apart > 0f) {
++                // the pieces lag behind one another
++                val away = dpf2(9f) * scale * smooth((u - .15f) / .85f)
++                for (k in 0..1) {
++                    matrix.setRotate(i * 47f + k * 101f)
++                    matrix.postTranslate(x, y)
++                    pieces?.setLocalMatrix(matrix)
++                    wave(canvas, broken, x, y, radius - away * k, wide * .8f, fade * apart * (if (k == 0) 1.3f else .9f))
++                }
++            }
++        }
++        spray(canvas, x, y, age / LIFE, alpha)
++        // where the stone fell
++        val splash = 1f - age / .25f
++        if (splash > 0f) {
++            even.color = colored
++            wave(canvas, even, x, y, dpf2(1.5f) * scale, dpf2(2.5f) * scale, splash * .8f * alpha)
++        }
++    }
++
++    /** How far the first ring has come. */
++    private fun reach(u: Float) = dpf2(REACH) * scale * (1f - (1f - u).pow(1.6f))
++
++    private fun smooth(v: Float) = v.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
++
++    /** Small drops that come off the first ring to both sides, where the field is long enough to see them. */
++    private fun spray(canvas: Canvas, x: Float, y: Float, u: Float, alpha: Float) {
++        band.shader = null
++        for (i in 0 until DROPS) {
++            val a = random(i, 1)
++            val from = .1f + .3f * random(i, 2)
++            val v = (u - from) / (.3f + .25f * random(i, 3))
++            if (v <= 0f || v >= 1f) continue
++            val angle = (a - .5f) * 1.1f / (1f + from * 4f)
++            val way = reach(from) + dpf2(46f) * scale * (1f - (1f - v) * (1f - v)) * (.5f + random(i, 4))
++            val side = if (i % 2 == 0) 1f else -1f
++            band.color = colored
++            band.alpha = ((1f - v) * .7f * alpha * 255).toInt().coerceIn(0, 255)
++            canvas.drawCircle(x + side * way * cos(angle), y + way * sin(angle), dpf2(.7f + 1.1f * random(i, 5)) * scale * (1f - v * .5f), band)
++        }
++    }
++
++    private fun random(i: Int, k: Int): Float = (sin(i * 12.9898 + k * 78.233) * 43758.5453).let { (it - floor(it)).toFloat() }
++
++    /** A soft crest: the light falls off to both sides of it. */
++    private fun wave(canvas: Canvas, paint: Paint, x: Float, y: Float, radius: Float, width: Float, alpha: Float) {
++        for (k in SOFT_WIDTH.indices) ring(canvas, paint, x, y, radius, width * SOFT_WIDTH[k], alpha * SOFT_ALPHA[k])
++    }
++
++    private fun ring(canvas: Canvas, paint: Paint, x: Float, y: Float, radius: Float, width: Float, alpha: Float) {
++        val a = (alpha * 255).toInt().coerceIn(0, 255)
++        if (a == 0 || radius <= 0f) return
++        paint.alpha = a
++        paint.strokeWidth = width
++        canvas.drawCircle(x, y, radius, paint)
++    }
++
++    private fun glint(canvas: Canvas, outline: Path, bar: Rect, t: Float, alpha: Float) {
++        val half = dpf2(34f) * scale
++        val lean = Math.toRadians(20.0).toFloat()
++        val over = half + bar.height() * sin(lean)
++        val u = t * t * (3 - 2 * t)
++        val x = bar.left - over + (bar.width() + over * 2) * u
++        matrix.setScale(half * cos(lean), 1f)
++        matrix.postRotate(20f)
++        matrix.postTranslate(x, bar.exactCenterY())
++        light?.setLocalMatrix(matrix)
++        // it comes up out of nothing and goes out at the end, not at the edges only
++        val fade = (sin(Math.PI * t).toFloat() * 1.6f).coerceAtMost(1f) * alpha
++        band.shader = light
++        band.color = Color.BLACK
++        band.alpha = (fade * 105).toInt()
++        canvas.drawRect(bar, band)
++        // the glass edge catches more of the light
++        rim.alpha = (fade * 255).toInt()
++        rim.strokeWidth = dpf2(2.4f) * scale
++        canvas.drawPath(outline, rim)
++    }
++
++    companion object {
++        const val NONE = 0
++        const val RINGS = 1
++        const val GLINT = 2
++
++        private const val LIFE = 1.15f
++        private const val GAP = .13f
++        private const val GLINT_TIME = .75f
++        private const val REACH = 260f
++        private const val PIECES = 150
++        private const val DROPS = 22
++        private val SOFT_WIDTH = floatArrayOf(1f, 2f, 3.2f, 4.6f, 6.2f)
++        private val SOFT_ALPHA = floatArrayOf(.42f, .2f, .12f, .07f, .04f)
++        private val STRENGTH = floatArrayOf(1f, .62f, .38f)
++    }
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemeActivity.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemeActivity.kt
 new file mode 100644
-index 00000000..e37d58a3
+index 00000000..bb40d463
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemeActivity.kt
-@@ -0,0 +1,261 @@
+@@ -0,0 +1,270 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -12740,6 +13018,15 @@ index 00000000..e37d58a3
 +            })
 +            items.add(UItem.asShadow(getString(R.string.SlideTuneColorInfo)))
 +        }
++
++        items.add(UItem.asHeader(getString(R.string.SlideTuneTap)))
++        items.add(UItem.asSlideView(206, arrayOf(getString(R.string.SlideTuneNone), getString(R.string.SlideTuneTapRings), getString(R.string.SlideTuneTapGlint)), tune.tap) {
++            if (tune.tap != it) {
++                change { tap = it }
++                preview?.playTap()
++            }
++        })
++        items.add(UItem.asShadow(getString(R.string.SlideTuneTapInfo)))
 +
 +        items.add(UItem.asButton(Item.RESET.ordinal + 1, R.drawable.msg_reset, getString(R.string.SlideTuneReset)))
 +        if (own != null) items.add(UItem.asButton(Item.DELETE.ordinal + 1, R.drawable.msg_delete, getString(R.string.SlideTuneDelete)).red())
@@ -13561,10 +13848,10 @@ index 00000000..cd99baea
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideTunes.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideTunes.kt
 new file mode 100644
-index 00000000..536ed479
+index 00000000..6c1111ba
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideTunes.kt
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,58 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -13598,6 +13885,7 @@ index 00000000..536ed479
 +                tune.focusX = get("x", .5f, 0f, 1f)
 +                tune.focusY = get("y", .5f, 0f, 1f)
 +                tune.zoom = get("zoom", 1f, 1f, 3f)
++                tune.tap = o.optInt("tap", SlideTap.RINGS).coerceIn(SlideTap.NONE, SlideTap.GLINT)
 +            } catch (_: Exception) {
 +            }
 +        }
@@ -13612,7 +13900,7 @@ index 00000000..536ed479
 +        val o = JSONObject()
 +        o.put("speed", tune.speed.toDouble()).put("mute", tune.mute.toDouble()).put("amount", tune.amount.toDouble())
 +        o.put("blur", tune.blur.toDouble()).put("gentle", tune.gentle)
-+        o.put("x", tune.focusX.toDouble()).put("y", tune.focusY.toDouble()).put("zoom", tune.zoom.toDouble())
++        o.put("x", tune.focusX.toDouble()).put("y", tune.focusY.toDouble()).put("zoom", tune.zoom.toDouble()).put("tap", tune.tap)
 +        MessagesController.getGlobalMainSettings().edit().putString(KEY + id, o.toString()).apply()
 +    }
 +
@@ -14734,10 +15022,10 @@ index 00000000..b6cdc366
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/SceneTune.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SceneTune.kt
 new file mode 100644
-index 00000000..8ec89e5f
+index 00000000..9982310e
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SceneTune.kt
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,48 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -14766,6 +15054,9 @@ index 00000000..8ec89e5f
 +    @Volatile var focusY = .5f
 +    @Volatile var zoom = 1f
 +
++    /** What the message field does when it is touched: nothing, rings or a glint (SlideTap). */
++    @Volatile var tap = 1
++
 +    /** Grows with every change, so that kept pictures know they are out of date. */
 +    @Volatile var version = 0
 +        private set
@@ -14776,12 +15067,12 @@ index 00000000..8ec89e5f
 +
 +    fun reset() {
 +        speed = 1f; mute = 0f; amount = 1f; blur = 0f; gentle = true
-+        focusX = .5f; focusY = .5f; zoom = 1f
++        focusX = .5f; focusY = .5f; zoom = 1f; tap = 1
 +        touch()
 +    }
 +
 +    val isPlain: Boolean
-+        get() = speed == 1f && mute == 0f && amount == 1f && blur == 0f && gentle && focusX == .5f && focusY == .5f && zoom == 1f
++        get() = speed == 1f && mute == 0f && amount == 1f && blur == 0f && gentle && focusX == .5f && focusY == .5f && zoom == 1f && tap == 1
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/SlideScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SlideScene.kt
 new file mode 100644
@@ -17368,6 +17659,40 @@ index e35cb5b5..891b24cd 100644
                                  takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                                  takePictureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                              } else {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/chat/ChatInputViewsContainer.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/chat/ChatInputViewsContainer.java
+index bcc8ecb7..05ad8082 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/chat/ChatInputViewsContainer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/chat/ChatInputViewsContainer.java
+@@ -284,8 +284,10 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
+         tmpRect.offset(0, blurTop + (int) bubbleInputTranlationY);
+ 
+         blurredBackgroundDrawable.setBounds(tmpRect);
+-        if (drawInputBackground)
++        if (drawInputBackground) {
+             blurredBackgroundDrawable.draw(canvas);
++            slideTap.draw(canvas, blurredBackgroundDrawable.getPath(), blurredBackgroundDrawable.getPaddedBounds(), blurredBackgroundDrawable.getAlpha() / 255f);
++        }
+ 
+         if (needDrawInAppKeyboard) {
+             underKeyboardBackgroundDrawable.draw(canvas);
+@@ -357,6 +359,17 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
+     }
+ 
+ 
++    /** Slidegram: what the message field does when it is touched. */
++    private final com.slidegram.themes.SlideTap slideTap = new com.slidegram.themes.SlideTap(this);
++
++    @Override
++    public boolean dispatchTouchEvent(MotionEvent event) {
++        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && blurredBackgroundDrawable != null) {
++            slideTap.touch(event.getX(), event.getY(), blurredBackgroundDrawable.getPaddedBounds(), inputIslandBubbleContainer);
++        }
++        return super.dispatchTouchEvent(event);
++    }
++
+     private boolean captured;
+ 
+     @Override
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 index 6bcf21aa..aa417e6f 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
@@ -17672,10 +17997,20 @@ index 1a1cc531..ce6ada09 100644
              } else {
                  final AlertDialog progressDialog = new AlertDialog(parentActivity, AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
-index 464eb899..aa4e28b4 100644
+index 464eb899..3d26e028 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
-@@ -13991,7 +13991,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
+@@ -11531,9 +11531,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
+                 if (suggestions.contains("PREMIUM_GRACE")) {
+                     graceSuggestionRow = rowCount++;
+                     graceSuggestionSectionRow = rowCount++;
+-                } else if (suggestions.contains("VALIDATE_PHONE_NUMBER")) {
+-                    phoneSuggestionRow = rowCount++;
+-                    phoneSuggestionSectionRow = rowCount++;
+                 } else if (suggestions.contains("VALIDATE_PASSWORD")) {
+                     passwordSuggestionRow = rowCount++;
+                     passwordSuggestionSectionRow = rowCount++;
+@@ -13991,7 +13988,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                      if (finished[0]) {
                          Uri uri;
                          if (Build.VERSION.SDK_INT >= 24) {
@@ -17684,7 +18019,7 @@ index 464eb899..aa4e28b4 100644
                          } else {
                              uri = Uri.fromFile(zipFile);
                          }
-@@ -14490,7 +14490,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
+@@ -14490,7 +14487,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                          if (userInfo == null) return;
                          TLRPC.TL_textWithEntities note = userInfo.note;
                          CharSequence text;
@@ -17739,10 +18074,74 @@ index 8fea0ac5..8620a1b5 100644
          ArrayList<Long> prevRowHashCodes = new ArrayList<>(rowHashCodes);
          totalCount = 0;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-index 8cc29bd8..3bada264 100644
+index 8cc29bd8..ec10fa72 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-@@ -852,7 +852,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -1,12 +1,9 @@
+ package org.telegram.ui;
+ 
+ import static org.telegram.messenger.AndroidUtilities.dp;
+-import static org.telegram.messenger.AndroidUtilities.replaceSingleTag;
+-import static org.telegram.messenger.LocaleController.formatString;
+ import static org.telegram.messenger.LocaleController.getString;
+ import static org.telegram.ui.PremiumPreviewFragment.applyNewSpan;
+ import static org.telegram.ui.PremiumPreviewFragment.applyNewSpanTimed;
+-import static org.telegram.ui.Stars.StarGiftSheet.replaceUnderstood;
+ 
+ import android.animation.Animator;
+ import android.animation.AnimatorListenerAdapter;
+@@ -37,8 +34,6 @@ import android.media.MediaCodecList;
+ import android.os.Build;
+ import android.os.Bundle;
+ import android.text.TextUtils;
+-import android.text.SpannableStringBuilder;
+-import android.text.Spanned;
+ import android.util.TypedValue;
+ import android.view.Gravity;
+ import android.view.MotionEvent;
+@@ -137,7 +132,6 @@ import org.telegram.ui.Components.ShareAlert;
+ import org.telegram.ui.Components.SizeNotifierFrameLayout;
+ import org.telegram.ui.Components.spoilers.SpoilersTextView;
+ import org.telegram.ui.Components.TextHelper;
+-import org.telegram.ui.Components.TextStyleSpan;
+ import org.telegram.ui.Components.UItem;
+ import org.telegram.ui.Components.UniversalAdapter;
+ import org.telegram.ui.Components.UniversalRecyclerView;
+@@ -811,33 +805,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+                 }
+             ));
+             items.add(UItem.asShadow(null));
+-        } else if (suggestions.contains("VALIDATE_PHONE_NUMBER") && getUserConfig().getCurrentUser() != null) {
+-            String phone = PhoneFormat.getInstance().format("+" + getUserConfig().getCurrentUser().phone);
+-            String formattedText = formatString(R.string.CheckPhoneNumber, phone);
+-            CharSequence title = formattedText;
+-            if (ExteraConfig.getHidePhoneNumber()) {
+-                int index = formattedText.indexOf(phone);
+-                if (index >= 0) {
+-                    SpannableStringBuilder builder = new SpannableStringBuilder(formattedText);
+-                    TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
+-                    run.flags |= TextStyleSpan.FLAG_STYLE_SPOILER;
+-                    builder.setSpan(new TextStyleSpan(run), index, index + phone.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+-                    title = builder;
+-                }
+-            }
+-            items.add(SuggestionCell.Factory.of(
+-                title,
+-                replaceSingleTag(getString(R.string.CheckPhoneNumberInfo), () -> {
+-                    Browser.openUrl(getContext(), getString(R.string.CheckPhoneNumberLearnMoreUrl));
+-                }),
+-                getString(R.string.CheckPhoneNumberNo), v -> {
+-                    presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANGE_PHONE_NUMBER));
+-                },
+-                replaceUnderstood(getString(R.string.CheckPhoneNumberYes2)), v -> {
+-                    getMessagesController().removeSuggestion(0, "VALIDATE_PHONE_NUMBER");
+-                }
+-            ));
+-            items.add(UItem.asShadow(null));
+         } else if (suggestions.contains("VALIDATE_PASSWORD")) {
+             items.add(SuggestionCell.Factory.of(
+                 getString(R.string.YourPasswordHeader),
+@@ -852,7 +819,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              items.add(UItem.asShadow(null));
          }
  
@@ -17756,7 +18155,7 @@ index 8cc29bd8..3bada264 100644
  
          items.add(UItem.asShadow(null));
  
-@@ -994,6 +999,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -994,6 +966,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              case -1:
                  presentSettingFragment(new MainPreferencesActivity());
                  break;
@@ -17778,7 +18177,7 @@ index 8cc29bd8..3bada264 100644
              case 1:
                  presentSettingFragment(new UserInfoActivity());
                  break;
-@@ -1281,7 +1301,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -1281,7 +1268,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              emojiStatusDrawable.setColor(Theme.getColor(Theme.key_profile_verifiedBackground, resourcesProvider));
              if (emojiStatusId != null) {
                  emojiStatusDrawable.set(emojiStatusId, false);
@@ -21027,7 +21426,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..20aebb1b 100644
+index 9107df3f..401ff2cf 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -21048,7 +21447,7 @@ index 9107df3f..20aebb1b 100644
      <string name="BottomNavigationBarMode">Нижняя панель навигации</string>
      <string name="BottomNavigationModeShow">Показывать</string>
      <string name="BottomNavigationModeHide">Скрывать</string>
-@@ -1414,4 +1416,202 @@
+@@ -1414,4 +1416,206 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -21088,6 +21487,10 @@ index 9107df3f..20aebb1b 100644
 +    <string name="SlideTuneDelete">Удалить тему</string>
 +    <string name="SlideTuneDeletePhotoAsk">Удалить эту тему? Фото в галерее останется.</string>
 +    <string name="SlideTuneDeleteVideoAsk">Удалить эту тему? Видео в галерее останется.</string>
++    <string name="SlideTuneTap">Тап по строке сообщения</string>
++    <string name="SlideTuneTapRings">Круги</string>
++    <string name="SlideTuneTapGlint">Блик</string>
++    <string name="SlideTuneTapInfo">Круги расходятся от пальца, как от камня в пруду. Блик один раз пробегает по строке. Попробуйте на строке в картинке выше.</string>
 +    <string name="SlideTuneDrops">Размер капель</string>
 +    <string name="SlideTuneMeteors">Падающие звёзды</string>
 +    <string name="SlideTunePetals">Лепестки</string>
@@ -21265,7 +21668,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..fdf7f01d 100644
+index 3c57d0cd..828832a2 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -21288,7 +21691,7 @@ index 3c57d0cd..fdf7f01d 100644
      <string name="BottomNavigationBarMode">Bottom Navigation Bar</string>
      <string name="BottomNavigationModeShow">Show</string>
      <string name="BottomNavigationModeHide">Hide</string>
-@@ -1460,4 +1462,202 @@
+@@ -1460,4 +1462,206 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -21328,6 +21731,10 @@ index 3c57d0cd..fdf7f01d 100644
 +    <string name="SlideTuneDelete">Delete theme</string>
 +    <string name="SlideTuneDeletePhotoAsk">Delete this theme? The photo stays in your gallery.</string>
 +    <string name="SlideTuneDeleteVideoAsk">Delete this theme? The video stays in your gallery.</string>
++    <string name="SlideTuneTap">Tapping the message field</string>
++    <string name="SlideTuneTapRings">Rings</string>
++    <string name="SlideTuneTapGlint">Glint</string>
++    <string name="SlideTuneTapInfo">Rings run from your finger, like from a stone thrown into a pond. A glint crosses the field once. Try it on the field in the picture above.</string>
 +    <string name="SlideTuneDrops">Size of drops</string>
 +    <string name="SlideTuneMeteors">Shooting stars</string>
 +    <string name="SlideTunePetals">Petals</string>
