@@ -6442,18 +6442,19 @@ index 3ef2e12c..b32244a3 100644
          items.add(uCheck(OtherItem.CRASHLYTICS, "Crashlytics", useGoogleCrashlytics, icon = R.drawable.msg_report, linkAlias = "crashlytics"))
          items.add(uCheck(OtherItem.ANALYTICS, "Analytics", useGoogleAnalytics, icon = R.drawable.msg_data, linkAlias = "analytics"))
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt
-index d9c6f4df..9bf2c006 100644
+index d9c6f4df..5395f3c6 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt
 +++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt
-@@ -65,6 +65,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -65,6 +65,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
          HIDE_STORIES,
          HIDE_FLOATING_BUTTON,
          HIDE_DIALOGS_SEARCH_BAR,
 +        SLIDE_HIDE_CONTACTS,
++        SLIDE_MATERIAL,
          SENDER_MINI_AVATARS,
          ACTION_BAR_TITLE,
          PILL_STACK,
-@@ -187,6 +188,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -187,6 +189,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
          items.add(uCheck(AppearanceItem.HIDE_STORIES, getString(R.string.HideStories), hideStories, linkAlias = "hideStories"))
          items.add(uCheck(AppearanceItem.HIDE_FLOATING_BUTTON, getString(R.string.HideFloatingButton), hideFloatingButton, linkAlias = "hideFloatingButton"))
          items.add(uCheck(AppearanceItem.HIDE_DIALOGS_SEARCH_BAR, getString(R.string.HideDialogsSearchBar), hideDialogsSearchBar, linkAlias = "hideDialogsSearchBar"))
@@ -6461,7 +6462,15 @@ index d9c6f4df..9bf2c006 100644
          items.add(uCheck(AppearanceItem.SENDER_MINI_AVATARS, getString(R.string.SenderMiniAvatars), senderMiniAvatars, linkAlias = "senderMiniAvatars"))
          items.add(uButton(AppearanceItem.ACTION_BAR_TITLE, getString(R.string.ActionBarTitle), value = titles[titleText], linkAlias = "actionBarTitle"))
          items.add(UItem.asShadow(getString(R.string.ListOfChatsInfo)))
-@@ -275,6 +277,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -198,6 +201,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+         items.add(uCheck(AppearanceItem.HIDE_ALL_CHATS, LocaleController.formatString(R.string.HideAllChats, getString(R.string.FilterAllChats)), hideAllChats, linkAlias = "hideAllChats"))
+         items.add(UItem.asShadow(getString(R.string.FoldersInfo)))
+ 
++        items.add(uButton(AppearanceItem.SLIDE_MATERIAL, getString(R.string.SlideMaterial), R.drawable.msg_discussion, subtext = getString(com.slidegram.material.SlideMaterial.title()), linkAlias = "slideMaterial"))
+         items.add(uButton(AppearanceItem.APP_NAVIGATION_SETTINGS, getString(R.string.AppNavigation), R.drawable.msg_newphone, subtext = getString(R.string.AppNavigationInfo), linkAlias = "appNavigationSettings"))
+         items.add(uButton(AppearanceItem.APP_ICON, getString(R.string.AppIcon), R.drawable.menu_edit_appearance, subtext = AppIconController.getSelectedIcon().getTitle(), linkAlias = "appIcon")
+             .onBind { view ->
+@@ -275,6 +279,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
                  toggleBooleanSettingAndRefresh(item) { hideDialogsSearchBar = it }
                  parentLayout.rebuildFragments(0)
              }
@@ -6472,6 +6481,17 @@ index d9c6f4df..9bf2c006 100644
              AppearanceItem.SENDER_MINI_AVATARS ->
                  toggleBooleanSettingAndRefresh(item) { senderMiniAvatars = it }
              AppearanceItem.TAB_TITLE ->
+@@ -291,6 +299,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+                 toggleBooleanSettingAndRefresh(item) { hideAllChats = it }
+                 handleHideAllChatsClick()
+             }
++            AppearanceItem.SLIDE_MATERIAL -> {
++                presentFragment(org.telegram.ui.ThemeActivity(org.telegram.ui.ThemeActivity.THEME_TYPE_BASIC))
++                org.telegram.messenger.AndroidUtilities.scrollToFragmentRow(parentLayout, "slideMaterialHeaderRow")
++            }
+             AppearanceItem.APP_NAVIGATION_SETTINGS -> presentFragment(AppNavigationPreferencesActivity())
+             AppearanceItem.APP_ICON -> presentFragment(AppIconsActivity())
+             AppearanceItem.ICON_PACKS -> presentFragment(IconPacksActivity())
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/components/ChatListPreviewCell.java b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/components/ChatListPreviewCell.java
 index 93784628..b2373130 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/components/ChatListPreviewCell.java
@@ -9577,6 +9597,1126 @@ index 00000000..6d10b79a
 +        val line = listOfNotNull(channel.username?.let { "@$it" }, size, channel.about?.replace('\n', ' ')).joinToString(" · ")
 +        about.text = Emoji.replaceEmoji(line, about.paint.fontMetricsInt, false)
 +        about.visibility = if (line.isEmpty()) View.GONE else View.VISIBLE
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/material/SlideGlass.kt b/TMessagesProj/src/main/java/com/slidegram/material/SlideGlass.kt
+new file mode 100644
+index 00000000..9e1afc4f
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/material/SlideGlass.kt
+@@ -0,0 +1,140 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.material
++
++import android.graphics.Color
++import android.graphics.RuntimeShader
++import android.os.Build
++import androidx.annotation.RequiresApi
++import org.telegram.messenger.FileLog
++
++/** How one piece of glass looks. Lengths are in pixels. */
++internal class GlassLook {
++    var width = 0f
++    var height = 0f
++    /** Top left, top right, bottom right, bottom left. */
++    val corners = FloatArray(4)
++    /** The width of the rounded edge that bends the light, and how far it throws it. */
++    var edge = 0f
++    var bend = 0f
++    /** How far the colours part at the edge. */
++    var split = 0f
++    var shine = 0f
++    var pearl = 0f
++    var tint = 0
++    var dp = 1f
++    /** Where the glass is on the wallpaper; mother-of-pearl changes its colours with it. */
++    var x = 0f
++    var y = 0f
++
++    fun sameAs(o: GlassLook) = width == o.width && height == o.height && corners.contentEquals(o.corners) && edge == o.edge &&
++        bend == o.bend && split == o.split && shine == o.shine && pearl == o.pearl && tint == o.tint && dp == o.dp &&
++        (pearl == 0f || x == o.x && y == o.y)
++
++    fun set(o: GlassLook) {
++        width = o.width; height = o.height; edge = o.edge; bend = o.bend; split = o.split
++        shine = o.shine; pearl = o.pearl; tint = o.tint; dp = o.dp; x = o.x; y = o.y
++        o.corners.copyInto(corners)
++    }
++}
++
++/** Glass computed pixel by pixel: a flat sheet with a rounded edge lying on the picture "img". */
++@RequiresApi(Build.VERSION_CODES.TIRAMISU)
++internal class SlideGlass {
++
++    val shader = RuntimeShader(CODE)
++
++    /** [from] and [height] are the drawn part of the glass, for messages taller than the screen. */
++    fun set(look: GlassLook, from: Float, height: Float) {
++        val s = shader
++        s.setFloatUniform("size", look.width, look.height)
++        s.setFloatUniform("part", from, height)
++        s.setFloatUniform("corners", look.corners)
++        s.setFloatUniform("lens", look.edge, look.bend, look.split)
++        s.setFloatUniform("light", look.shine, look.pearl, look.dp)
++        s.setFloatUniform("place", look.x, look.y)
++        s.setFloatUniform("tint", Color.red(look.tint) / 255f, Color.green(look.tint) / 255f, Color.blue(look.tint) / 255f, Color.alpha(look.tint) / 255f)
++    }
++
++    companion object {
++        /** If some phone does not take the code, glass is drawn there as on older systems. */
++        val works: Boolean by lazy {
++            try {
++                RuntimeShader(CODE)
++                true
++            } catch (e: Throwable) {
++                FileLog.e(e)
++                false
++            }
++        }
++
++        const val CODE = """
++uniform shader img;
++uniform float2 size;
++uniform float2 part;
++uniform float4 corners;
++uniform float3 lens;
++uniform float3 light;
++uniform float2 place;
++uniform float4 tint;
++
++float radius(float2 p) {
++    float2 side = p.x < 0.0 ? corners.xw : corners.yz;
++    return min(p.y < 0.0 ? side.x : side.y, min(size.x, size.y) * 0.5);
++}
++
++float outline(float2 p, float r) {
++    float2 q = abs(p) - size * 0.5 + r;
++    return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - r;
++}
++
++half4 main(float2 at) {
++    float2 pos = at + float2(0.0, part.x);
++    float2 p = pos - size * 0.5;
++    float r = radius(p);
++    float d = outline(p, r);
++
++    // sharp corners would break the light along a crease, so the edge is ground rounder than the glass is cut
++    float rr = min(max(r, lens.x * 1.25), min(size.x, size.y) * 0.5);
++    float2 q = abs(p) - size * 0.5 + rr;
++    float2 n = min(q.x, q.y) > 0.0 ? normalize(q) : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
++    n *= float2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
++    float t = clamp(1.0 + outline(p, rr) / lens.x, 0.0, 1.0);
++    float slope = 1.0 - sqrt(max(1.0 - t * t, 0.0));
++
++    float2 lo = float2(0.5);
++    float2 hi = float2(size.x, part.y) - 0.5;
++    float2 shift = n * lens.y * slope;
++    half4 c = img.eval(clamp(at - shift, lo, hi));
++    if (lens.z > 0.0 && t > 0.0) {
++        c.r = img.eval(clamp(at - shift * (1.0 - lens.z), lo, hi)).r;
++        c.b = img.eval(clamp(at - shift * (1.0 + lens.z), lo, hi)).b;
++    }
++    float4 col = float4(c);
++    col = mix(col, float4(tint.rgb, 1.0), tint.a);
++
++    if (light.y > 0.0) {
++        float2 w = (pos + place) / light.z;
++        float wave = w.x * 0.0042 + w.y * 0.0061 + 0.16 * sin(w.x * 0.021 + w.y * 0.013) + 0.10 * sin(w.y * 0.037 - w.x * 0.017);
++        wave += dot(col.rgb, float3(0.30, 0.59, 0.11)) * 0.35 + t * t * 0.45;
++        float3 film = 0.5 + 0.5 * cos(6.2832 * (wave + float3(0.0, 0.33, 0.67)));
++        film = mix(film, float3(1.0), 0.38);
++        col = mix(col, float4(film, 1.0), light.y * (0.55 + 0.45 * t * t));
++    }
++
++    // light falls from the upper left: it catches that edge and, through the glass, the opposite one
++    float facing = dot(n, float2(-0.6, -0.8));
++    float glint = pow(abs(facing), 3.0);
++    float line = 1.0 - smoothstep(0.35, 1.35, abs(d / light.z + 0.65));
++    col.rgb *= 1.0 - 0.10 * light.x * t * t * max(-facing, 0.0);
++    col = mix(col, float4(0.0, 0.0, 0.0, 1.0), 0.10 * light.x * line * (1.0 - glint));
++    col = mix(col, float4(1.0), light.x * (0.10 * t * t * max(facing, 0.0) + line * (0.14 + 0.66 * glint)));
++
++    return half4(col * clamp(0.5 - d, 0.0, 1.0));
++}
++"""
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/material/SlideMaterial.kt b/TMessagesProj/src/main/java/com/slidegram/material/SlideMaterial.kt
+new file mode 100644
+index 00000000..ad6743e8
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/material/SlideMaterial.kt
+@@ -0,0 +1,388 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.material
++
++import android.content.Context
++import android.content.SharedPreferences
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Paint
++import android.graphics.Path
++import android.os.Build
++import android.view.View
++import android.view.ViewGroup
++import androidx.core.graphics.ColorUtils
++import org.telegram.messenger.AndroidUtilities.dpf2
++import org.telegram.messenger.ApplicationLoader
++import org.telegram.messenger.NotificationCenter
++import org.telegram.messenger.R
++import org.telegram.messenger.SharedConfig
++import org.telegram.ui.ActionBar.Theme
++import kotlin.math.max
++import kotlin.math.min
++
++/** What messages are made of: the colour of the theme, or something the wallpaper is seen through. */
++object SlideMaterial {
++
++    const val USUAL = 0
++    const val LIQUID = 1
++    const val FROST = 2
++    const val PEARL = 3
++    const val NEON = 4
++    const val CLEAR = 5
++
++    /** In the order they are offered. The density is how much of the message's own colour is left by default. */
++    enum class Kind(val id: Int, val title: Int, val density: Int) {
++        USUAL_(USUAL, R.string.SlideMaterialUsual, 100),
++        LIQUID_(LIQUID, R.string.SlideMaterialLiquid, 20),
++        CLEAR_(CLEAR, R.string.SlideMaterialClear, 0),
++        FROST_(FROST, R.string.SlideMaterialFrost, 45),
++        PEARL_(PEARL, R.string.SlideMaterialPearl, 25),
++        NEON_(NEON, R.string.SlideMaterialNeon, 10);
++
++        companion object {
++            fun of(id: Int) = entries.firstOrNull { it.id == id } ?: USUAL_
++        }
++    }
++
++    private const val KEY = "slide_material"
++    private const val KEY_DENSITY = "slide_material_density_"
++
++    @JvmField @Volatile var current = USUAL
++
++    /** 0..1 */
++    @Volatile var density = 0f
++        private set
++
++    /** Whether outgoing messages take the text colours of incoming ones: their own are meant for a bright bubble. */
++    @JvmField @Volatile var recolors = false
++
++    /** Glass shows the wallpaper again, the others leave it as it is. */
++    @JvmStatic
++    val needsWall: Boolean get() = looksThrough(current)
++
++    fun looksThrough(kind: Int) = kind == LIQUID || kind == FROST || kind == PEARL
++
++    init {
++        try {
++            load()
++        } catch (_: Throwable) {
++            // too early or a preview without an application: usual messages
++        }
++    }
++
++    private fun preferences(): SharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
++
++    private fun load() {
++        val kind = Kind.of(preferences().getInt(KEY, USUAL))
++        density = densityOf(kind.id)
++        current = kind.id
++        recolors = kind.id != USUAL
++    }
++
++    fun densityOf(kind: Int): Float = preferences().getInt(KEY_DENSITY + kind, Kind.of(kind).density).coerceIn(0, 100) / 100f
++
++    @JvmStatic
++    fun title(): Int = Kind.of(current).title
++
++    fun choose(kind: Int) {
++        if (kind == current) return
++        preferences().edit().putInt(KEY, kind).apply()
++        load()
++        Theme.applyChatTheme(false, false)
++        redraw()
++        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper)
++    }
++
++    /** While [dragging] only what is on the screen follows. */
++    fun setDensity(value: Float, dragging: Boolean) {
++        density = value.coerceIn(0f, 1f)
++        redraw()
++        if (dragging) return
++        preferences().edit().putInt(KEY_DENSITY + current, Math.round(density * 100)).apply()
++        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper)
++    }
++
++    private fun redraw() = SlideWall.forEach { wall ->
++        wall.backdrop.invalidate()
++        // chats draw their messages again when they are told about it, the previews in the settings are not
++        (wall.backdrop as? ViewGroup)?.let { for (i in 0 until it.childCount) it.getChildAt(i).invalidate() }
++    }
++
++    // ---- colours of the text ----
++
++    /** Outgoing key -> the incoming one that is used for it. */
++    private val keys: IntArray by lazy {
++        IntArray(Theme.colorsCount) { it }.also { map ->
++            fun to(key: Int, vararg from: Int) = from.forEach { map[it] = key }
++            to(Theme.key_chat_messageTextIn, Theme.key_chat_messageTextOut)
++            to(Theme.key_chat_messageLinkIn, Theme.key_chat_messageLinkOut)
++            to(Theme.key_chat_linkSelectBackground, Theme.key_chat_outLinkSelectBackground)
++            to(Theme.key_chat_TextSelectionCursor, Theme.key_chat_outTextSelectionCursor)
++            to(Theme.key_chat_inTextSelectionHighlight, Theme.key_chat_outTextSelectionHighlight)
++            to(Theme.key_chat_inTimeText, Theme.key_chat_outTimeText, Theme.key_chat_outSentCheck, Theme.key_chat_outSentClock)
++            to(Theme.key_chat_inTimeSelectedText, Theme.key_chat_outTimeSelectedText, Theme.key_chat_outSentCheckSelected, Theme.key_chat_outSentClockSelected)
++            to(Theme.key_chat_inPreviewInstantText, Theme.key_chat_outPreviewInstantText, Theme.key_chat_outSentCheckRead, Theme.key_chat_outSentCheckReadSelected)
++            to(Theme.key_chat_inMediaIcon, Theme.key_chat_outMediaIcon)
++            to(Theme.key_chat_inMediaIconSelected, Theme.key_chat_outMediaIconSelected)
++            to(Theme.key_chat_inViews, Theme.key_chat_outViews)
++            to(Theme.key_chat_inViewsSelected, Theme.key_chat_outViewsSelected)
++            to(Theme.key_chat_inMenu, Theme.key_chat_outMenu)
++            to(Theme.key_chat_inMenuSelected, Theme.key_chat_outMenuSelected)
++            to(Theme.key_chat_inInstant, Theme.key_chat_outInstant)
++            to(Theme.key_chat_inInstantSelected, Theme.key_chat_outInstantSelected)
++            to(Theme.key_chat_inForwardedNameText, Theme.key_chat_outForwardedNameText)
++            to(Theme.key_chat_inViaBotNameText, Theme.key_chat_outViaBotNameText)
++            to(Theme.key_chat_inPsaNameText, Theme.key_chat_outPsaNameText)
++            to(Theme.key_chat_inReplyLine, Theme.key_chat_outReplyLine, Theme.key_chat_outReplyLine2)
++            to(Theme.key_chat_inReplyNameText, Theme.key_chat_outReplyNameText)
++            to(Theme.key_chat_inReplyMessageText, Theme.key_chat_outReplyMessageText)
++            to(Theme.key_chat_inReplyMediaMessageText, Theme.key_chat_outReplyMediaMessageText)
++            to(Theme.key_chat_inReplyMediaMessageSelectedText, Theme.key_chat_outReplyMediaMessageSelectedText)
++            to(Theme.key_chat_inQuote, Theme.key_chat_outQuote)
++            to(Theme.key_chat_inPreviewLine, Theme.key_chat_outPreviewLine)
++            to(Theme.key_chat_inSiteNameText, Theme.key_chat_outSiteNameText)
++            to(Theme.key_chat_inContactNameText, Theme.key_chat_outContactNameText)
++            to(Theme.key_chat_inContactPhoneText, Theme.key_chat_outContactPhoneText)
++            to(Theme.key_chat_inContactPhoneSelectedText, Theme.key_chat_outContactPhoneSelectedText)
++            to(Theme.key_chat_inContactBackground, Theme.key_chat_outContactBackground)
++            to(Theme.key_chat_inContactIcon, Theme.key_chat_outContactIcon)
++            to(Theme.key_chat_inAudioPerformerText, Theme.key_chat_outAudioPerformerText)
++            to(Theme.key_chat_inAudioPerformerSelectedText, Theme.key_chat_outAudioPerformerSelectedText)
++            to(Theme.key_chat_inAudioTitleText, Theme.key_chat_outAudioTitleText)
++            to(Theme.key_chat_inAudioDurationText, Theme.key_chat_outAudioDurationText)
++            to(Theme.key_chat_inAudioDurationSelectedText, Theme.key_chat_outAudioDurationSelectedText)
++            to(Theme.key_chat_inAudioProgress, Theme.key_chat_outAudioProgress)
++            to(Theme.key_chat_inAudioSelectedProgress, Theme.key_chat_outAudioSelectedProgress)
++            to(Theme.key_chat_inAudioSeekbar, Theme.key_chat_outAudioSeekbar)
++            to(Theme.key_chat_inAudioCacheSeekbar, Theme.key_chat_outAudioCacheSeekbar)
++            to(Theme.key_chat_inAudioSeekbarSelected, Theme.key_chat_outAudioSeekbarSelected)
++            to(Theme.key_chat_inAudioSeekbarFill, Theme.key_chat_outAudioSeekbarFill)
++            to(Theme.key_chat_inVoiceSeekbar, Theme.key_chat_outVoiceSeekbar)
++            to(Theme.key_chat_inVoiceSeekbarSelected, Theme.key_chat_outVoiceSeekbarSelected)
++            to(Theme.key_chat_inVoiceSeekbarFill, Theme.key_chat_outVoiceSeekbarFill)
++            to(Theme.key_chat_inAdminText, Theme.key_chat_outAdminText)
++            to(Theme.key_chat_inAdminSelectedText, Theme.key_chat_outAdminSelectedText)
++            to(Theme.key_chat_inFileProgress, Theme.key_chat_outFileProgress)
++            to(Theme.key_chat_inFileProgressSelected, Theme.key_chat_outFileProgressSelected)
++            to(Theme.key_chat_inFileNameText, Theme.key_chat_outFileNameText)
++            to(Theme.key_chat_inFileInfoText, Theme.key_chat_outFileInfoText)
++            to(Theme.key_chat_inFileInfoSelectedText, Theme.key_chat_outFileInfoSelectedText)
++            to(Theme.key_chat_inFileBackground, Theme.key_chat_outFileBackground)
++            to(Theme.key_chat_inFileBackgroundSelected, Theme.key_chat_outFileBackgroundSelected)
++            to(Theme.key_chat_inVenueInfoText, Theme.key_chat_outVenueInfoText)
++            to(Theme.key_chat_inVenueInfoSelectedText, Theme.key_chat_outVenueInfoSelectedText)
++            to(Theme.key_chat_inLoader, Theme.key_chat_outLoader)
++            to(Theme.key_chat_inLoaderSelected, Theme.key_chat_outLoaderSelected)
++            to(Theme.key_chat_inLocationIcon, Theme.key_chat_outLocationIcon)
++            to(Theme.key_chat_inBubbleLocationPlaceholder, Theme.key_chat_outBubbleLocationPlaceholder)
++            to(Theme.key_chat_inReactionButtonBackground, Theme.key_chat_outReactionButtonBackground)
++            to(Theme.key_chat_inReactionButtonText, Theme.key_chat_outReactionButtonText)
++            to(Theme.key_chat_inReactionButtonTextSelected, Theme.key_chat_outReactionButtonTextSelected)
++            to(Theme.key_chat_inCodeBackground, Theme.key_chat_outCodeBackground)
++            to(Theme.key_chat_inTableBackground, Theme.key_chat_outTableBackground)
++            to(Theme.key_chat_inTableBorder, Theme.key_chat_outTableBorder)
++            to(Theme.key_chat_inDivider, Theme.key_chat_outDivider)
++            to(Theme.key_chat_inArticleCodeBackground, Theme.key_chat_outArticleCodeBackground)
++            to(Theme.key_chat_inArticleCodeScrollbar, Theme.key_chat_outArticleCodeScrollbar)
++            to(Theme.key_chat_inArticleCodeScrollbarBackground, Theme.key_chat_outArticleCodeScrollbarBackground)
++            to(Theme.key_chat_inArticleDetailsArrow, Theme.key_chat_outArticleDetailsArrow)
++            to(Theme.key_chat_inArticleDetailsLine, Theme.key_chat_outArticleDetailsLine)
++            to(Theme.key_chat_inPollCorrectAnswer, Theme.key_chat_outPollCorrectAnswer)
++            to(Theme.key_chat_inPollWrongAnswer, Theme.key_chat_outPollWrongAnswer)
++            to(Theme.key_chat_inGreenCall, Theme.key_chat_outGreenCall)
++        }
++    }
++
++    /** Small grey text, hard to read without a plain bubble under it. */
++    private val faint: BooleanArray by lazy {
++        BooleanArray(Theme.colorsCount).also { set ->
++            intArrayOf(
++                Theme.key_chat_inTimeText, Theme.key_chat_inTimeSelectedText, Theme.key_chat_inViews, Theme.key_chat_inViewsSelected,
++                Theme.key_chat_inFileInfoText, Theme.key_chat_inFileInfoSelectedText, Theme.key_chat_inAudioDurationText, Theme.key_chat_inAudioDurationSelectedText,
++                Theme.key_chat_inVenueInfoText, Theme.key_chat_inVenueInfoSelectedText, Theme.key_chat_inAudioPerformerText, Theme.key_chat_inAudioPerformerSelectedText,
++                Theme.key_chat_inAdminText, Theme.key_chat_inAdminSelectedText, Theme.key_chat_inContactPhoneText, Theme.key_chat_inContactPhoneSelectedText
++            ).forEach { set[it] = true }
++        }
++    }
++
++    /** Call when [recolors]. */
++    @JvmStatic
++    fun key(key: Int): Int = if (key < 0 || key >= keys.size || SharedConfig.compactMode) key else keys[key]
++
++    /** Call when [recolors], once, where the [color] is taken from the theme; [text] is the colour of messages there. */
++    @JvmStatic
++    fun isFaint(key: Int): Boolean = key >= 0 && key < faint.size && faint[key] && !SharedConfig.compactMode
++
++    @JvmStatic
++    fun stronger(color: Int, text: Int): Int = ColorUtils.blendARGB(color, text, .55f * (1f - density))
++
++    // ---- drawing ----
++
++    private var view: View? = null
++    private var dx = 0f
++    private var dy = 0f
++    private var drawn = false
++
++    /**
++     * The next bubbles belong to this [view]; its picture is moved by [dx], [dy] from its corner. If the message itself
++     * is [drawn] already, only the mark of a chosen one is added to it.
++     */
++    @JvmStatic
++    fun enter(view: View?, dx: Float, dy: Float, drawn: Boolean) {
++        this.view = view; this.dx = dx; this.dy = dy; this.drawn = drawn
++    }
++
++    @JvmStatic
++    fun leave() {
++        view = null
++        drawn = false
++    }
++
++    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
++    private val look = GlassLook()
++
++    /**
++     * Draws a message.
++     * @param box left, top, right and bottom of the message without its tail, then the radii of its corners from the top left one
++     * @param keeper where the glass of this message is kept, the result is to be put back there
++     */
++    @JvmStatic
++    fun draw(canvas: Canvas, path: Path, box: FloatArray, alpha: Int, out: Boolean, selected: Boolean, inColor: Int, outColor: Int, accent: Int, text: Int, keeper: Any?): Any? {
++        val a = alpha / 255f
++        if (selected && drawn) {
++            fill(canvas, path, ColorUtils.setAlphaComponent(accent, MARK), a)
++            return keeper
++        }
++        drawn = view != null
++        val view = view
++        val wall = view?.let { SlideWall.find(it, null) }
++        var kept = keeper
++        if (wall == null) {
++            // a message somewhere else, on a photo or in a pop-up window; there it needs a colour of its own
++            fill(canvas, path, if (out) ColorUtils.blendARGB(opaque(inColor), readable(inColor, outColor), .5f) else opaque(inColor), a)
++        } else {
++            when (current) {
++                CLEAR -> fill(canvas, path, tint(out, inColor, outColor, density), a)
++                NEON -> neon(canvas, path, neonColor(out, outColor, accent, text), tint(out, inColor, outColor, density), a)
++                else -> kept = glass(canvas, path, box, a, out, inColor, outColor, wall, view, keeper)
++            }
++        }
++        if (selected) fill(canvas, path, ColorUtils.setAlphaComponent(accent, MARK), a)
++        return kept
++    }
++
++    internal fun neonColor(out: Boolean, outColor: Int, accent: Int, text: Int) =
++        if (out) opaque(outColor) else ColorUtils.blendARGB(opaque(accent), opaque(text), .45f)
++
++    /** Even the clearest glass has a little colour, or one would not know whose message it is. */
++    internal fun least(tint: Int, out: Boolean): Int {
++        val least = if (out) 26 else 10
++        return if (Color.alpha(tint) < least) ColorUtils.setAlphaComponent(tint, least) else tint
++    }
++
++    private fun opaque(color: Int) = color or 0xFF000000.toInt()
++
++    /** The colour of the message as thin as the [density] says. */
++    internal fun tint(out: Boolean, inColor: Int, outColor: Int, density: Float) =
++        ColorUtils.setAlphaComponent(if (out) readable(inColor, outColor) else inColor, Math.round(255 * density * .92f))
++
++    private var readableIn = 0
++    private var readableOut = 0
++    private var readableColor = 0
++
++    /** Outgoing messages have the text of incoming ones: their colour goes to that of incoming ones until such text is seen on it. */
++    internal fun readable(inColor: Int, outColor: Int): Int {
++        if (readableColor != 0 && readableIn == inColor && readableOut == outColor) return readableColor
++        val text = if (ColorUtils.calculateLuminance(opaque(inColor)) < .3) Color.WHITE else Color.BLACK
++        var color = opaque(outColor)
++        var part = .1f
++        while (part < 1f && ColorUtils.calculateContrast(text, color) < 4.5) {
++            color = ColorUtils.blendARGB(opaque(outColor), opaque(inColor), part)
++            part += .1f
++        }
++        readableIn = inColor; readableOut = outColor; readableColor = color
++        return color
++    }
++
++    internal fun fill(canvas: Canvas, path: Path, color: Int, a: Float) {
++        val c = Math.round(Color.alpha(color) * a)
++        if (c <= 0) return
++        fill.color = ColorUtils.setAlphaComponent(color, c)
++        canvas.drawPath(path, fill)
++    }
++
++    internal fun neon(canvas: Canvas, path: Path, color: Int, tint: Int, a: Float) {
++        fill(canvas, path, tint, a)
++        // the glow is a few wide faint lines: a real blur of every message would be drawn anew on each frame of a scroll
++        for (i in 0 until 4) {
++            stroke.strokeWidth = dpf2(GLOW_WIDTH[i])
++            stroke.color = ColorUtils.setAlphaComponent(if (i == 3) ColorUtils.blendARGB(color, Color.WHITE, .25f) else color, Math.round(GLOW[i] * a))
++            canvas.drawPath(path, stroke)
++        }
++    }
++
++    private fun glass(canvas: Canvas, path: Path, box: FloatArray, a: Float, out: Boolean, inColor: Int, outColor: Int, wall: SlideWall, view: View, keeper: Any?): Any? {
++        val kind = current
++        val tint = least(tint(out, inColor, outColor, density), out)
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && canvas.isHardwareAccelerated) {
++            val pane = keeper as? GlassPane ?: GlassPane()
++            shape(look, kind, box[2] - box[0], box[3] - box[1], dpf2(1f), ColorUtils.calculateLuminance(opaque(inColor)) < .3)
++            for (i in 0 until 4) look.corners[i] = box[4 + i]
++            look.tint = tint
++            if (pane.place(wall, view, dx + box[0], dy + box[1], look, kind != LIQUID)) {
++                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && SlideGlass.works) {
++                    pane.draw(canvas, box[0], box[1], a)
++                } else {
++                    canvas.save()
++                    canvas.clipPath(path)
++                    pane.draw(canvas, box[0], box[1], a)
++                    canvas.restore()
++                    fill(canvas, path, tint, a)
++                    rim(canvas, path, a)
++                }
++                return pane
++            }
++        }
++        // painted into a picture, or on a system without all this
++        fill(canvas, path, ColorUtils.setAlphaComponent(tint, max(Color.alpha(tint), 150)), a)
++        rim(canvas, path, a)
++        return keeper
++    }
++
++    internal fun rim(canvas: Canvas, path: Path, a: Float) {
++        stroke.strokeWidth = dpf2(.8f)
++        stroke.color = ColorUtils.setAlphaComponent(Color.WHITE, Math.round(80 * a))
++        canvas.drawPath(path, stroke)
++    }
++
++    /** [dp] is given for small pictures of the material, where everything is smaller. */
++    internal fun shape(look: GlassLook, kind: Int, width: Float, height: Float, dp: Float, dark: Boolean) {
++        look.width = width
++        look.height = height
++        look.dp = dp
++        val half = min(width, height) / 2
++        when (kind) {
++            LIQUID -> {
++                look.edge = min(dp * 15f, half); look.bend = min(dp * 24f, half * 1.4f); look.split = .10f
++                look.shine = if (dark) .85f else 1f; look.pearl = 0f
++            }
++            PEARL -> {
++                look.edge = min(dp * 12f, half); look.bend = min(dp * 8f, half); look.split = 0f
++                look.shine = .8f; look.pearl = if (dark) .30f else .42f
++            }
++            else -> {
++                look.edge = min(dp * 9f, half); look.bend = min(dp * 6f, half); look.split = 0f
++                look.shine = .55f; look.pearl = 0f
++            }
++        }
++    }
++
++    private const val MARK = 56
++    private val GLOW_WIDTH = floatArrayOf(7f, 4.4f, 2.4f, 1.1f)
++    private val GLOW = floatArrayOf(22f, 38f, 70f, 255f)
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/material/SlideMaterialView.kt b/TMessagesProj/src/main/java/com/slidegram/material/SlideMaterialView.kt
+new file mode 100644
+index 00000000..098a9e68
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/material/SlideMaterialView.kt
+@@ -0,0 +1,290 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.material
++
++import android.annotation.SuppressLint
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.BitmapShader
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.LinearGradient
++import android.graphics.Matrix
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.RectF
++import android.graphics.Shader
++import android.os.Build
++import android.text.TextPaint
++import android.text.TextUtils
++import android.view.View
++import android.view.accessibility.AccessibilityNodeInfo
++import android.widget.LinearLayout
++import androidx.core.graphics.ColorUtils
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dp
++import org.telegram.messenger.AndroidUtilities.dpf2
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import org.telegram.messenger.Utilities
++import org.telegram.ui.ActionBar.INavigationLayout
++import org.telegram.ui.ActionBar.Theme
++import org.telegram.ui.Cells.ThemePreviewMessagesCell
++import org.telegram.ui.Components.LayoutHelper
++import org.telegram.ui.Components.SeekBarView
++import kotlin.math.roundToInt
++
++/** The choice of the material: messages as they will be, a card for each material and how dense it is. */
++@SuppressLint("ViewConstructor")
++class SlideMaterialView(context: Context, layout: INavigationLayout?) : LinearLayout(context), Theme.Colorable {
++
++    private val cards = ArrayList<Card>()
++    private val density = Density(context)
++
++    init {
++        orientation = VERTICAL
++        val messages = ThemePreviewMessagesCell(context, layout, 0)
++        messages.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
++        addView(messages, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT))
++        for (row in SlideMaterial.Kind.entries.chunked(3)) {
++            val line = LinearLayout(context)
++            for (kind in row) {
++                val card = Card(context, kind)
++                card.setOnClickListener {
++                    SlideMaterial.choose(kind.id)
++                    cards.forEach { it.invalidate() }
++                    density.update()
++                }
++                cards.add(card)
++                line.addView(card, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f))
++            }
++            addView(line, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 10f, if (row[0].id == SlideMaterial.USUAL) 10f else 0f, 10f, 0f))
++        }
++        addView(density, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 66))
++    }
++
++    override fun updateColors() {
++        cards.forEach { it.invalidate() }
++        density.invalidate()
++    }
++
++    /** How much of its own colour a message keeps. */
++    private class Density(context: Context) : android.widget.FrameLayout(context) {
++
++        private val bar = SeekBarView(context)
++        private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = AndroidUtilities.regular(); textSize = dpf2(15f) }
++
++        init {
++            setWillNotDraw(false)
++            bar.setReportChanges(true)
++            bar.setDelegate(object : SeekBarView.SeekBarViewDelegate {
++                override fun onSeekBarDrag(stop: Boolean, progress: Float) {
++                    if (SlideMaterial.current == SlideMaterial.USUAL) return
++                    SlideMaterial.setDensity(progress, !stop)
++                    invalidate()
++                }
++
++                override fun onSeekBarPressed(pressed: Boolean) = Unit
++
++                override fun getContentDescription(): CharSequence = getString(R.string.SlideMaterialDensity) + ", " + percent()
++
++                override fun getStepsCount() = 20
++            })
++            addView(bar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38f, android.view.Gravity.BOTTOM, 5f, 0f, 5f, 0f))
++            update()
++        }
++
++        private fun percent() = "${(SlideMaterial.density * 100).roundToInt()} %"
++
++        fun update() {
++            val on = SlideMaterial.current != SlideMaterial.USUAL
++            bar.setProgress(SlideMaterial.density, isAttachedToWindow)
++            bar.isEnabled = on
++            alpha = if (on) 1f else .4f
++            invalidate()
++        }
++
++        override fun dispatchTouchEvent(e: android.view.MotionEvent?) = SlideMaterial.current != SlideMaterial.USUAL && super.dispatchTouchEvent(e)
++
++        override fun onDraw(canvas: Canvas) {
++            val y = dpf2(24f)
++            val value = percent()
++            val wide = text.measureText(value)
++            text.color = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText)
++            canvas.drawText(getString(R.string.SlideMaterialDensity), dpf2(21f), y, text)
++            text.color = Theme.getColor(Theme.key_windowBackgroundWhiteValueText)
++            canvas.drawText(value, width - dpf2(21f) - wide, y, text)
++        }
++    }
++
++    /** Two messages of the material over a picture, and its name. */
++    internal class Card(context: Context, private val kind: SlideMaterial.Kind) : View(context) {
++
++        private val picture = RectF()
++        private val message = RectF()
++        private val outline = Path()
++        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
++        private val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dpf2(2f) }
++        private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dpf2(12.5f); textAlign = Paint.Align.CENTER }
++        private val matrix = Matrix()
++        private val look = GlassLook()
++        private var backdrop: Backdrop? = null
++        private var sheet: BitmapShader? = null
++        private var glass: Any? = null
++
++        init {
++            contentDescription = getString(kind.title)
++        }
++
++        private val chosen get() = SlideMaterial.current == kind.id
++
++        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
++            val w = MeasureSpec.getSize(widthMeasureSpec)
++            picture.set(dpf2(6f), dpf2(6f), w - dpf2(6f), dpf2(6f + 68f))
++            setMeasuredDimension(w, dp(6f + 68f + 26f))
++        }
++
++        override fun onDraw(canvas: Canvas) {
++            val accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText)
++            val inColor = Theme.getColor(Theme.key_chat_inBubble)
++            val outColor = Theme.getColor(Theme.key_chat_outBubble)
++            val textColor = Theme.getColor(Theme.key_chat_messageTextIn)
++            val w = picture.width().roundToInt()
++            val h = picture.height().roundToInt()
++            if (w < 2 || h < 2) return
++            val back = Backdrop.of(w, h, accent, ColorUtils.calculateLuminance(inColor or 0xFF000000.toInt()) < .3)
++            if (back !== backdrop) {
++                backdrop = back
++                val soft = kind.id == SlideMaterial.FROST || kind.id == SlideMaterial.PEARL
++                sheet = BitmapShader(if (soft) back.soft else back.sharp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
++            }
++
++            canvas.save()
++            canvas.translate(picture.left, picture.top)
++            matrix.reset()
++            paint.shader = back.shader
++            message.set(0f, 0f, w.toFloat(), h.toFloat())
++            canvas.drawRoundRect(message, dpf2(12f), dpf2(12f), paint)
++            paint.shader = null
++
++            val edge = dpf2(8f)
++            message.set(edge, edge, w * .66f, h * .46f)
++            message(canvas, false, inColor, outColor, accent, textColor, 1)
++            message.set(w * .30f, h * .56f, w - edge, h - edge)
++            message(canvas, true, inColor, outColor, accent, textColor, 1)
++            canvas.restore()
++
++            if (chosen) {
++                frame.color = accent
++                val out = dpf2(2f)
++                canvas.drawRoundRect(picture.left - out, picture.top - out, picture.right + out, picture.bottom + out, dpf2(14f), dpf2(14f), frame)
++            }
++            text.color = if (chosen) accent else Theme.getColor(Theme.key_windowBackgroundWhiteGrayText)
++            text.typeface = if (chosen) AndroidUtilities.bold() else AndroidUtilities.regular()
++            val name = TextUtils.ellipsize(getString(kind.title), text, width - dpf2(4f), TextUtils.TruncateAt.END)
++            canvas.drawText(name, 0, name.length, width / 2f, picture.bottom + dpf2(17f), text)
++        }
++
++        private fun message(canvas: Canvas, out: Boolean, inColor: Int, outColor: Int, accent: Int, textColor: Int, lines: Int) {
++            val r = message.height() / 2
++            outline.rewind()
++            outline.addRoundRect(message, r, r, Path.Direction.CW)
++            val solid = if (out) outColor else inColor
++            val tint = SlideMaterial.tint(out, inColor, outColor, SlideMaterial.densityOf(kind.id))
++            when (kind.id) {
++                SlideMaterial.USUAL -> SlideMaterial.fill(canvas, outline, solid, 1f)
++                SlideMaterial.CLEAR -> SlideMaterial.fill(canvas, outline, tint, 1f)
++                SlideMaterial.NEON -> SlideMaterial.neon(canvas, outline, SlideMaterial.neonColor(out, outColor, accent, textColor), tint, 1f)
++                else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated && SlideGlass.works) {
++                    val g = glass as? SlideGlass ?: SlideGlass().also { glass = it }
++                    SlideMaterial.shape(look, kind.id, message.width(), message.height(), dpf2(.62f), ColorUtils.calculateLuminance(inColor or 0xFF000000.toInt()) < .3)
++                    look.corners.fill(r)
++                    look.tint = SlideMaterial.least(tint, out)
++                    look.x = message.left; look.y = message.top
++                    g.set(look, 0f, message.height())
++                    matrix.setTranslate(-message.left, -message.top)
++                    sheet?.let {
++                        it.setLocalMatrix(matrix)
++                        g.shader.setInputShader("img", it)
++                    }
++                    paint.shader = g.shader
++                    canvas.save()
++                    canvas.translate(message.left, message.top)
++                    canvas.drawRect(0f, 0f, message.width(), message.height(), paint)
++                    canvas.restore()
++                    paint.shader = null
++                } else {
++                    SlideMaterial.fill(canvas, outline, ColorUtils.setAlphaComponent(tint, 130), 1f)
++                    SlideMaterial.rim(canvas, outline, 1f)
++                }
++            }
++            // bars instead of text
++            paint.color = if (kind.id == SlideMaterial.USUAL && out) (if (ColorUtils.calculateLuminance(solid or 0xFF000000.toInt()) < .55) Color.WHITE else Color.BLACK) else textColor
++            paint.alpha = 190
++            val thick = dpf2(3.4f)
++            val left = message.left + r * .8f
++            canvas.drawRoundRect(left, message.centerY() - thick / 2, left + (message.width() - r * 1.6f) * (if (out) .9f else .7f), message.centerY() + thick / 2, thick / 2, thick / 2, paint)
++            paint.alpha = 255
++        }
++
++        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
++            super.onInitializeAccessibilityNodeInfo(info)
++            info.className = "android.widget.RadioButton"
++            info.isCheckable = true
++            info.isChecked = chosen
++        }
++    }
++
++    /** A small bright picture in the colours of the theme with lines, so that it is seen how glass bends them. */
++    internal class Backdrop private constructor(private val w: Int, private val h: Int, private val accent: Int, private val dark: Boolean) {
++
++        val sharp: Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
++        val shader: BitmapShader
++        val soft: Bitmap by lazy {
++            sharp.copy(Bitmap.Config.ARGB_8888, true).also { Utilities.stackBlurBitmap(it, dp(7f)) }
++        }
++
++        init {
++            val c = Canvas(sharp)
++            val p = Paint(Paint.ANTI_ALIAS_FLAG)
++            val from = turned(-28f, if (dark) .34f else .78f)
++            val to = turned(34f, if (dark) .22f else .62f)
++            p.shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), from, to, Shader.TileMode.CLAMP)
++            c.drawPaint(p)
++            p.shader = null
++            p.color = turned(70f, if (dark) .50f else .84f)
++            c.drawCircle(w * .82f, h * .20f, h * .30f, p)
++            p.color = turned(-60f, if (dark) .44f else .70f)
++            c.drawCircle(w * .16f, h * .92f, h * .36f, p)
++            p.color = Color.WHITE
++            p.alpha = if (dark) 70 else 150
++            p.style = Paint.Style.STROKE
++            p.strokeWidth = dpf2(1.3f)
++            var x = -h.toFloat()
++            while (x < w) {
++                c.drawLine(x, h.toFloat(), x + h, 0f, p)
++                x += dpf2(11f)
++            }
++            shader = BitmapShader(sharp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
++        }
++
++        private fun turned(by: Float, light: Float): Int {
++            val hsl = FloatArray(3)
++            ColorUtils.colorToHSL(accent, hsl)
++            hsl[0] = (hsl[0] + by + 360f) % 360f
++            hsl[1] = hsl[1].coerceAtMost(.75f)
++            hsl[2] = light
++            return ColorUtils.HSLToColor(hsl)
++        }
++
++        companion object {
++            private var last: Backdrop? = null
++
++            fun of(w: Int, h: Int, accent: Int, dark: Boolean): Backdrop =
++                last?.takeIf { it.w == w && it.h == h && it.accent == accent && it.dark == dark } ?: Backdrop(w, h, accent, dark).also { last = it }
++        }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/material/SlideWall.kt b/TMessagesProj/src/main/java/com/slidegram/material/SlideWall.kt
+new file mode 100644
+index 00000000..dddf91d7
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/material/SlideWall.kt
+@@ -0,0 +1,278 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.material
++
++import android.graphics.Canvas
++import android.graphics.RenderEffect
++import android.graphics.RenderNode
++import android.graphics.Shader
++import android.os.Build
++import android.view.View
++import android.view.ViewTreeObserver
++import androidx.annotation.RequiresApi
++import org.telegram.messenger.AndroidUtilities.dpf2
++import java.util.Collections
++import java.util.WeakHashMap
++import kotlin.math.ceil
++import kotlin.math.max
++import kotlin.math.min
++
++/** A view that paints the wallpaper under its messages. */
++interface SlideWallHost {
++    fun getSlideWall(): SlideWall?
++}
++
++/**
++ * The wallpaper behind the messages, kept so that glass can show it once more. [backdrop] paints it between [begin]
++ * and [end]; every piece of glass looks at the same picture, so live wallpapers move in it too.
++ */
++class SlideWall(internal val backdrop: View) : View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
++
++    /** Kept apart, older systems do not have what it is made of. */
++    private var picture: Any? = null
++    private var observed: ViewTreeObserver? = null
++
++    init {
++        backdrop.addOnAttachStateChangeListener(this)
++        all.add(this)
++    }
++
++    /** What to paint the wallpaper on. */
++    fun begin(canvas: Canvas): Canvas {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !SlideMaterial.needsWall || !canvas.isHardwareAccelerated || backdrop.width < 1 || backdrop.height < 1) {
++            if (canvas.isHardwareAccelerated) picture = null
++            return canvas
++        }
++        val p = picture as? WallPicture ?: WallPicture().also { picture = it }
++        return p.begin(backdrop.width, backdrop.height)
++    }
++
++    fun end(canvas: Canvas, wall: Canvas) {
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && wall !== canvas) (picture as? WallPicture)?.end(canvas)
++    }
++
++    /** The place of [view] on the wallpaper, or false if it is somewhere else. */
++    internal fun locate(view: View, at: FloatArray) = find(view, at) === this
++
++    @RequiresApi(Build.VERSION_CODES.Q)
++    internal fun ready(): WallPicture? = (picture as? WallPicture)?.takeIf { it.painted }
++
++    override fun onViewAttachedToWindow(v: View) {
++        observed = v.viewTreeObserver.also { it.addOnPreDrawListener(this) }
++    }
++
++    override fun onViewDetachedFromWindow(v: View) {
++        observed?.let { if (it.isAlive) it.removeOnPreDrawListener(this) }
++        v.viewTreeObserver.removeOnPreDrawListener(this)
++        observed = null
++        picture = null
++    }
++
++    /** Messages are moved without being drawn again; what is seen through them has to follow. */
++    override fun onPreDraw(): Boolean {
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) (picture as? WallPicture)?.refresh(false)
++        return true
++    }
++
++    companion object {
++        private val all: MutableSet<SlideWall> = Collections.newSetFromMap(WeakHashMap())
++
++        /** Every wallpaper on the screen, for a change of the material. */
++        internal fun forEach(action: (SlideWall) -> Unit) = all.toList().forEach(action)
++
++        internal fun find(view: View, at: FloatArray?): SlideWall? {
++            var v = view
++            var x = 0f
++            var y = 0f
++            while (true) {
++                val parent = v.parent as? View ?: return null
++                x += v.x - parent.scrollX
++                y += v.y - parent.scrollY
++                val wall = (parent as? SlideWallHost)?.getSlideWall()
++                if (wall != null) {
++                    if (at != null) {
++                        val own = wall.backdrop !== parent
++                        at[0] = if (own) x - wall.backdrop.x else x
++                        at[1] = if (own) y - wall.backdrop.y else y
++                    }
++                    return wall
++                }
++                v = parent
++            }
++        }
++    }
++}
++
++@RequiresApi(Build.VERSION_CODES.Q)
++internal class WallPicture {
++
++    // a texture: the pieces of glass would paint the whole wallpaper again otherwise, each its own part
++    private val sharp = RenderNode("slideWall").apply { setUseCompositingLayer(true, null); clipToBounds = true }
++    private val blurring = RenderNode("slideWallBlur").apply { clipToBounds = true }
++    private val soft = RenderNode("slideWallSoft").apply { setUseCompositingLayer(true, null); clipToBounds = true }
++    private var hasSoft = false
++
++    private val panes: MutableSet<GlassPane> = Collections.newSetFromMap(WeakHashMap())
++
++    var width = 0
++        private set
++    var height = 0
++        private set
++    var painted = false
++        private set
++
++    fun begin(w: Int, h: Int): Canvas {
++        width = w; height = h
++        sharp.setPosition(0, 0, w, h)
++        return sharp.beginRecording(w, h)
++    }
++
++    fun end(canvas: Canvas) {
++        sharp.endRecording()
++        painted = true
++        hasSoft = false
++        refresh(true)
++        canvas.drawRenderNode(sharp)
++    }
++
++    /** Paints the wallpaper, moved to its place. */
++    fun paint(canvas: Canvas, x: Float, y: Float, frosted: Boolean) {
++        canvas.translate(-x, -y)
++        if (frosted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++            if (!hasSoft) recordSoft()
++            canvas.scale(SMALLER, SMALLER)
++            canvas.drawRenderNode(soft)
++        } else {
++            canvas.drawRenderNode(sharp)
++        }
++    }
++
++    @RequiresApi(Build.VERSION_CODES.S)
++    private fun recordSoft() {
++        hasSoft = true
++        val w = ceil(width / SMALLER).toInt(); val h = ceil(height / SMALLER).toInt()
++        if (blurring.width != w || blurring.height != h || !blurring.hasDisplayList()) {
++            val radius = dpf2(11f) / SMALLER
++            blurring.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
++        }
++        blurring.setPosition(0, 0, w, h)
++        blurring.beginRecording(w, h).let {
++            it.scale(1 / SMALLER, 1 / SMALLER)
++            it.drawRenderNode(sharp)
++        }
++        blurring.endRecording()
++        // the blurred picture is kept too, or each piece of glass would blur it anew
++        soft.setPosition(0, 0, w, h)
++        soft.beginRecording(w, h).drawRenderNode(blurring)
++        soft.endRecording()
++    }
++
++    fun add(pane: GlassPane) {
++        panes.add(pane)
++    }
++
++    fun refresh(repainted: Boolean) {
++        if (panes.isEmpty()) return
++        for (pane in panes.toList()) if (!pane.follow(this, repainted)) panes.remove(pane)
++    }
++
++    private companion object {
++        const val SMALLER = 4f
++    }
++}
++
++/** One message made of glass. It is repainted when it moves over the wallpaper, without its message being drawn again. */
++@RequiresApi(Build.VERSION_CODES.Q)
++internal class GlassPane {
++
++    private val node = RenderNode("slidePane").apply { clipToBounds = true }
++    private var glass: Any? = null
++    private val look = GlassLook()
++    private var set = false
++
++    private var wall: SlideWall? = null
++    private var picture: WallPicture? = null
++    private var view: java.lang.ref.WeakReference<View>? = null
++    private var dx = 0f
++    private var dy = 0f
++    private var frosted = false
++
++    private var x = Float.NaN
++    private var y = Float.NaN
++    private var from = 0
++    private var part = 0
++
++    /** Prepares the glass for a message at [dx], [dy] in the [view]. False if there is nothing to look at through it. */
++    fun place(wall: SlideWall, view: View, dx: Float, dy: Float, wanted: GlassLook, frosted: Boolean): Boolean {
++        val picture = wall.ready() ?: return false
++        if (!wall.locate(view, at)) return false
++        if (this.view?.get() !== view) this.view = java.lang.ref.WeakReference(view)
++        val other = this.wall !== wall || this.picture !== picture || this.frosted != frosted
++        this.wall = wall; this.picture = picture
++        this.dx = dx; this.dy = dy; this.frosted = frosted
++        wanted.x = at[0] + dx; wanted.y = at[1] + dy
++        if (!set || !look.sameAs(wanted)) {
++            look.set(wanted)
++            set = false
++        }
++        record(picture, wanted.x, wanted.y, other || !set)
++        picture.add(this)
++        return true
++    }
++
++    fun draw(canvas: Canvas, left: Float, top: Float, alpha: Float) {
++        node.alpha = alpha
++        canvas.save()
++        canvas.translate(left, top)
++        canvas.drawRenderNode(node)
++        canvas.restore()
++    }
++
++    /** False when the message is gone from this wallpaper. */
++    fun follow(picture: WallPicture, repainted: Boolean): Boolean {
++        val view = view?.get() ?: return false
++        val wall = wall ?: return false
++        if (this.picture !== picture || !view.isAttachedToWindow || !wall.locate(view, at)) return false
++        record(picture, at[0] + dx, at[1] + dy, repainted)
++        return true
++    }
++
++    private fun record(picture: WallPicture, x: Float, y: Float, anyway: Boolean) {
++        if (!anyway && set && this.x == x && this.y == y) return
++        // a message can be taller than a texture may be, so only what is on the screen is painted then
++        val whole = ceil(look.height).toInt()
++        val w = max(1, ceil(look.width).toInt())
++        var from = 0
++        var part = whole
++        if (whole > picture.height) {
++            val spare = picture.height / 4
++            from = (-y - spare).toInt().coerceIn(0, whole - 1)
++            part = min(whole - from, picture.height + spare * 2)
++        }
++        part = max(1, part)
++        val moved = this.from != from || this.part != part || look.pearl > 0 && (this.x != x || this.y != y)
++        this.x = x; this.y = y; this.from = from; this.part = part
++        node.setPosition(0, 0, w, part)
++        node.translationY = from.toFloat()
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && SlideGlass.works && (!set || moved)) {
++            look.x = x; look.y = y
++            val g = glass as? SlideGlass ?: SlideGlass().also { glass = it }
++            g.set(look, from.toFloat(), part.toFloat())
++            node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(g.shader, "img"))
++        }
++        set = true
++        val c = node.beginRecording(w, part)
++        try {
++            picture.paint(c, x, y + from, frosted)
++        } finally {
++            node.endRecording()
++        }
++    }
++
++    private companion object {
++        val at = FloatArray(2)
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/premium/SlidePremium.kt b/TMessagesProj/src/main/java/com/slidegram/premium/SlidePremium.kt
@@ -16884,6 +18024,19 @@ index bb47049e..17af34cf 100644
          Utilities.stageQueue.postRunnable(() -> {
              ConnectionsManager.setRegId(token, pushType, SharedConfig.pushStringStatus);
              if (token == null) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/RichMessageLayout.java b/TMessagesProj/src/main/java/org/telegram/messenger/RichMessageLayout.java
+index 10b78493..cef4e59c 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/RichMessageLayout.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/RichMessageLayout.java
+@@ -5409,7 +5409,7 @@ public class RichMessageLayout {
+             final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+             final boolean isOutInDarkWithGradient;
+ 
+-            if (out && isDark) {
++            if (out && isDark && !com.slidegram.material.SlideMaterial.recolors) {
+                 final int gradientColor1 = layout.getThemedColor(Theme.key_chat_outBubbleGradient1);
+                 final int gradientColor2 = layout.getThemedColor(Theme.key_chat_outBubbleGradient2);
+                 final int gradientColor3 = layout.getThemedColor(Theme.key_chat_outBubbleGradient3);
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java b/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
 index bde6ecba..2f0350f9 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
@@ -16969,8 +18122,105 @@ index 6bf1e6f3..ab40c93e 100644
              return null;
          }
          if (rightDrawable instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable && ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) rightDrawable).isEmpty()) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/MessageDrawable.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/MessageDrawable.java
+index 9bc60bf8..27344022 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/MessageDrawable.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/MessageDrawable.java
+@@ -141,6 +141,50 @@ public class MessageDrawable extends Drawable {
+         return ColorUtils.compositeColors(color, getColor(Theme.key_chat_compact_background));
+     }
+ 
++    // Slidegram: the message is made of a material instead of its colour
++    private Object slidePane;
++    private static final float[] slideBox = new float[8];
++
++    private boolean hasSlideMaterial() {
++        return com.slidegram.material.SlideMaterial.recolors && currentType != TYPE_PREVIEW && overrideColor == null && !isCompact();
++    }
++
++    private void drawSlideMaterial(Canvas canvas) {
++        final Path outline = makePath();
++        final Rect bounds = getBounds();
++        final int padding = dp(2);
++        final int side = currentType == TYPE_MEDIA ? padding : dp(8);
++        int rad = dp(SharedConfig.bubbleRadius);
++        int nearRad = dp(Math.min(6, SharedConfig.bubbleRadius));
++        if (overrideRoundRadius != 0) {
++            rad = nearRad = overrideRoundRadius;
++        } else if (overrideRounding > 0) {
++            final int round = Math.min(bounds.width(), bounds.height()) / 2;
++            rad = AndroidUtilities.lerp(rad, round, overrideRounding);
++            nearRad = AndroidUtilities.lerp(nearRad, round, overrideRounding);
++        }
++        // the same outline as generatePath() makes without the tail
++        slideBox[0] = bounds.left + (isOut ? padding : side);
++        slideBox[1] = bounds.top + padding;
++        slideBox[2] = bounds.right - (isOut ? side : padding);
++        slideBox[3] = bounds.bottom - padding;
++        final float topNear = isTopNear ? nearRad : rad;
++        final float bottomNear = isBottomNear || !isOut && botButtonsBottom ? nearRad : rad;
++        final float bottomFar = botButtonsBottom ? nearRad : rad;
++        slideBox[4] = isOut ? rad : topNear;
++        slideBox[5] = isOut ? topNear : rad;
++        slideBox[6] = isOut ? bottomNear : bottomFar;
++        slideBox[7] = isOut ? bottomFar : bottomNear;
++        final Object pane = com.slidegram.material.SlideMaterial.draw(canvas, outline, slideBox, alpha, isOut, isSelected,
++                getColor(Theme.key_chat_inBubble), getColor(Theme.key_chat_outBubble), getColor(Theme.key_chat_inPreviewInstantText), getColor(Theme.key_chat_messageTextIn),
++                pathDrawCacheParams != null ? pathDrawCacheParams.slidePane : slidePane);
++        if (pathDrawCacheParams != null) {
++            pathDrawCacheParams.slidePane = pane;
++        } else {
++            slidePane = pane;
++        }
++    }
++
+     public boolean hasGradient() {
+         return gradientShader != null && Theme.shouldDrawGradientIcons;
+     }
+@@ -217,6 +261,12 @@ public class MessageDrawable extends Drawable {
+             gradientColor2 = 0;
+             gradientColor3 = 0;
+             animatedGradient = false;
++        } else if (isOut && hasSlideMaterial()) {
++            color = getColor(Theme.key_chat_outBubble);
++            gradientColor1 = 0;
++            gradientColor2 = 0;
++            gradientColor3 = 0;
++            animatedGradient = false;
+         } else if (isOut && isCompact()) {
+             color = getCompactOutColor();
+             gradientColor1 = 0;
+@@ -614,6 +664,10 @@ public class MessageDrawable extends Drawable {
+         if (!isOut && isCompact() && !renderingBackgroundCache) {
+             return;
+         }
++        if (paintToUse == null && hasSlideMaterial()) {
++            drawSlideMaterial(canvas);
++            return;
++        }
+         Rect bounds = getBounds();
+         if (!shouldRemoveMessageTail() && paintToUse == null && paint.getStyle() == Paint.Style.FILL && gradientShader == null && overrideRoundRadius == 0 && overrideRounding <= 0) {
+             Drawable background = getBackgroundDrawable();
+@@ -884,7 +938,8 @@ public class MessageDrawable extends Drawable {
+     }
+ 
+     private boolean shouldRemoveMessageTail() {
+-        return forceRemoveMessageTail || ExteraConfig.getRemoveMessageTail();
++        // glass has no tail, its edge has to be of one curve
++        return forceRemoveMessageTail || ExteraConfig.getRemoveMessageTail() || com.slidegram.material.SlideMaterial.getNeedsWall() && hasSlideMaterial();
+     }
+ 
+     public void setDrawFullBubble(boolean drawFullBuble) {
+@@ -952,6 +1007,7 @@ public class MessageDrawable extends Drawable {
+         int lastNearRad;
+         int lastSmallRad;
+         boolean lastRemoveMessageTail;
++        Object slidePane;
+ 
+         public boolean invalidatePath(Rect bounds, boolean drawFullBottom, boolean drawFullTop, int rad, int nearRad, int smallRad, boolean removeMessageTail) {
+             boolean invalidate = lastRect.isEmpty() || lastRect.top != bounds.top || lastRect.bottom != bounds.bottom || lastRect.right != bounds.right || lastRect.left != bounds.left || lastDrawFullTop != drawFullTop || lastDrawFullBottom != drawFullBottom || lastRad != rad || lastNearRad != nearRad || lastSmallRad != smallRad || lastRemoveMessageTail != removeMessageTail || !drawFullTop || !drawFullBottom;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
-index 1d14d4e1..642a37c2 100644
+index 1d14d4e1..07957799 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
 @@ -1549,6 +1549,10 @@ public class Theme {
@@ -17045,7 +18295,30 @@ index 1d14d4e1..642a37c2 100644
          if (drawServiceGradient) {
              Bitmap newBitmap = null;
              if (drawable instanceof MotionBackgroundDrawable) {
-@@ -9822,6 +9850,14 @@ public class Theme {
+@@ -9282,6 +9310,9 @@ public class Theme {
+     }
+ 
+     public static int getColor(int key, ResourcesProvider provider) {
++        if (com.slidegram.material.SlideMaterial.recolors) {
++            key = com.slidegram.material.SlideMaterial.key(key);
++        }
+         if (key == key_divider && !resolvingDividerColor && ExteraConfig.getDividerStyle() != DividerStyle.LINE) {
+             return 0x00ffffff;
+         }
+@@ -9320,6 +9351,12 @@ public class Theme {
+         if (key == key_divider && !resolvingDividerColor && ExteraConfig.getDividerStyle() != DividerStyle.LINE) {
+             return 0x00ffffff;
+         }
++        if (com.slidegram.material.SlideMaterial.recolors) {
++            key = com.slidegram.material.SlideMaterial.key(key);
++            if (com.slidegram.material.SlideMaterial.isFaint(key)) {
++                return com.slidegram.material.SlideMaterial.stronger(getRawColor(key, isDefault, ignoreAnimation), getRawColor(key_chat_messageTextIn, null, ignoreAnimation));
++            }
++        }
+         return getRawColor(key, isDefault, ignoreAnimation);
+     }
+ 
+@@ -9822,6 +9859,14 @@ public class Theme {
              settings.isWallpaperMotion = currentTheme.isMotion;
              settings.isPatternWallpaper = currentTheme.patternBgColor != 0;
          }
@@ -17060,7 +18333,7 @@ index 1d14d4e1..642a37c2 100644
          if (!overrideTheme) {
              int backgroundColor = defaultTheme ? 0 : currentColors.get(key_chat_wallpaper);
              int gradientToColor3 = currentColors.get(key_chat_wallpaper_gradient_to3);
-@@ -10389,6 +10425,10 @@ public class Theme {
+@@ -10389,6 +10434,10 @@ public class Theme {
          return roundPlayDrawable;
      }
  
@@ -17231,10 +18504,18 @@ index 2fab380c..348d1336 100644
              AndroidUtilities.runOnUIThread(searchRunnable, 1000);
          } else {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
-index 40e64228..e6e65169 100644
+index 40e64228..17626c85 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
-@@ -16730,6 +16730,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+@@ -1963,6 +1963,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+     public boolean drawFromPinchToZoom;
+ 
+     private MessageDrawable.PathDrawParams backgroundCacheParams = new MessageDrawable.PathDrawParams();
++    private final MessageDrawable.PathDrawParams slideGroupCacheParams = new MessageDrawable.PathDrawParams(); // of the whole album, drawn beside its messages
+ 
+     VideoForwardDrawable videoForwardDrawable;
+     OldVideoPlayerRewinder videoPlayerRewinder;
+@@ -16730,6 +16731,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
              }
              currentTimeString = SpannableStringBuilder.valueOf(repeatString);
          }
@@ -17245,6 +18526,60 @@ index 40e64228..e6e65169 100644
          timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));
          if (additionalDrawableWidth != 0) {
              timeTextWidth = timeWidth += additionalDrawableWidth;
+@@ -19542,6 +19547,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+             if (fromParent) {
+                 alphaInternal *= getAlpha();
+             }
++            com.slidegram.material.SlideMaterial.enter(this, 0, getPaddingTop() + transitionYOffsetForDrawables, currentPosition != null);
+             if (hasSelectionOverlay()) {
+ //                if ((isPressed() && isCheckPressed || !isCheckPressed && isPressed) && !textIsSelectionMode()) {
+ //                    currentSelectedBackgroundAlpha = 1f;
+@@ -19597,7 +19603,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+                     currentBackgroundShadowDrawable.draw(canvas);
+                 }
+ 
+-                if (transitionParams.changePinnedBottomProgress != 1f && currentPosition == null) {
++                if (transitionParams.changePinnedBottomProgress != 1f && currentPosition == null && !com.slidegram.material.SlideMaterial.recolors) {
+                     if (currentMessageObject.isOutOwner()) {
+                         MessageDrawable drawable = outBubbleDrawable(Theme.key_drawable_msgOut);
+ 
+@@ -19645,6 +19651,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+                 }
+             }
+         }
++        com.slidegram.material.SlideMaterial.leave();
+         if (currentMessageObject != null && currentMessageObject.isRoundVideo()) {
+             currentBackgroundDrawable.setRoundingRadius(0);
+         }
+@@ -19689,6 +19696,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+     }
+ 
+     public boolean drawBackgroundInParent() {
++        if (com.slidegram.material.SlideMaterial.recolors) {
++            return false; // no gradient that has to stay in its place while messages move
++        }
+         if (canDrawBackgroundInParent && currentMessageObject != null && currentMessageObject.isOutOwner()) {
+             return getThemedColor(Theme.key_chat_outBubbleGradient1) != 0;
+         }
+@@ -20815,6 +20825,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+         }
+ 
+         if (currentBackgroundDrawable != null) {
++            com.slidegram.material.SlideMaterial.enter(getParent() instanceof View ? (View) getParent() : null, 0, 0, false);
+             currentBackgroundDrawable.setTop(keyboardHeight, w, h, (int) parentViewTopOffset, blurredViewTopOffset, blurredViewBottomOffset, pinnedTop, pinnedBottom);
+             currentBackgroundDrawable.setBotButtonsBottom(hasInlineBotButtons());
+             Drawable currentBackgroundShadowDrawable = currentBackgroundDrawable.getShadowDrawable();
+@@ -20826,8 +20837,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
+             }
+             currentBackgroundDrawable.setAlpha((int) (getAlpha() * 255));
+             currentBackgroundDrawable.setBounds(left, top, right, bottom);
+-            currentBackgroundDrawable.drawCached(canvas, backgroundCacheParams, widePosts);
++            currentBackgroundDrawable.drawCached(canvas, slideGroupCacheParams, widePosts);
+             currentBackgroundDrawable.setAlpha(255);
++            com.slidegram.material.SlideMaterial.leave();
+         }
+ 
+         animateCheckboxTranslation();
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
 index f35a03a7..1cfcfb16 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
@@ -17287,6 +18622,43 @@ index f35a03a7..1cfcfb16 100644
              } else {
                  avatarImage.setImage(null, "50_50", avatarDrawable, null, 0);
              }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemePreviewMessagesCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemePreviewMessagesCell.java
+index e73cedff..84101505 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemePreviewMessagesCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemePreviewMessagesCell.java
+@@ -47,7 +47,15 @@ import org.telegram.ui.Components.Reactions.ReactionsEffectOverlay;
+ import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
+ import org.telegram.ui.Stories.recorder.StoryEntry;
+ 
+-public class ThemePreviewMessagesCell extends LinearLayout {
++public class ThemePreviewMessagesCell extends LinearLayout implements com.slidegram.material.SlideWallHost {
++
++    private final com.slidegram.material.SlideWall slideWall = new com.slidegram.material.SlideWall(this);
++
++    @Override
++    public com.slidegram.material.SlideWall getSlideWall() {
++        return slideWall;
++    }
++
+ 
+     public final static int TYPE_REACTIONS_DOUBLE_TAP = 2;
+     public final static int TYPE_PEER_COLOR = 3;
+@@ -496,6 +504,15 @@ public class ThemePreviewMessagesCell extends LinearLayout {
+ 
+     @Override
+     protected void onDraw(Canvas canvas) {
++        final Canvas wall = slideWall.begin(canvas);
++        try {
++            drawWallpaper(wall);
++        } finally {
++            slideWall.end(canvas, wall);
++        }
++    }
++
++    private void drawWallpaper(Canvas canvas) {
+         Drawable newDrawable = overrideDrawable != null ? overrideDrawable : Theme.getCachedWallpaperNonBlocking();
+         if (Theme.wallpaperLoadTask != null) {
+             invalidate();
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java
 index 1e11cd3d..64469907 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java
@@ -17310,7 +18682,7 @@ index 1e11cd3d..64469907 100644
                                      intent.setDataAndType(Uri.fromFile(f), "video/mp4");
                                  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-index 0ba93f84..1d220329 100644
+index 0ba93f84..cae94235 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 @@ -1497,6 +1497,7 @@ public class ChatActivity extends BaseFragment implements
@@ -17446,7 +18818,20 @@ index 0ba93f84..1d220329 100644
                      } else {
                          intent.setDataAndType(Uri.fromFile(f), "video/mp4");
                      }
-@@ -50161,6 +50200,13 @@ public class ChatActivity extends BaseFragment implements
+@@ -46961,6 +47000,12 @@ public class ChatActivity extends BaseFragment implements
+ 
+         @Override
+         public int getColor(int key) {
++            if (com.slidegram.material.SlideMaterial.recolors) {
++                key = com.slidegram.material.SlideMaterial.key(key);
++                if (chatTheme != null && com.slidegram.material.SlideMaterial.isFaint(key) && currentColors.indexOfKey(key) >= 0) {
++                    return com.slidegram.material.SlideMaterial.stronger(currentColors.get(key), getColor(Theme.key_chat_messageTextIn));
++                }
++            }
+             if (animatingColors != null) {
+                 int index = animatingColors.indexOfKey(key);
+                 if (index >= 0) {
+@@ -50161,6 +50206,13 @@ public class ChatActivity extends BaseFragment implements
                  options.add(OPTION_CLEAR_FROM_CACHE);
                  icons.add(R.drawable.msg_clear);
              }
@@ -17544,10 +18929,43 @@ index 9d164699..f1895cf3 100644
                      takeVideoIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                  } else {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java
-index 489a06af..a0b1e52d 100644
+index 489a06af..0cc6cb03 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java
-@@ -253,6 +253,15 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
+@@ -57,7 +57,7 @@ import org.telegram.ui.ChatBackgroundDrawable;
+ import java.util.ArrayList;
+ import java.util.HashSet;
+ 
+-public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colorable {
++public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colorable, com.slidegram.material.SlideWallHost {
+ 
+     public boolean DRAW_USING_RENDERNODE() {
+         return Build.VERSION.SDK_INT >= 31 && SharedConfig.useNewBlur;
+@@ -163,12 +163,23 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
+     }
+ 
+     private class BackgroundView extends View {
++        final com.slidegram.material.SlideWall slideWall = new com.slidegram.material.SlideWall(this);
++
+         public BackgroundView(Context context) {
+             super(context);
+         }
+ 
+         @Override
+         protected void onDraw(Canvas canvas) {
++            final Canvas wall = slideWall.begin(canvas);
++            try {
++                drawWallpaper(wall);
++            } finally {
++                slideWall.end(canvas, wall);
++            }
++        }
++
++        private void drawWallpaper(Canvas canvas) {
+             if (backgroundDrawable == null || skipBackgroundDrawing) {
+                 return;
+             }
+@@ -253,6 +264,15 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                              canvas.restore();
                          }
                      }
@@ -17563,6 +18981,18 @@ index 489a06af..a0b1e52d 100644
                  } else if (drawable instanceof ColorDrawable) {
                      if (bottomClip != 0) {
                          canvas.save();
+@@ -350,6 +370,11 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
+         }
+     }
+ 
++    @Override
++    public com.slidegram.material.SlideWall getSlideWall() {
++        return backgroundView instanceof BackgroundView ? ((BackgroundView) backgroundView).slideWall : null;
++    }
++
+     protected void onBackgroundViewInvalidate() {
+ 
+     }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/StatusBadgeComponent.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/StatusBadgeComponent.java
 index f43653ef..995cf97a 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/StatusBadgeComponent.java
@@ -17997,7 +19427,7 @@ index 1a1cc531..ce6ada09 100644
              } else {
                  final AlertDialog progressDialog = new AlertDialog(parentActivity, AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
-index 464eb899..3d26e028 100644
+index 464eb899..ccd977ad 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
 @@ -11531,9 +11531,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
@@ -18028,6 +19458,14 @@ index 464eb899..3d26e028 100644
                              text = MessageObject.formatTextWithEntities(MessageObject.removeLinks(note));
                          } else {
                              text = MessageObject.formatTextWithEntities(note);
+@@ -15676,6 +15673,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
+                     new SearchResult(319, getString(R.string.BrowseThemes), null, getString(R.string.ChatSettings), R.drawable.msg2_discussion, () -> f.presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_THEMES_BROWSER))),
+                     new SearchResult(320, getString(R.string.CreateNewTheme), "createNewThemeRow", getString(R.string.ChatSettings), getString(R.string.BrowseThemes), R.drawable.msg2_discussion, () -> f.presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_THEMES_BROWSER))).withLink("tg://settings/appearance/themes/create"),
+                     new SearchResult(321, getString(R.string.BubbleRadius), "bubbleRadiusHeaderRow", getString(R.string.ChatSettings), R.drawable.msg2_discussion, () -> f.presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC))).withLink("tg://settings/appearance/message-corners"),
++                    new SearchResult(340, getString(R.string.SlideMaterial), "slideMaterialHeaderRow", getString(R.string.ChatSettings), R.drawable.msg2_discussion, () -> f.presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC))),
+                     new SearchResult(322, getString(R.string.ChatList), "chatListHeaderRow", getString(R.string.ChatSettings), R.drawable.msg2_discussion, () -> f.presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC))),
+                     new SearchResult(323, getString(R.string.ChatListSwipeGesture), "swipeGestureHeaderRow", getString(R.string.ChatSettings), R.drawable.msg2_discussion, () -> f.presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC))),
+                     new SearchResult(324, getString(R.string.AppIcon), "appIconHeaderRow", getString(R.string.ChatSettings), R.drawable.msg2_discussion, () -> f.presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC))).withLink("tg://settings/appearance/app-icon"),
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java b/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java
 index 8fea0ac5..8620a1b5 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java
@@ -18212,11 +19650,64 @@ index 0ad5e277..fe509903 100644
              ActionBarMenuItem.addItem(popupLayout, qualityFull ? R.drawable.menu_quality_sd : R.drawable.menu_quality_hd, getString(qualityFull ? R.string.StoryQualityDecrease : R.string.StoryQualityIncrease), false, resourcesProvider).setOnClickListener(v -> {
                  final boolean newQualityFull = !qualityFull;
                  MessagesController.getInstance(currentAccount).setStoryQuality(newQualityFull);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/TextMessageEnterTransition.java b/TMessagesProj/src/main/java/org/telegram/ui/TextMessageEnterTransition.java
+index ee7988df..aca994f7 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/TextMessageEnterTransition.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/TextMessageEnterTransition.java
+@@ -521,7 +521,9 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
+             drawable.setAlpha((int) (255 * alphaProgress));
+             drawable.setBounds((int) drawableX, (int) drawableTop, drawableRight, (int) drawableBottom);
+             drawable.setDrawFullBubble(true);
++            com.slidegram.material.SlideMaterial.enter(container, 0, 0, false);
+             drawable.draw(canvas);
++            com.slidegram.material.SlideMaterial.leave();
+             drawable.setDrawFullBubble(false);
+             drawable.setAlpha(255);
+         }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
-index 239ecc46..9201cc48 100644
+index 239ecc46..9f0116e6 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
-@@ -2370,7 +2370,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+@@ -211,6 +211,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+     private int bubbleRadiusHeaderRow;
+     @Keep
+     private int bubbleRadiusRow;
++    private int slideMaterialHeaderRow;
++    private int slideMaterialRow;
++    private int slideMaterialInfoRow;
+     private int bubbleRadiusInfoRow;
+     private int chatListHeaderRow;
+     private int chatListRow;
+@@ -689,6 +692,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+         themeHeaderRow = -1;
+         bubbleRadiusHeaderRow = -1;
+         bubbleRadiusRow = -1;
++        slideMaterialHeaderRow = -1;
++        slideMaterialRow = -1;
++        slideMaterialInfoRow = -1;
+         bubbleRadiusInfoRow = -1;
+         chatListHeaderRow = -1;
+         chatListRow = -1;
+@@ -795,6 +801,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+             bubbleRadiusRow = rowCount++;
+             bubbleRadiusInfoRow = rowCount++;
+ 
++            slideMaterialHeaderRow = rowCount++;
++            slideMaterialRow = rowCount++;
++            slideMaterialInfoRow = rowCount++;
++
+             chatListHeaderRow = rowCount++;
+             chatListRow = rowCount++;
+             chatListInfoRow = rowCount++;
+@@ -2259,6 +2269,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+         private final static int TYPE_DEFAULT_THEMES_PREVIEW = 17;
+         private final static int TYPE_SAVE_TO_GALLERY = 19;
+         private final static int TYPE_CHOOSE_COLOR = 21;
++        private final static int TYPE_SLIDE_MATERIAL = 30;
+ 
+         private Context mContext;
+         private boolean first = true;
+@@ -2370,7 +2381,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                          intent.setType("text/xml");
                          if (Build.VERSION.SDK_INT >= 24) {
                              try {
@@ -18225,6 +19716,62 @@ index 239ecc46..9201cc48 100644
                                  intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                              } catch (Exception ignore) {
                                  intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(finalFile));
+@@ -2624,6 +2635,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+                 case TYPE_BUBBLE_RADIUS:
+                     view = new BubbleRadiusCell(mContext);
+                     break;
++                case TYPE_SLIDE_MATERIAL:
++                    view = new com.slidegram.material.SlideMaterialView(mContext, parentLayout);
++                    view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
++                    break;
+                 case TYPE_TEXT_PREFERENCE:
+                 default:
+                     view = new TextCell(mContext);
+@@ -2737,6 +2752,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+                         cell.setText(getString("ChatListSwipeGestureInfo", R.string.ChatListSwipeGestureInfo));
+                     } else if (position == liteModeInfoRow) {
+                         cell.setText(getString("LiteModeInfo", R.string.LiteModeInfo));
++                    } else if (position == slideMaterialInfoRow) {
++                        cell.setText(getString(R.string.SlideMaterialInfo));
+                     } else {
+                         cell.setFixedSize(12);
+                         cell.setText("");
+@@ -2781,6 +2798,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+                         headerCell.setText(getString("ChatList", R.string.ChatList));
+                     } else if (position == bubbleRadiusHeaderRow) {
+                         headerCell.setText(getString("BubbleRadius", R.string.BubbleRadius));
++                    } else if (position == slideMaterialHeaderRow) {
++                        headerCell.setText(getString(R.string.SlideMaterial));
+                     } else if (position == swipeGestureHeaderRow) {
+                         headerCell.setText(getString("ChatListSwipeGesture", R.string.ChatListSwipeGesture));
+                     } else if (position == selectThemeHeaderRow) {
+@@ -2941,7 +2960,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+                     position == contactsReimportRow || position == contactsSortRow ||
+                     position == bluetoothScoRow || position == searchEngineRow || position == appIconSelectorRow) {
+                 return TYPE_TEXT_SETTING;
+-            } else if (position == automaticBrightnessInfoRow || position == scheduleLocationInfoRow || position == swipeGestureInfoRow || position == stickersInfoRow || position == liteModeInfoRow) {
++            } else if (position == slideMaterialInfoRow || position == automaticBrightnessInfoRow || position == scheduleLocationInfoRow || position == swipeGestureInfoRow || position == stickersInfoRow || position == liteModeInfoRow) {
+                 return TYPE_TEXT_INFO_PRIVACY;
+             } else if (position == themeInfoRow || position == nightTypeInfoRow || position == scheduleFromToInfoRow ||
+                     position == settings2Row || position == newThemeInfoRow || position == chatListInfoRow || position == bubbleRadiusInfoRow ||
+@@ -2952,7 +2971,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+                 return TYPE_THEME_TYPE;
+             } else if (position == scheduleHeaderRow || position == automaticHeaderRow || position == preferedHeaderRow ||
+                     position == settingsRow || position == themeHeaderRow || position == textSizeHeaderRow ||
+-                    position == chatListHeaderRow || position == bubbleRadiusHeaderRow || position == swipeGestureHeaderRow ||
++                    position == chatListHeaderRow || position == bubbleRadiusHeaderRow || position == slideMaterialHeaderRow || position == swipeGestureHeaderRow ||
+                     position == selectThemeHeaderRow || position == mediaSoundHeaderRow ||
+                     position == otherHeaderRow) {
+                 return TYPE_HEADER;
+@@ -2974,6 +2993,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
+                 return TYPE_THEME_ACCENT_LIST;
+             } else if (position == bubbleRadiusRow) {
+                 return TYPE_BUBBLE_RADIUS;
++            } else if (position == slideMaterialRow) {
++                return TYPE_SLIDE_MATERIAL;
+             } else if (position == backgroundRow || position == editThemeRow || position == createNewThemeRow ||
+                         position == liteModeRow || position == stickersRow || position == browseThemesRow) {
+                 return TYPE_TEXT_PREFERENCE;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/web/BotWebViewContainer.java b/TMessagesProj/src/main/java/org/telegram/ui/web/BotWebViewContainer.java
 index 1437e357..414ee8df 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/web/BotWebViewContainer.java
@@ -21426,7 +22973,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..401ff2cf 100644
+index 9107df3f..1902f5e5 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -21447,7 +22994,7 @@ index 9107df3f..401ff2cf 100644
      <string name="BottomNavigationBarMode">Нижняя панель навигации</string>
      <string name="BottomNavigationModeShow">Показывать</string>
      <string name="BottomNavigationModeHide">Скрывать</string>
-@@ -1414,4 +1416,206 @@
+@@ -1414,4 +1416,215 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -21653,6 +23200,15 @@ index 9107df3f..401ff2cf 100644
 +    <string name="SlideCleanRemoved">Убрано чатов: %1$d</string>
 +    <string name="SlideCleanArchived">Чатов в архиве: %1$d</string>
 +    <string name="SlideCleanFailed">Не получилось: %1$d</string>
++    <string name="SlideMaterial">Материал сообщений</string>
++    <string name="SlideMaterialUsual">Обычный</string>
++    <string name="SlideMaterialLiquid">Жидкое стекло</string>
++    <string name="SlideMaterialClear">Прозрачный</string>
++    <string name="SlideMaterialFrost">Матовое стекло</string>
++    <string name="SlideMaterialPearl">Перламутр</string>
++    <string name="SlideMaterialNeon">Неон</string>
++    <string name="SlideMaterialDensity">Плотность</string>
++    <string name="SlideMaterialInfo">Сквозь сообщения видны обои чата. Если текст плохо читается, прибавьте плотность.</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/colors.xml b/TMessagesProj/src/main/res/values/colors.xml
 index 7f9cb866..bc9c5cfb 100755
@@ -21668,7 +23224,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..828832a2 100644
+index 3c57d0cd..af91e005 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -21691,7 +23247,7 @@ index 3c57d0cd..828832a2 100644
      <string name="BottomNavigationBarMode">Bottom Navigation Bar</string>
      <string name="BottomNavigationModeShow">Show</string>
      <string name="BottomNavigationModeHide">Hide</string>
-@@ -1460,4 +1462,206 @@
+@@ -1460,4 +1462,215 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -21897,6 +23453,15 @@ index 3c57d0cd..828832a2 100644
 +    <string name="SlideCleanRemoved">Chats removed: %1$d</string>
 +    <string name="SlideCleanArchived">Chats archived: %1$d</string>
 +    <string name="SlideCleanFailed">Failed: %1$d</string>
++    <string name="SlideMaterial">Message material</string>
++    <string name="SlideMaterialUsual">Usual</string>
++    <string name="SlideMaterialLiquid">Liquid glass</string>
++    <string name="SlideMaterialClear">Clear</string>
++    <string name="SlideMaterialFrost">Frosted glass</string>
++    <string name="SlideMaterialPearl">Pearl</string>
++    <string name="SlideMaterialNeon">Neon</string>
++    <string name="SlideMaterialDensity">Density</string>
++    <string name="SlideMaterialInfo">The chat wallpaper is seen through messages. If the text is hard to read, make them denser.</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/strings.xml b/TMessagesProj/src/main/res/values/strings.xml
 index 0a4eef0f..637c971f 100644
