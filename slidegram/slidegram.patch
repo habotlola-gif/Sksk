@@ -6474,6 +6474,1598 @@ index 1760f9c9..5f21fc73 100644
                  .setPackage(GOOGLE_PACKAGE_NAME);
  
          List<ResolveInfo> activities = ApplicationLoader.applicationContext
+diff --git a/TMessagesProj/src/main/java/com/slidegram/clean/SlideChats.kt b/TMessagesProj/src/main/java/com/slidegram/clean/SlideChats.kt
+new file mode 100644
+index 00000000..9441b540
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/clean/SlideChats.kt
+@@ -0,0 +1,274 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.clean
++
++import android.os.SystemClock
++import com.slidegram.clean.SlideJudge.Kind
++import com.slidegram.clean.SlideJudge.Line
++import com.slidegram.clean.SlideScan.Story
++import com.slidegram.clean.SlideScan.Suspect
++import com.slidegram.liked.SlideLiked
++import org.telegram.SQLite.SQLiteCursor
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.ChatObject
++import org.telegram.messenger.DialogObject
++import org.telegram.messenger.FileLog
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.MediaDataController
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.MessagesStorage
++import org.telegram.messenger.NotificationsController
++import org.telegram.messenger.R
++import org.telegram.messenger.UserConfig
++import org.telegram.messenger.UserObject
++import org.telegram.tgnet.ConnectionsManager
++import org.telegram.tgnet.TLObject
++import org.telegram.tgnet.TLRPC
++import org.telegram.tgnet.tl.TL_keyboard
++
++/** The chats of an account: what the cleaning may know of them and do with them. */
++class SlideChats(private val account: Int) : SlideScan.Phone, SlideSweep.Broom {
++
++    private val controller = MessagesController.getInstance(account)
++    private val storage = MessagesStorage.getInstance(account)
++    private val connection = ConnectionsManager.getInstance(account)
++    private var closed = false
++    private val requests = HashSet<Int>()
++
++    override fun main(block: () -> Unit) = AndroidUtilities.runOnUIThread(block)
++    override fun later(delay: Long, block: () -> Unit) = AndroidUtilities.runOnUIThread(block, delay)
++    override fun work(block: () -> Unit) {
++        storage.storageQueue.postRunnable(block)
++    }
++    override fun clock(): Long = SystemClock.elapsedRealtime()
++
++    override fun close() {
++        closed = true
++        synchronized(requests) {
++            requests.forEach { connection.cancelRequest(it, true) }
++            requests.clear()
++        }
++    }
++
++    // looking
++
++    /** Loads the list of chats to its end, as if it were scrolled down. */
++    override fun list(progress: (Int) -> Unit, done: (List<Suspect>, Boolean) -> Unit) {
++        var state = -1
++        var moved = clock()
++        fun step() {
++            if (closed) return
++            val folders = intArrayOf(0, 1).filter { !controller.isDialogsEndReached(it) || !controller.isServerDialogsEndReached(it) }
++            if (folders.isEmpty()) return done(suspects(), true)
++            val size = controller.allDialogs.size
++            val now = size * 4 + folders.size
++            if (now != state) {
++                state = now
++                moved = clock()
++                progress(size)
++            } else if (clock() - moved > STUCK) {
++                return done(suspects(), false)
++            }
++            for (folder in folders) if (!controller.isLoadingDialogs(folder)) controller.loadDialogs(folder, -1, 100, !controller.isDialogsEndReached(folder))
++            later(120) { step() }
++        }
++        step()
++    }
++
++    private fun suspects(): List<Suspect> {
++        val keep = SlideClean.keep(account)
++        val liked = if (SlideLiked.available) {
++            SlideLiked.summary() // reads the list, if nobody has done so yet
++            SlideLiked.channels.mapTo(HashSet()) { it.dialogId }
++        } else emptySet()
++        return ArrayList(controller.allDialogs).mapNotNull { dialog -> if (dialog.id in keep || dialog.id in liked) null else suspect(dialog) }
++    }
++
++    /** Null for what must never be offered. */
++    private fun suspect(dialog: TLRPC.Dialog): Suspect? {
++        val id = dialog.id
++        if (dialog.isFolder || !DialogObject.isUserDialog(id) && !DialogObject.isChatDialog(id)) return null
++        if (dialog is TLRPC.TL_dialogFolder || dialog is TLRPC.TL_dialogCommunity) return null
++        if (dialog.pinned || controller.isPromoDialog(id, false) || MediaDataController.getInstance(account).getDraft(id, 0) != null) return null
++        val filters = controller.dialogFilters
++        if (filters.any { it.pinnedDialogs.indexOfKey(id) >= 0 }) return null
++        val kept = filters.any { id in it.alwaysShow }
++
++        val messages = controller.dialogMessage.get(id)?.filterNotNull()?.mapNotNull { it.messageOwner }.orEmpty()
++        val last = messages.maxByOrNull { it.id }
++        val lastPost = maxOf(dialog.last_message_date, last?.date ?: 0)
++        val readTo = maxOf(dialog.read_inbox_max_id, controller.dialogs_read_inbox_max[id] ?: 0)
++        val muted = controller.isDialogMuted(id, 0)
++
++        if (id > 0) {
++            val user = controller.getUser(id) ?: return null
++            if (id == UserConfig.getInstance(account).getClientUserId() || user.self || UserObject.isContact(user) || MessagesController.isSupportUser(user)) return null
++            if (UserObject.isReplyUser(user) || UserObject.isAnonymous(user) || id == UserObject.VERIFY || id == UserObject.OAUTH) return null
++            val deleted = UserObject.isDeleted(user)
++            val name = UserObject.getUserName(user)
++            return Suspect(
++                id, if (user.bot) Kind.BOT else Kind.PERSON, if (deleted || name.isNullOrBlank()) getString(R.string.HiddenName) else name,
++                names = if (deleted) emptyList() else listOfNotNull(name, user.username) + user.usernames.mapNotNull { it.username },
++                flagged = user.scam || user.fake, gone = deleted, empty = last?.action is TLRPC.TL_messageActionHistoryClear, kept = kept,
++                unread = dialog.unread_count, lastPost = lastPost, readTo = readTo, archived = dialog.folder_id == 1, muted = muted
++            )
++        }
++
++        val chat = controller.getChat(-id) ?: return null
++        if (chat.creator || ChatObject.hasAdminRights(chat) || chat.monoforum || chat is TLRPC.TL_communityForbidden) return null
++        val channel = ChatObject.isChannel(chat)
++        return Suspect(
++            id, if (ChatObject.isChannelAndNotMegaGroup(chat)) Kind.CHANNEL else Kind.GROUP, chat.title.orEmpty(),
++            names = listOfNotNull(chat.title, chat.username) + chat.usernames.orEmpty().mapNotNull { it.username },
++            flagged = chat.scam || chat.fake, gone = ChatObject.isNotInChat(chat), kept = kept,
++            // the messages of a small group are deleted with it, and it is not known here whether the owner has written there
++            answered = !channel, topics = chat.forum, unread = dialog.unread_count, lastPost = lastPost, readTo = readTo,
++            closed = !ChatObject.isPublic(chat), archived = dialog.folder_id == 1, muted = muted
++        )
++    }
++
++    override fun stored(suspect: Suspect): Story {
++        val id = suspect.id
++        if (suspect.kind == Kind.CHANNEL || suspect.kind == Kind.GROUP) {
++            if (suspect.unread < SlideJudge.MANY_UNREAD || suspect.topics || suspect.readTo <= 0) return Story(lastMine = 0)
++            var since = 0
++            read("SELECT date FROM messages_v2 WHERE uid = $id AND mid > ${suspect.readTo} ORDER BY mid ASC LIMIT 1") { since = it.intValue(0) }
++            return Story(unreadSince = since)
++        }
++        val lines = ArrayList<Line>()
++        read("SELECT data FROM messages_v2 WHERE uid = $id AND mid > 0 ORDER BY mid DESC LIMIT $LINES") { cursor ->
++            val data = cursor.byteBufferValue(0) ?: return@read
++            val message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false)
++            data.reuse()
++            message?.let(::line)?.let(lines::add)
++        }
++        var mine = 0
++        read("SELECT MAX(date) FROM messages_v2 WHERE uid = $id AND out = 1") { mine = it.intValue(0) }
++        return Story(lines, mine)
++    }
++
++    private inline fun read(query: String, row: (SQLiteCursor) -> Unit) {
++        var cursor: SQLiteCursor? = null
++        try {
++            cursor = storage.database.queryFinalized(query)
++            while (cursor.next()) row(cursor)
++        } catch (e: Exception) {
++            FileLog.e(e)
++        } finally {
++            cursor?.dispose()
++        }
++    }
++
++    /** Asking for messages does not mark them as read. */
++    override fun ask(suspect: Suspect, done: (Story?) -> Unit) {
++        val request = TLRPC.TL_messages_getHistory()
++        request.peer = controller.getInputPeer(suspect.id) ?: return done(null)
++        val talk = suspect.kind == Kind.BOT || suspect.kind == Kind.PERSON
++        if (talk) {
++            request.limit = LINES
++        } else {
++            // the last read one and the one after it
++            request.offset_id = suspect.readTo + 1
++            request.add_offset = -1
++            request.limit = 2
++        }
++        var token = 0
++        token = connection.sendRequest(request) { response, _ ->
++            synchronized(requests) { requests.remove(token) }
++            val messages = (response as? TLRPC.messages_Messages)?.messages
++            done(
++                when {
++                    messages == null -> null
++                    talk -> Story(messages.mapNotNull(::line), messages.filter { it.out }.maxOfOrNull { it.date } ?: 0, whole = messages.size < LINES)
++                    else -> Story(unreadSince = messages.filter { it.id > suspect.readTo }.minByOrNull { it.id }?.date ?: 0)
++                }
++            )
++        }
++        synchronized(requests) { requests.add(token) }
++    }
++
++    private fun line(message: TLRPC.Message): Line? {
++        if (message.id <= 0 || message.action != null || message is TLRPC.TL_messageEmpty) return null
++        val text = StringBuilder(message.message.orEmpty())
++        val links = ArrayList<String>()
++        for (entity in message.entities.orEmpty()) when (entity) {
++            is TLRPC.TL_messageEntityTextUrl -> entity.url?.let(links::add)
++            is TLRPC.TL_messageEntityUrl -> message.message?.let { all ->
++                val end = entity.offset + entity.length
++                if (entity.offset >= 0 && end <= all.length && end > entity.offset) links.add(all.substring(entity.offset, end))
++            }
++        }
++        (message.reply_markup as? TLRPC.TL_replyInlineMarkup)?.rows?.forEach { row ->
++            row.buttons.forEach { button ->
++                button.text?.let { text.append('\n').append(it) }
++                (button.type as? TL_keyboard.TL_inlineButtonTypeUrl)?.url?.let(links::add)
++            }
++        }
++        return Line(message.out, message.date, text.toString(), links.map { it.lowercase() })
++    }
++
++    // removing
++
++    override fun remove(suspect: Suspect, done: (Boolean) -> Unit) {
++        val id = suspect.id
++        val dialog = controller.dialogs_dict.get(id) ?: return done(true)
++        // it may have become dear since it was looked at
++        if (dialog.pinned) return done(false)
++        if (id > 0) {
++            if (suspect.kind == Kind.BOT) controller.blockPeer(id)
++            delete(id)
++            return done(true)
++        }
++        val chat = controller.getChat(-id)
++        if (chat != null && (chat.creator || ChatObject.hasAdminRights(chat))) return done(false)
++        if (ChatObject.isNotInChat(chat)) {
++            delete(id)
++            return done(true)
++        }
++        val request: TLObject = if (ChatObject.isChannel(chat)) {
++            TLRPC.TL_channels_leaveChannel().apply { channel = MessagesController.getInputChannel(chat) }
++        } else {
++            TLRPC.TL_messages_deleteChatUser().apply {
++                chat_id = -id
++                user_id = TLRPC.TL_inputUserSelf()
++                revoke_history = true
++            }
++        }
++        connection.sendRequest(request, { response, error ->
++            if (response is TLRPC.Updates) controller.processUpdates(response, false)
++            main {
++                val left = error == null || error.text in OUTSIDE
++                if (left) delete(id)
++                done(left)
++            }
++        }, ConnectionsManager.RequestFlagInvokeAfter)
++    }
++
++    private fun delete(id: Long) {
++        val folder = controller.dialogs_dict.get(id)?.folder_id ?: 0
++        controller.deleteDialog(id, 0, false)
++        controller.checkIfFolderEmpty(folder)
++    }
++
++    override fun archive(suspects: List<Suspect>) {
++        controller.addDialogToFolder(suspects.filterNot { it.archived }.mapTo(ArrayList()) { it.id }, 1, -1, null, 0)
++    }
++
++    override fun mute(suspect: Suspect) {
++        // parts of it always mean the account in front
++        if (account == UserConfig.selectedAccount) {
++            NotificationsController.getInstance(account).setDialogNotificationsSettings(suspect.id, 0, NotificationsController.SETTING_MUTE_FOREVER)
++        }
++    }
++
++    private companion object {
++        const val LINES = 50
++        /** How long to wait for the next part of the list. */
++        const val STUCK = 9000L
++        /** The owner is not in there any more. */
++        val OUTSIDE = setOf("USER_NOT_PARTICIPANT", "CHANNEL_PRIVATE", "CHANNEL_INVALID", "CHAT_ID_INVALID", "PEER_ID_INVALID")
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/clean/SlideClean.kt b/TMessagesProj/src/main/java/com/slidegram/clean/SlideClean.kt
+new file mode 100644
+index 00000000..158c8858
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/clean/SlideClean.kt
+@@ -0,0 +1,47 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.clean
++
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.UserConfig
++
++/** What the owner has set for the cleaning, and the removal that is under way. */
++object SlideClean {
++
++    val PERIODS = intArrayOf(30, 90, 180, 365)
++
++    private val prefs get() = MessagesController.getGlobalMainSettings()
++
++    /** As typed. */
++    var words: String
++        get() = prefs.getString("slide_clean_words", "").orEmpty()
++        set(value) = prefs.edit().putString("slide_clean_words", value).apply()
++
++    /** After how many days without use a chat counts as abandoned. */
++    var days: Int
++        get() = prefs.getInt("slide_clean_days", 90).let { if (it in PERIODS) it else 90 }
++        set(value) = prefs.edit().putInt("slide_clean_days", value).apply()
++
++    // never to be offered again; ids are kept per person, since places of accounts change
++
++    private fun key(account: Int) = "slide_clean_keep_${UserConfig.getInstance(account).getClientUserId()}"
++
++    fun keep(account: Int): Set<Long> = prefs.getStringSet(key(account), null).orEmpty().mapNotNullTo(HashSet()) { it.toLongOrNull() }
++
++    fun keep(account: Int, dialogId: Long) = prefs.edit().putStringSet(key(account), keep(account).mapTo(HashSet()) { it.toString() }.apply { add(dialogId.toString()) }).apply()
++
++    fun keepNothing(account: Int) = prefs.edit().remove(key(account)).apply()
++
++    /** By account. It outlives the screen that has started it. */
++    private val sweeps = HashMap<Int, SlideSweep>()
++
++    fun sweep(account: Int): SlideSweep? = sweeps[account]?.takeIf { it.running }
++
++    fun start(account: Int, sweep: SlideSweep) {
++        sweeps[account] = sweep
++        sweep.start()
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/clean/SlideCleanActivity.kt b/TMessagesProj/src/main/java/com/slidegram/clean/SlideCleanActivity.kt
+new file mode 100644
+index 00000000..4814242a
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/clean/SlideCleanActivity.kt
+@@ -0,0 +1,476 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.clean
++
++import android.content.Context
++import android.os.Bundle
++import android.text.InputType
++import android.util.TypedValue
++import android.view.Gravity
++import android.view.View
++import android.view.inputmethod.EditorInfo
++import android.widget.FrameLayout
++import android.widget.LinearLayout
++import com.exteragram.messenger.preferences.BasePreferencesActivity
++import com.exteragram.messenger.utils.ui.UIUtil
++import com.slidegram.clean.SlideJudge.Kind
++import com.slidegram.clean.SlideJudge.Why
++import com.slidegram.clean.SlideScan.Found
++import com.slidegram.clean.SlideScan.Stage
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dp
++import org.telegram.messenger.LocaleController.formatString
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import org.telegram.ui.ActionBar.AlertDialog
++import org.telegram.ui.ActionBar.Theme
++import org.telegram.ui.ChatActivity
++import org.telegram.ui.Components.BulletinFactory
++import org.telegram.ui.Components.EditTextBoldCursor
++import org.telegram.ui.Components.ItemOptions
++import org.telegram.ui.Components.LayoutHelper
++import org.telegram.ui.Components.RecyclerListView
++import org.telegram.ui.Components.UItem
++import org.telegram.ui.Components.UniversalAdapter
++import org.telegram.ui.Components.UniversalRecyclerView
++import org.telegram.ui.Stories.recorder.ButtonWithCounterView
++
++/** Settings > Cleaning: finds chats that look unneeded and removes those the owner has ticked. */
++class SlideCleanActivity : BasePreferencesActivity() {
++
++    private var scan: SlideScan? = null
++    private var sweep: SlideSweep? = null
++    private val open = HashSet<Why>()
++    private var button: ButtonWithCounterView? = null
++    private var bottom: FrameLayout? = null
++    private var progress: SlideCleanProgress? = null
++    private var ticking = false
++
++    override fun getTitle(): String = getString(R.string.SlideClean)
++
++    override fun createView(context: Context): View {
++        // the list is filled at once and may need it
++        progress = SlideCleanProgress(context)
++        if (sweep == null) SlideClean.sweep(currentAccount)?.let(::follow)
++        showProgress()
++        val view = super.createView(context)
++        val button = ButtonWithCounterView(context, true, resourceProvider).also { this.button = it }
++        button.setRound()
++        button.setOnClickListener { act() }
++        bottom = FrameLayout(context).apply {
++            background = UIUtil.createBottomFade(getThemedColor(Theme.key_windowBackgroundGray))
++            addView(button, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48f, Gravity.BOTTOM, 16f, 12f, 16f, 12f))
++        }
++        (view as FrameLayout).addView(bottom, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM))
++        listView.setPadding(0, listView.paddingTop, 0, dp(BUTTON_AREA))
++        showButton(false)
++        return view
++    }
++
++    override fun onInsets(left: Int, top: Int, right: Int, bottom: Int) {
++        super.onInsets(left, top, right, bottom)
++        this.bottom?.setPadding(0, 0, 0, bottom)
++        listView.setPadding(0, listView.paddingTop, 0, bottom + dp(BUTTON_AREA))
++    }
++
++    override fun onResume() {
++        // a chat opened from here may have been left or deleted there
++        scan?.takeIf { it.stage == Stage.DONE && sweep == null }?.found?.removeAll { messagesController.dialogs_dict.get(it.suspect.id) == null }
++        super.onResume()
++        showButton(false)
++    }
++
++    override fun onFragmentDestroy() {
++        super.onFragmentDestroy()
++        scan?.let { if (it.stage != Stage.DONE) it.stop() }
++        scan = null
++        // the removal goes on by itself
++        sweep?.onChange = null
++        sweep = null
++    }
++
++    // the list
++
++    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
++        val scan = scan
++        val busy = sweep != null || scan != null && scan.stage != Stage.DONE
++        when {
++            busy -> {
++                items.add(UItem.asFullyCustom(progress).setId(PROGRESS))
++                items.add(UItem.asShadow(getString(if (sweep != null) R.string.SlideCleanSweepInfo else R.string.SlideCleanScanInfo)))
++            }
++            scan == null -> fillStart(items)
++            else -> fillFound(items, scan)
++        }
++    }
++
++    private fun fillStart(items: ArrayList<UItem>) {
++        val words = SlideJudge.words(SlideClean.words)
++        items.add(UItem.asHeader(getString(R.string.SlideCleanIdleHeader)))
++        items.add(UItem.asSlideView(arrayOf(getString(R.string.SlideCleanMonth), getString(R.string.SlideCleanMonths3), getString(R.string.SlideCleanMonths6), getString(R.string.SlideCleanYear)), SlideClean.PERIODS.indexOf(SlideClean.days)) {
++            SlideClean.days = SlideClean.PERIODS[it]
++        }.setId(PERIOD))
++        items.add(UItem.asShadow(getString(R.string.SlideCleanIdleInfo)))
++        items.add(UItem.asButton(WORDS, R.drawable.msg_edit, getString(R.string.SlideCleanWords), if (words.isEmpty()) getString(R.string.SlideCleanWordsNone) else words.size.toString()))
++        items.add(UItem.asShadow(if (words.isEmpty()) getString(R.string.SlideCleanWordsInfo) else formatString(R.string.SlideCleanWordsList, words.joinToString(", "))))
++        val kept = SlideClean.keep(currentAccount).size
++        if (kept > 0) {
++            items.add(UItem.asButton(KEPT, R.drawable.msg_reset, getString(R.string.SlideCleanKept), kept.toString()))
++            items.add(UItem.asShadow(getString(R.string.SlideCleanKeptInfo)))
++        }
++        items.add(UItem.asShadow(getString(R.string.SlideCleanInfo)))
++    }
++
++    private fun fillFound(items: ArrayList<UItem>, scan: SlideScan) {
++        val note = if (scan.partial) "\n\n" + getString(R.string.SlideCleanPartial) else ""
++        if (scan.found.isEmpty()) {
++            progress?.set(getString(R.string.SlideCleanNothing), formatString(R.string.SlideCleanNothingInfo, scan.passed), null)
++            items.add(UItem.asFullyCustom(progress).setId(PROGRESS))
++            items.add(UItem.asShadow(note.trim().ifEmpty { null }))
++            return
++        }
++        items.add(UItem.asShadow(formatString(R.string.SlideCleanFoundInfo, scan.passed, scan.found.size) + note))
++        for (why in Why.entries) {
++            val group = scan.found.filter { it.finding.why == why }
++            if (group.isEmpty()) continue
++            items.add(HeadFactory.of(why, group, ::tickAll))
++            val folded = why !in open && group.size > SHOWN + 2
++            for (found in if (folded) group.take(SHOWN) else group) items.add(CellFactory.of(found, ::openChat))
++            if (folded) items.add(UItem.asButton(MORE + why.ordinal, R.drawable.arrow_more, formatString(R.string.SlideCleanMore, group.size - SHOWN)).accent())
++            items.add(UItem.asShadow(null))
++        }
++        items.add(UItem.asButton(AGAIN, R.drawable.msg_retry, getString(R.string.SlideCleanAgain)))
++        items.add(UItem.asShadow(null))
++    }
++
++    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
++        val cell = view as? SlideCleanCell
++        val found = cell?.found
++        when {
++            found != null -> {
++                found.ticked = !found.ticked
++                cell.tick()
++                refreshHeads()
++                showButton(true)
++            }
++            item.id == WORDS -> askWords()
++            item.id == KEPT -> {
++                SlideClean.keepNothing(currentAccount)
++                listView.adapter?.update(true)
++            }
++            item.id == AGAIN -> {
++                scan = null
++                refresh()
++            }
++            item.id in MORE until MORE + Why.entries.size -> {
++                open.add(Why.entries[item.id - MORE])
++                listView.adapter?.update(true)
++            }
++        }
++    }
++
++    override fun onLongClick(item: UItem, view: View, position: Int, x: Float, y: Float): Boolean {
++        val found = (view as? SlideCleanCell)?.found ?: return false
++        ItemOptions.makeOptions(this, view)
++            .add(R.drawable.msg_message, getString(R.string.SlideCleanOpen)) { openChat(found) }
++            .add(R.drawable.msg_block, getString(R.string.SlideCleanKeep)) {
++                SlideClean.keep(currentAccount, found.suspect.id)
++                scan?.found?.remove(found)
++                listView.adapter?.update(true)
++                showButton(true)
++            }
++            .show()
++        return true
++    }
++
++    /** What is ticked has to be seen, so the group unfolds. */
++    private fun tickAll(why: Why) {
++        val group = scan?.found?.filter { it.finding.why == why } ?: return
++        val all = !group.all { it.ticked }
++        group.forEach { it.ticked = all }
++        if (all) open.add(why)
++        listView.adapter?.update(true)
++        for (i in 0 until listView.childCount) {
++            val cell = listView.getChildAt(i) as? SlideCleanCell ?: continue
++            if (cell.found in group) cell.tick()
++        }
++        refreshHeads()
++        showButton(true)
++    }
++
++    private fun refreshHeads() {
++        for (i in 0 until listView.childCount) {
++            val head = listView.getChildAt(i) as? SlideCleanHead ?: continue
++            val why = head.tag as? Why ?: continue
++            head.show(scan?.found?.filter { it.finding.why == why }?.all { it.ticked } == true)
++        }
++    }
++
++    private fun openChat(found: Found) {
++        val id = found.suspect.id
++        val args = Bundle()
++        if (id > 0) args.putLong("user_id", id) else args.putLong("chat_id", -id)
++        if (messagesController.checkCanOpenChat(args, this)) presentFragment(ChatActivity(args))
++    }
++
++    // the button below
++
++    private val chosen: List<Found> get() = scan?.found?.filter { it.ticked }.orEmpty()
++
++    private fun showButton(animated: Boolean) {
++        val button = button ?: return
++        val scan = scan
++        val ticked = chosen.size
++        val done = scan?.stage == Stage.DONE
++        val text = when {
++            sweep != null -> R.string.SlideCleanStop
++            scan == null -> R.string.SlideCleanStart
++            !done -> if (scan.found.isEmpty()) R.string.SlideCleanStop else R.string.SlideCleanEnough
++            scan.found.isEmpty() -> R.string.SlideCleanAgain
++            else -> R.string.SlideCleanRemove
++        }
++        val choosing = sweep == null && done && scan?.found?.isNotEmpty() == true
++        button.setText(getString(text), animated)
++        button.setCount(if (choosing) ticked else 0, animated)
++        button.isEnabled = !choosing || ticked > 0
++    }
++
++    private fun act() {
++        val scan = scan
++        val sweep = sweep
++        when {
++            sweep != null -> sweep.stop()
++            scan == null -> look()
++            scan.stage != Stage.DONE -> if (scan.found.isEmpty()) {
++                scan.stop()
++                this.scan = null
++                refresh()
++            } else scan.stop()
++            scan.found.isEmpty() -> {
++                this.scan = null
++                refresh()
++            }
++            else -> confirm(chosen)
++        }
++    }
++
++    private fun refresh() {
++        listView.adapter?.update(true)
++        showButton(true)
++    }
++
++    private fun look() {
++        open.clear()
++        var stage: Stage? = null
++        scan = SlideScan(SlideChats(currentAccount), SlideJudge.words(SlideClean.words), SlideClean.days, connectionsManager.currentTime) {
++            val scan = scan
++            if (scan != null) {
++                showProgress()
++                if (scan.stage != stage) {
++                    stage = scan.stage
++                    if (stage == Stage.DONE) {
++                        refresh()
++                        listView.scrollToPosition(0)
++                    }
++                }
++                showButton(true)
++            }
++        }
++        scan?.start()
++        showProgress()
++        refresh()
++        tick()
++    }
++
++    /** Only to notice that the server lets us wait. */
++    private fun tick() {
++        if (ticking) return
++        ticking = true
++        AndroidUtilities.runOnUIThread({
++            ticking = false
++            if (!isFinished && (sweep != null || scan?.let { it.stage != Stage.DONE } == true)) {
++                showProgress()
++                tick()
++            }
++        }, 1000)
++    }
++
++    private fun showProgress() {
++        val view = progress ?: return
++        sweep?.let {
++            val note = if (it.waiting) getString(R.string.SlideCleanWait) else formatString(R.string.SlideCleanOf, it.done, it.total)
++            view.set(getString(if (it.archive) R.string.SlideCleanArchiving else R.string.SlideCleanRemoving), note, it.done / it.total.toFloat())
++            return
++        }
++        val scan = scan?.takeIf { it.stage != Stage.DONE } ?: return
++        if (scan.stage == Stage.LISTING) {
++            view.set(getString(R.string.SlideCleanListing), if (scan.passed > 0) formatString(R.string.SlideCleanLoaded, scan.passed) else getString(R.string.SlideCleanLoading), -1f)
++        } else {
++            val note = if (scan.waiting) getString(R.string.SlideCleanWait) else formatString(R.string.SlideCleanLooked, scan.passed, scan.total, scan.found.size)
++            view.set(getString(R.string.SlideCleanLooking), note, if (scan.total == 0) 1f else scan.passed / scan.total.toFloat())
++        }
++    }
++
++    // removing
++
++    private fun confirm(chosen: List<Found>) {
++        val context = parentActivity ?: return
++        val suspects = chosen.map { it.suspect }
++        val inside = suspects.filter { it.id < 0 && !it.gone }
++        val text = listOfNotNull(
++            if (inside.isNotEmpty()) getString(R.string.SlideCleanAskLeave) else null,
++            inside.count { it.closed }.takeIf { it > 0 }?.let { formatString(R.string.SlideCleanAskClosed, it) },
++            if (suspects.any { it.kind == Kind.BOT }) getString(R.string.SlideCleanAskBots) else null,
++            if (suspects.any { it.id > 0 || it.answered }) getString(R.string.SlideCleanAskTalks) else null
++        ).joinToString(" ").ifEmpty { getString(R.string.SlideCleanAskOut) }
++        val archivable = suspects.any { !it.archived }
++        val dialog = AlertDialog.Builder(context, resourceProvider)
++            .setTitle(formatString(R.string.SlideCleanAsk, suspects.size))
++            .setMessage(if (archivable) text + "\n\n" + getString(R.string.SlideCleanAskArchive) else text)
++            .setPositiveButton(getString(R.string.SlideCleanDelete)) { _, _ -> remove(suspects, false) }
++            .setNegativeButton(getString(R.string.Cancel), null)
++        if (archivable) dialog.setNeutralButton(getString(R.string.SlideCleanArchive)) { _, _ -> remove(suspects, true) }
++        showDialog(dialog.makeRed(AlertDialog.BUTTON_POSITIVE).create())
++    }
++
++    private fun remove(suspects: List<SlideScan.Suspect>, archive: Boolean) {
++        val sweep = SlideSweep(SlideChats(currentAccount), suspects, archive)
++        follow(sweep)
++        SlideClean.start(currentAccount, sweep)
++        refresh()
++        listView.scrollToPosition(0)
++    }
++
++    private fun follow(sweep: SlideSweep) {
++        this.sweep = sweep
++        sweep.onChange = {
++            if (sweep.running) showProgress() else {
++                sweep.onChange = null
++                this.sweep = null
++                scan?.found?.removeAll { it.suspect.id in sweep.gone }
++                refresh()
++                tell(sweep)
++            }
++        }
++        showProgress()
++        tick()
++    }
++
++    private fun tell(sweep: SlideSweep) {
++        val count = sweep.gone.size
++        val text = formatString(if (sweep.archive) R.string.SlideCleanArchived else R.string.SlideCleanRemoved, count) + if (sweep.failed > 0) ". " + formatString(R.string.SlideCleanFailed, sweep.failed) else ""
++        if (count > 0) BulletinFactory.of(this).createSimpleBulletin(if (sweep.archive) R.raw.chats_archived else R.raw.ic_delete, text).show()
++        else if (sweep.failed > 0) BulletinFactory.of(this).createErrorBulletin(formatString(R.string.SlideCleanFailed, sweep.failed)).show()
++    }
++
++    // the owner's words
++
++    private fun askWords() {
++        val context = parentActivity ?: return
++        val field = EditTextBoldCursor(context)
++        field.lineYFix = true
++        field.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17f)
++        field.setText(SlideClean.words)
++        field.setTextColor(getThemedColor(Theme.key_dialogTextBlack))
++        field.setHintColor(getThemedColor(Theme.key_groupcreate_hintText))
++        field.setHintText(getString(R.string.SlideCleanWordsHint))
++        field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
++        field.maxLines = 6
++        field.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
++        field.background = null
++        field.setLineColors(getThemedColor(Theme.key_windowBackgroundWhiteInputField), getThemedColor(Theme.key_windowBackgroundWhiteInputFieldActivated), getThemedColor(Theme.key_text_RedRegular))
++        field.setCursorColor(getThemedColor(Theme.key_windowBackgroundWhiteInputFieldActivated))
++        field.setPadding(0, dp(6f), 0, dp(6f))
++        val box = LinearLayout(context)
++        box.orientation = LinearLayout.VERTICAL
++        box.addView(field, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24f, 4f, 24f, 10f))
++        val dialog = AlertDialog.Builder(context, resourceProvider)
++            .setTitle(getString(R.string.SlideCleanWords))
++            .setMessage(getString(R.string.SlideCleanWordsAsk))
++            .makeCustomMaxHeight()
++            .setView(box)
++            .setWidth(dp(292f))
++            .setPositiveButton(getString(R.string.Save)) { _, _ ->
++                SlideClean.words = field.text?.toString()?.trim().orEmpty()
++                listView.adapter?.update(true)
++            }
++            .setNegativeButton(getString(R.string.Cancel), null)
++            .create()
++        dialog.setOnDismissListener { AndroidUtilities.hideKeyboard(field) }
++        dialog.setOnShowListener {
++            field.requestFocus()
++            field.setSelection(field.length())
++            AndroidUtilities.showKeyboard(field)
++        }
++        showDialog(dialog)
++    }
++
++    // rows
++
++    class HeadFactory : UItem.UItemFactory<SlideCleanHead>() {
++        override fun createView(context: Context, listView: RecyclerListView?, currentAccount: Int, classGuid: Int, resourcesProvider: Theme.ResourcesProvider?) = SlideCleanHead(context)
++        override fun isClickable() = false
++
++        override fun bindView(view: View, item: UItem, divider: Boolean, adapter: UniversalAdapter?, listView: UniversalRecyclerView?) {
++            val head = view as SlideCleanHead
++            val why = item.`object` as Why
++            head.tag = why
++            head.set("${titleOf(why)} · ${item.intValue}", item.checked)
++            head.action.setOnClickListener(item.clickCallback)
++        }
++
++        override fun equals(a: UItem, b: UItem) = a.`object` == b.`object`
++        override fun contentsEquals(a: UItem, b: UItem) = a.intValue == b.intValue && a.checked == b.checked
++
++        companion object {
++            init { setup(HeadFactory()) }
++
++            fun of(why: Why, group: List<Found>, onAll: (Why) -> Unit): UItem = UItem.ofFactory(HeadFactory::class.java).apply {
++                id = HEAD + why.ordinal
++                `object` = why
++                intValue = group.size
++                checked = group.all { it.ticked }
++                clickCallback = View.OnClickListener { onAll(why) }
++            }
++        }
++    }
++
++    class CellFactory : UItem.UItemFactory<SlideCleanCell>() {
++        override fun createView(context: Context, listView: RecyclerListView?, currentAccount: Int, classGuid: Int, resourcesProvider: Theme.ResourcesProvider?) = SlideCleanCell(context, currentAccount)
++
++        override fun bindView(view: View, item: UItem, divider: Boolean, adapter: UniversalAdapter?, listView: UniversalRecyclerView?) {
++            val cell = view as SlideCleanCell
++            cell.set(item.`object` as Found, divider)
++            cell.hit.setOnClickListener(item.clickCallback)
++        }
++
++        // the tick is not compared: the row that is tapped has already drawn it
++        override fun equals(a: UItem, b: UItem) = a.`object` === b.`object`
++        override fun contentsEquals(a: UItem, b: UItem) = a.`object` === b.`object`
++
++        companion object {
++            init { setup(CellFactory()) }
++
++            fun of(found: Found, onFace: (Found) -> Unit): UItem = UItem.ofFactory(CellFactory::class.java).apply {
++                `object` = found
++                clickCallback = View.OnClickListener { onFace(found) }
++            }
++        }
++    }
++
++    private companion object {
++        const val BUTTON_AREA = 72f
++        const val SHOWN = 5
++        // 0 is what everything without a number has
++        const val PROGRESS = 1
++        const val PERIOD = 2
++        const val WORDS = 3
++        const val KEPT = 4
++        const val AGAIN = 5
++        const val MORE = 20
++        const val HEAD = 40
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/clean/SlideCleanCells.kt b/TMessagesProj/src/main/java/com/slidegram/clean/SlideCleanCells.kt
+new file mode 100644
+index 00000000..32529453
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/clean/SlideCleanCells.kt
+@@ -0,0 +1,256 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.clean
++
++import android.annotation.SuppressLint
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.Paint
++import android.text.TextUtils
++import android.view.Gravity
++import android.view.View
++import android.view.accessibility.AccessibilityNodeInfo
++import android.widget.CheckBox
++import android.widget.FrameLayout
++import android.widget.LinearLayout
++import android.widget.TextView
++import androidx.core.graphics.ColorUtils
++import com.exteragram.messenger.getAvatarCorners
++import com.slidegram.liked.dips
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dp
++import org.telegram.messenger.AndroidUtilities.dpf2
++import org.telegram.messenger.Emoji
++import org.telegram.messenger.LocaleController
++import org.telegram.messenger.LocaleController.formatString
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.R
++import org.telegram.ui.ActionBar.Theme
++import org.telegram.ui.Components.AvatarDrawable
++import org.telegram.ui.Components.BackupImageView
++import org.telegram.ui.Components.CheckBox2
++import org.telegram.ui.Components.LayoutHelper
++
++/** Why the chat is in the list, in the words of its line. */
++internal fun reason(found: SlideScan.Found): String {
++    val finding = found.finding
++    val suspect = found.suspect
++    fun day(date: Int) = LocaleController.getInstance().formatterYear.format(date * 1000L)
++    val news = if (finding.of > 0) formatString(R.string.SlideCleanNew, LocaleController.formatNumber(finding.of.toLong(), ' ')) else null
++    return when (finding.why) {
++        SlideJudge.Why.WORD -> formatString(R.string.SlideCleanWord, finding.word)
++        SlideJudge.Why.SPAM -> when {
++            suspect.flagged -> getString(R.string.SlideCleanFlagged)
++            finding.of <= 1 -> getString(R.string.SlideCleanAd)
++            else -> formatString(R.string.SlideCleanAds, finding.ads, finding.of)
++        }
++        SlideJudge.Why.GONE -> getString(if (suspect.id > 0) R.string.SlideCleanDeleted else R.string.SlideCleanOutside)
++        SlideJudge.Why.EMPTY -> getString(R.string.SlideCleanEmpty)
++        SlideJudge.Why.IDLE -> listOfNotNull(if (finding.since > 0) formatString(R.string.SlideCleanIdleSince, day(finding.since)) else getString(R.string.SlideCleanIdle), news).joinToString(" · ")
++        SlideJudge.Why.UNREAD -> listOfNotNull(formatString(R.string.SlideCleanUnreadSince, day(finding.since)), news).joinToString(" · ")
++        SlideJudge.Why.SILENT -> formatString(R.string.SlideCleanSilentSince, day(finding.since))
++    }
++}
++
++internal fun titleOf(why: SlideJudge.Why): String = getString(
++    when (why) {
++        SlideJudge.Why.WORD -> R.string.SlideCleanWhyWord
++        SlideJudge.Why.SPAM -> R.string.SlideCleanWhySpam
++        SlideJudge.Why.GONE -> R.string.SlideCleanWhyGone
++        SlideJudge.Why.EMPTY -> R.string.SlideCleanWhyEmpty
++        SlideJudge.Why.IDLE -> R.string.SlideCleanWhyIdle
++        SlideJudge.Why.UNREAD -> R.string.SlideCleanWhyUnread
++        SlideJudge.Why.SILENT -> R.string.SlideCleanWhySilent
++    }
++)
++
++/** The name of a group with "select all" on the other side. */
++@SuppressLint("ViewConstructor")
++class SlideCleanHead(context: Context) : FrameLayout(context) {
++
++    private val title = TextView(context)
++    val action = TextView(context)
++
++    init {
++        val start = if (LocaleController.isRTL) Gravity.RIGHT else Gravity.LEFT
++        val end = if (LocaleController.isRTL) Gravity.LEFT else Gravity.RIGHT
++        title.typeface = AndroidUtilities.bold()
++        for (view in listOf(title, action)) {
++            view.dips(if (view === title) 15f else 14f)
++            view.maxLines = 1
++            view.ellipsize = TextUtils.TruncateAt.END
++            view.gravity = Gravity.CENTER_VERTICAL
++        }
++        val row = LinearLayout(context)
++        row.gravity = Gravity.CENTER_VERTICAL
++        action.setPadding(dp(10f), 0, dp(10f), 0)
++        val parts = listOf(title to LinearLayout.LayoutParams(0, dp(44f), 1f), action to LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, dp(44f)))
++        for ((view, params) in if (start == Gravity.LEFT) parts else parts.reversed()) row.addView(view, params)
++        title.gravity = Gravity.CENTER_VERTICAL or start
++        action.gravity = Gravity.CENTER_VERTICAL or end
++        addView(row, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44f, Gravity.TOP, if (start == Gravity.LEFT) 21f else 11f, 2f, if (start == Gravity.LEFT) 11f else 21f, 0f))
++    }
++
++    fun set(text: CharSequence, all: Boolean) {
++        title.text = text
++        title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader))
++        action.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText2))
++        action.background = Theme.createSimpleSelectorRoundRectDrawable(dp(14f), 0, Theme.getColor(Theme.key_listSelector))
++        show(all)
++    }
++
++    fun show(all: Boolean) {
++        action.text = getString(if (all) R.string.SlideCleanNone else R.string.SlideCleanAll)
++    }
++}
++
++/** A chat that looks unneeded: who it is, why it is here and whether it is to go. */
++@SuppressLint("ViewConstructor")
++class SlideCleanCell(context: Context, private val account: Int) : FrameLayout(context) {
++
++    var found: SlideScan.Found? = null
++        private set
++    /** The finger may land beside the round picture and still mean it. */
++    val hit = FrameLayout(context)
++    private val face = BackupImageView(context)
++    private val title = TextView(context)
++    private val about = TextView(context)
++    private val box = CheckBox2(context, 21)
++    private var divider = false
++
++    init {
++        setWillNotDraw(false)
++        val rtl = LocaleController.isRTL
++        val start = if (rtl) Gravity.RIGHT else Gravity.LEFT
++        val end = if (rtl) Gravity.LEFT else Gravity.RIGHT
++        face.setRoundRadius(getAvatarCorners(46f))
++        face.contentDescription = getString(R.string.SlideCleanOpen)
++        hit.addView(face, LayoutHelper.createFrame(46, 46f, start or Gravity.CENTER_VERTICAL, if (rtl) 0f else 16f, 0f, if (rtl) 16f else 0f, 0f))
++        addView(hit, LayoutHelper.createFrame(68, LayoutHelper.MATCH_PARENT, start))
++        for ((view, size) in listOf(title to 16f, about to 13.5f)) {
++            view.dips(size)
++            view.maxLines = 1
++            view.ellipsize = TextUtils.TruncateAt.END
++            view.gravity = start
++        }
++        title.typeface = AndroidUtilities.bold()
++        val near = 74f; val far = 56f
++        addView(title, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.TOP, if (rtl) far else near, 10f, if (rtl) near else far, 0f))
++        addView(about, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.TOP, if (rtl) far else near, 33.5f, if (rtl) near else far, 0f))
++        box.setColor(Theme.key_switch2TrackChecked, Theme.key_radioBackground, Theme.key_checkboxCheck)
++        box.setDrawUnchecked(true)
++        box.setDrawBackgroundAsArc(10)
++        addView(box, LayoutHelper.createFrame(24, 24f, end or Gravity.CENTER_VERTICAL, if (rtl) 18f else 0f, 0f, if (rtl) 0f else 18f, 0f))
++    }
++
++    fun set(found: SlideScan.Found, divider: Boolean) {
++        this.found = found
++        this.divider = divider
++        val suspect = found.suspect
++        title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
++        about.setTextColor(Theme.getColor(if (found.finding.why == SlideJudge.Why.SPAM) Theme.key_text_RedRegular else Theme.key_windowBackgroundWhiteGrayText))
++        title.text = Emoji.replaceEmoji(suspect.title, title.paint.fontMetricsInt, false)
++        about.text = Emoji.replaceEmoji(reason(found), about.paint.fontMetricsInt, false)
++        val controller = MessagesController.getInstance(account)
++        val known = if (suspect.id > 0) controller.getUser(suspect.id) else controller.getChat(-suspect.id)
++        val letters = AvatarDrawable()
++        if (known == null) letters.setInfo(suspect.id, suspect.title, null) else letters.setInfo(account, known)
++        if (known == null) face.setImageDrawable(letters) else face.setForUserOrChat(known, letters)
++        box.setChecked(found.ticked, false)
++        invalidate()
++    }
++
++    fun tick() = box.setChecked(found?.ticked == true, true)
++
++    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
++        super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(64f), MeasureSpec.EXACTLY))
++
++    override fun onDraw(canvas: Canvas) {
++        super.onDraw(canvas)
++        if (!divider) return
++        val near = dpf2(74f)
++        val rtl = LocaleController.isRTL
++        canvas.drawLine(if (rtl) 0f else near, height - 1f, if (rtl) width - near else width.toFloat(), height - 1f, Theme.dividerPaint)
++    }
++
++    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
++        super.onInitializeAccessibilityNodeInfo(info)
++        info.className = CheckBox::class.java.name
++        info.isCheckable = true
++        info.isChecked = found?.ticked == true
++        info.contentDescription = "${title.text}, ${about.text}"
++    }
++}
++
++/** How far it has come. */
++@SuppressLint("ViewConstructor")
++internal class SlideCleanProgress(context: Context) : LinearLayout(context) {
++
++    private val title = TextView(context)
++    private val about = TextView(context)
++    private val bar = Bar(context)
++
++    init {
++        orientation = VERTICAL
++        title.dips(17f)
++        title.typeface = AndroidUtilities.bold()
++        about.dips(14f)
++        for (view in listOf(title, about)) view.gravity = Gravity.CENTER
++        addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24f, 26f, 24f, 0f))
++        addView(bar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 6, 40f, 18f, 40f, 0f))
++        addView(about, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24f, 16f, 24f, 24f))
++    }
++
++    /** [part] below zero: it is not known how much there is; null: there is nothing to wait for. */
++    fun set(text: CharSequence, note: CharSequence, part: Float?) {
++        title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
++        about.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText))
++        title.text = text
++        about.text = note
++        bar.visibility = if (part == null) GONE else VISIBLE
++        part?.let(bar::set)
++    }
++
++    private class Bar(context: Context) : View(context) {
++
++        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
++        private var part = 0f
++        private var shown = 0f
++        private var last = 0L
++
++        fun set(value: Float) {
++            if (value == part) return
++            if (value < part) shown = value.coerceAtLeast(0f)
++            part = value
++            invalidate()
++        }
++
++        override fun onDraw(canvas: Canvas) {
++            val now = System.nanoTime() / 1_000_000
++            val passed = (now - last).coerceIn(0, 32)
++            last = now
++            val r = height / 2f
++            val accent = Theme.getColor(Theme.key_featuredStickers_addButton)
++            paint.color = ColorUtils.setAlphaComponent(accent, 0x2E)
++            canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, paint)
++            paint.color = accent
++            if (part < 0) {
++                val w = width * .3f
++                val x = (now % 1400) / 1400f * (width + w) - w
++                canvas.save()
++                canvas.clipRect(0, 0, width, height)
++                canvas.drawRoundRect(x, 0f, x + w, height.toFloat(), r, r, paint)
++                canvas.restore()
++                postInvalidateOnAnimation()
++                return
++            }
++            shown += (part - shown) * (passed / 120f).coerceAtMost(1f)
++            if (part - shown < .002f) shown = part else postInvalidateOnAnimation()
++            if (shown > 0) canvas.drawRoundRect(0f, 0f, maxOf(width * shown, height.toFloat()), height.toFloat(), r, r, paint)
++        }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/clean/SlideJudge.kt b/TMessagesProj/src/main/java/com/slidegram/clean/SlideJudge.kt
+new file mode 100644
+index 00000000..9db1893f
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/clean/SlideJudge.kt
+@@ -0,0 +1,205 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.clean
++
++/**
++ * Decides whether a chat looks unneeded and why. It knows nothing of Telegram's classes and sends nothing anywhere.
++ *
++ * Nothing is deleted on its word: a finding is a line in a list, and only the [Finding.sure] ones are ticked beforehand.
++ */
++object SlideJudge {
++
++    enum class Kind { BOT, PERSON, CHANNEL, GROUP }
++
++    /** In the order in which they are shown; a chat gets the first that fits. */
++    enum class Why { WORD, SPAM, GONE, EMPTY, IDLE, UNREAD, SILENT }
++
++    /** A message; [links] are those behind words and buttons, and those in the text itself. */
++    class Line(val mine: Boolean, val date: Int, val text: String, val links: List<String> = emptyList())
++
++    class Chat(
++        val kind: Kind,
++        /** Its name and usernames. */
++        val names: List<String>,
++        /** Telegram itself has marked it as a scam or a fake. */
++        val flagged: Boolean = false,
++        /** The account is deleted, the group is closed or the owner of the phone is no longer in it. */
++        val gone: Boolean = false,
++        /** The conversation has been cleared. */
++        val empty: Boolean = false,
++        /** The owner has put it into a folder by hand: worth mentioning, never worth ticking. */
++        val kept: Boolean = false,
++        /** The owner has written here at least once. */
++        val answered: Boolean = false,
++        val unread: Int = 0,
++        /** When something was last posted and last written by the owner; 0 when it is not known. */
++        val lastPost: Int = 0,
++        val lastMine: Int = 0,
++        /** The date of the first message that has not been read; 0 when it is not known. */
++        val unreadSince: Int = 0,
++        /** The latest messages, newest first. */
++        val lines: List<Line> = emptyList()
++    )
++
++    class Finding(
++        val why: Why,
++        /** Certain enough to be ticked at once. */
++        val sure: Boolean,
++        val word: String? = null,
++        /** How many of the looked through messages are advertising. */
++        val ads: Int = 0,
++        val of: Int = 0,
++        /** The moment the reason speaks of; 0 when it is not known. */
++        val since: Int = 0
++    )
++
++    const val DAY = 86_400
++    const val MANY_UNREAD = 30
++    private const val RECENT = 60 * DAY
++
++    fun judge(chat: Chat, words: List<String>, idleDays: Int, now: Int): Finding? {
++        val found = byWord(chat, words, now) ?: spam(chat, now) ?: gone(chat) ?: empty(chat) ?: idle(chat, idleDays, now) ?: unread(chat, idleDays, now) ?: silent(chat, idleDays, now)
++        return if (found != null && found.sure && chat.kept) Finding(found.why, false, found.word, found.ads, found.of, found.since) else found
++    }
++
++    /** Whether the owner still talks to it. */
++    private fun used(chat: Chat, now: Int) = chat.lastMine > 0 && now - chat.lastMine < RECENT
++
++    // the owner's words
++
++    private fun byWord(chat: Chat, words: List<String>, now: Int): Finding? {
++        if (words.isEmpty()) return null
++        val names = chat.names.map(::plain)
++        words.find { w -> names.any { has(it, w) } }?.let {
++            // a channel read to the end or a chat in use is there for a reason
++            val alive = used(chat, now) || (chat.kind == Kind.CHANNEL || chat.kind == Kind.GROUP) && chat.unread == 0
++            return Finding(Why.WORD, !alive && !(chat.kind == Kind.PERSON && chat.answered), word = it)
++        }
++        // a friend or a news channel may mention any word, so messages count only where nobody talks to the owner
++        if (!pushes(chat)) return null
++        for (line in chat.lines) {
++            if (line.mine) continue
++            val text = plain(line.text)
++            words.find { has(text, it) }?.let { return Finding(Why.WORD, false, word = it) }
++        }
++        return null
++    }
++
++    /** From what the owner typed: separated by commas or lines. */
++    fun words(typed: String): List<String> = typed.split(',', ';', '\n').map { plain(it).trim() }.filter { it.length >= 2 }.distinct()
++
++    /** The word has to begin where a word of the text begins: "рак" is not in "брак", but "ставк" is in "ставки". */
++    private fun has(text: String, word: String): Boolean {
++        var at = text.indexOf(word)
++        while (at >= 0) {
++            if (at == 0 || !text[at - 1].isLetterOrDigit() || !word[0].isLetterOrDigit()) return true
++            at = text.indexOf(word, at + 1)
++        }
++        return false
++    }
++
++    private fun plain(text: String) = text.lowercase().replace('ё', 'е').replace('\u00A0', ' ')
++
++    // advertising
++
++    private class Sign(val weight: Int, vararg val stems: String)
++
++    private val signs = listOf(
++        // these are hardly ever used in any other sense
++        Sign(
++            4, "erid", "на правах рекламы", "казино", "casino", "фрибет", "freebet", "фриспин", "freespin", "free spin", "букмекер", "1xbet", "1win", "1вин", "vavada", "вавада", "пин ап", "pin-up",
++            "melbet", "мелбет", "пассивный доход", "легкие деньги", "легкий заработок", "без вложений", "ставки на спорт", "интим"
++        ),
++        Sign(
++            2, "промокод", "promo code", "promocode", "заработ", "выигра", "розыгрыш", "giveaway", "airdrop", "аирдроп", "эйрдроп", "подпишись", "подпишитесь", "подписывай", "реклам", "скидк",
++            "только сегодня", "успей", "кэшбэк", "кешбэк", "cashback", "инвестиц", "переходи по ссылке", "переходите по ссылке", "жми сюда", "бонус", "крипт", "usdt", "presale", "листинг",
++            "закрытый канал", "приватный канал", "ограниченное предложение", "специальное предложение", "спецпредложение", "распродаж", "займ", "кредит", "18+"
++        ),
++        Sign(1, "бесплатн", "акци", "подар", "vip", "доход", "выплат", "bonus", "free", "депозит", "deposit", "жми", "выгод", "купи", "закажи", "играй", "токен", "token", "канал", "вступай", "join")
++    )
++
++    /** What a bot sends because it is asked to: such a message is not advertising even if it mentions a bonus. */
++    private val service = listOf(
++        "код подтверждения", "код для входа", "код входа", "ваш код", "одноразов", "login code", "verification code", "your code", "номер заказа", "ваш заказ", "заказ №", "заказ #", "трек-номер", "трек номер",
++        "посылк", "доставлен", "оплата прошла", "оплачен", "списани", "зачислен", "квитанци", "напоминани", "напоминаю", "вы записаны", "ваша запись", "талон", "ваш билет", "расписани", "ваша очередь", "your order", "reminder"
++    )
++
++    const val AD = 4
++
++    /** 0 is an ordinary message, from [AD] on it is advertising. */
++    fun score(line: Line): Int {
++        // by law every paid advertisement in Russia carries this in its link
++        if (line.links.any { "erid=" in it }) return AD * 2
++        val text = plain(line.text)
++        if (service.any { has(text, it) }) return 0
++        var sum = 0
++        for (sign in signs) for (stem in sign.stems) if (has(text, stem)) sum += sign.weight
++        if (sum == 0 || line.links.isEmpty()) return sum
++        // an invitation to a private channel, or a link that says who has brought the visitor
++        return sum + if (line.links.any { link -> marks.any { it in link } }) 2 else 1
++    }
++
++    private val marks = listOf("t.me/+", "/joinchat/", "?start=", "startapp=", "ref=", "utm_")
++
++    /** Bots and strangers write to the owner; what others post in channels and groups says nothing about the chat. */
++    private fun pushes(chat: Chat) = chat.kind == Kind.BOT || chat.kind == Kind.PERSON && !chat.answered
++
++    private fun spam(chat: Chat, now: Int): Finding? {
++        if (chat.flagged) return Finding(Why.SPAM, if (chat.kind == Kind.PERSON) !chat.answered else !used(chat, now))
++        if (!pushes(chat)) return null
++        var sent = 0
++        var ads = 0
++        var worst = 0
++        var asked = 0
++        // from the oldest, to know what was an answer to the owner and not something sent by itself
++        for (line in chat.lines.asReversed()) {
++            if (line.mine) {
++                asked = line.date
++                continue
++            }
++            if (line.text.isBlank() && line.links.isEmpty() || asked != 0 && line.date - asked < 600) continue
++            sent++
++            val score = score(line)
++            if (score >= AD) ads++
++            if (score > worst) worst = score
++        }
++        if (ads == 0) return null
++        if (chat.kind == Kind.PERSON) return Finding(Why.SPAM, ads == sent && worst >= AD + 3, ads = ads, of = sent)
++        if (ads * 5 < sent * 2 || ads == 1 && sent > 3) return null
++        // a bot in use may be worth its advertising: that is for the owner to decide
++        return Finding(Why.SPAM, !used(chat, now) && (ads > 1 || worst >= AD + 2), ads = ads, of = sent, since = chat.lastMine)
++    }
++
++    // the rest
++
++    /** The conversation with someone who has left Telegram may be dear, so only the empty words of strangers are certain. */
++    private fun gone(chat: Chat): Finding? = if (chat.gone) Finding(Why.GONE, !chat.answered) else null
++
++    private fun empty(chat: Chat): Finding? = if (chat.empty && (chat.kind == Kind.BOT || chat.kind == Kind.PERSON)) Finding(Why.EMPTY, true) else null
++
++    private fun idle(chat: Chat, days: Int, now: Int): Finding? {
++        if (chat.kind != Kind.BOT) return null
++        val edge = now - days * DAY
++        // a bot that is only read, such as one with notifications, is in use too
++        if (chat.lastPost >= edge && chat.unread < 5) return null
++        if (chat.lastMine > 0) return if (chat.lastMine < edge) Finding(Why.IDLE, false, of = chat.unread, since = chat.lastMine) else null
++        // it is not known when the owner wrote, only that it was before the oldest of these messages
++        val oldest = chat.lines.lastOrNull()?.date ?: chat.lastPost
++        return if (oldest in 1 until edge) Finding(Why.IDLE, false, of = chat.unread) else null
++    }
++
++    private fun unread(chat: Chat, days: Int, now: Int): Finding? {
++        if (chat.kind != Kind.CHANNEL && chat.kind != Kind.GROUP || used(chat, now)) return null
++        if (chat.unread < MANY_UNREAD || chat.unreadSince <= 0 || chat.unreadSince >= now - days * DAY) return null
++        return Finding(Why.UNREAD, false, of = chat.unread, since = chat.unreadSince)
++    }
++
++    private fun silent(chat: Chat, days: Int, now: Int): Finding? {
++        if (chat.kind != Kind.CHANNEL && chat.kind != Kind.GROUP) return null
++        if (chat.lastPost <= 0 || chat.lastPost >= now - maxOf(days, 365) * DAY) return null
++        return Finding(Why.SILENT, false, since = chat.lastPost)
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/clean/SlideScan.kt b/TMessagesProj/src/main/java/com/slidegram/clean/SlideScan.kt
+new file mode 100644
+index 00000000..c68ccd0d
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/clean/SlideScan.kt
+@@ -0,0 +1,196 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.clean
++
++import com.slidegram.clean.SlideJudge.Finding
++import com.slidegram.clean.SlideJudge.Kind
++import com.slidegram.clean.SlideJudge.Line
++import com.slidegram.clean.SlideJudge.Why
++
++/**
++ * Goes through all chats once and collects those that look unneeded.
++ *
++ * What is stored on the phone comes first; the server is asked only where that is not enough to judge, and slowly, so
++ * that it does not take the phone for a robot. Everything here happens on the main thread but the reading and judging.
++ */
++class SlideScan(private val phone: Phone, private val words: List<String>, private val idleDays: Int, private val now: Int, private val onChange: () -> Unit) {
++
++    /** A chat as the list of chats knows it. */
++    class Suspect(
++        val id: Long,
++        val kind: Kind,
++        val title: String,
++        val names: List<String> = listOf(title),
++        val flagged: Boolean = false,
++        val gone: Boolean = false,
++        val empty: Boolean = false,
++        val kept: Boolean = false,
++        val answered: Boolean = false,
++        /** Its counter counts topics, not messages. */
++        val topics: Boolean = false,
++        val unread: Int = 0,
++        val lastPost: Int = 0,
++        /** The last message that has been read. */
++        val readTo: Int = 0,
++        /** Can only be entered again with an invitation. */
++        val closed: Boolean = false,
++        val archived: Boolean = false,
++        val muted: Boolean = false
++    )
++
++    /** What its messages say. */
++    class Story(val lines: List<Line> = emptyList(), val lastMine: Int = 0, val unreadSince: Int = 0, /** There are no older messages. */ val whole: Boolean = false)
++
++    class Found(val suspect: Suspect, val finding: Finding, var ticked: Boolean = finding.sure)
++
++    interface Phone {
++        /** All chats that may be offered. [done] says whether really all of them could be loaded. */
++        fun list(progress: (Int) -> Unit, done: (List<Suspect>, Boolean) -> Unit)
++        /** Off the main thread, where the messages stored on the phone can be read. */
++        fun work(block: () -> Unit)
++        fun main(block: () -> Unit)
++        fun later(delay: Long, block: () -> Unit)
++        /** Only inside [work]. */
++        fun stored(suspect: Suspect): Story
++        /** The same from the server, null if it cannot tell. [done] may be called on any thread. */
++        fun ask(suspect: Suspect, done: (Story?) -> Unit)
++        fun clock(): Long
++        fun close()
++    }
++
++    enum class Stage { LISTING, LOOKING, ASKING, DONE }
++
++    var stage = Stage.LISTING
++        private set
++    /** Chats loaded so far, then chats looked at. */
++    var passed = 0
++        private set
++    var total = 0
++        private set
++    /** Not all chats could be looked at as they should be. */
++    var partial = false
++        private set
++    val found = ArrayList<Found>()
++    /** The server makes everybody wait who asks for much; it goes on by itself. */
++    val waiting: Boolean get() = stage == Stage.ASKING && flying > 0 && phone.clock() - lastAnswer > PATIENCE
++
++    private var flying = 0
++    private var lastAnswer = 0L
++    private var lastQuestion = -PAUSE
++    private val questions = ArrayDeque<Pair<Suspect, Story>>()
++
++    fun start() {
++        phone.list({ passed = it; onChange() }) { suspects, all ->
++            if (stage != Stage.LISTING) return@list
++            partial = !all
++            passed = 0
++            total = suspects.size
++            stage = Stage.LOOKING
++            look(suspects, 0)
++        }
++    }
++
++    /** Enough: what has been found so far is the result. */
++    fun stop() {
++        if (stage == Stage.DONE) return
++        partial = true
++        finish()
++    }
++
++    private fun look(suspects: List<Suspect>, from: Int) {
++        if (stage != Stage.LOOKING) return
++        onChange()
++        if (from >= suspects.size) {
++            passed = total - questions.size
++            stage = Stage.ASKING
++            // the bots are what this is about
++            questions.sortBy { it.first.kind }
++            lastAnswer = phone.clock()
++            ask()
++            return
++        }
++        val part = suspects.subList(from, minOf(from + PORTION, suspects.size))
++        phone.work {
++            val seen = part.map { suspect ->
++                var story = phone.stored(suspect)
++                // nothing in it is newer than the last message
++                if (story.unreadSince == 0 && suspect.lastPost in 1 until now - idleDays * SlideJudge.DAY) story = Story(story.lines, story.lastMine, suspect.lastPost, story.whole)
++                Triple(suspect, story, judge(suspect, story))
++            }
++            phone.main {
++                if (stage != Stage.LOOKING) return@main
++                for ((suspect, story, finding) in seen) {
++                    if (unclear(suspect, story, finding)) questions.add(suspect to story)
++                    else if (finding != null) found.add(Found(suspect, finding))
++                }
++                passed = from + part.size
++                look(suspects, from + part.size)
++            }
++        }
++    }
++
++    private fun judge(suspect: Suspect, story: Story): Finding? = SlideJudge.judge(
++        SlideJudge.Chat(
++            suspect.kind, suspect.names, suspect.flagged, suspect.gone, suspect.empty, suspect.kept, suspect.answered || story.lastMine > 0,
++            if (suspect.topics) 0 else suspect.unread, suspect.lastPost, story.lastMine, story.unreadSince, story.lines
++        ), words, idleDays, now
++    )
++
++    private fun unclear(suspect: Suspect, story: Story, finding: Finding?): Boolean = when (suspect.kind) {
++        Kind.BOT -> !story.whole && story.lines.size < ENOUGH && (finding == null || finding.why == Why.IDLE)
++        // before calling someone a stranger, make sure that there was no conversation
++        Kind.PERSON -> finding != null && !story.whole && !suspect.answered && story.lastMine == 0
++        else -> finding == null && !suspect.topics && suspect.readTo > 0 && suspect.unread >= SlideJudge.MANY_UNREAD
++    }
++
++    private fun ask() {
++        if (stage != Stage.ASKING) return
++        if (questions.isEmpty() && flying == 0) return finish()
++        // an answer or the pause after the last question will bring it back here
++        if (questions.isEmpty() || flying >= AT_ONCE || phone.clock() - lastQuestion < PAUSE) return
++        lastQuestion = phone.clock()
++        val (suspect, stored) = questions.removeFirst()
++        flying++
++        var open = true
++        phone.ask(suspect) { answer ->
++            phone.work {
++                val story = answer?.let { Story(it.lines, maxOf(it.lastMine, stored.lastMine), if (it.unreadSince > 0) it.unreadSince else stored.unreadSince, it.whole) } ?: stored
++                var finding = judge(suspect, story)
++                // without an answer nobody knows whether there was a conversation
++                if (answer == null && suspect.kind == Kind.PERSON && finding?.sure == true) finding = Finding(finding.why, false, finding.word, finding.ads, finding.of, finding.since)
++                phone.main {
++                    if (!open || stage != Stage.ASKING) return@main
++                    open = false
++                    flying--
++                    passed++
++                    lastAnswer = phone.clock()
++                    if (answer == null) partial = true
++                    if (finding != null) found.add(Found(suspect, finding))
++                    onChange()
++                    ask()
++                }
++            }
++        }
++        phone.later(PAUSE) { ask() }
++    }
++
++    private fun finish() {
++        stage = Stage.DONE
++        questions.clear()
++        phone.close()
++        // the most certain first, then by name, so that the same chats stand in the same place every time
++        found.sortWith(compareBy<Found> { it.finding.why }.thenBy { !it.finding.sure }.thenBy { it.suspect.title.lowercase() })
++        onChange()
++    }
++
++    companion object {
++        const val PORTION = 20
++        const val ENOUGH = 20
++        const val AT_ONCE = 2
++        const val PAUSE = 260L
++        const val PATIENCE = 6000L
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/clean/SlideSweep.kt b/TMessagesProj/src/main/java/com/slidegram/clean/SlideSweep.kt
+new file mode 100644
+index 00000000..7a81a6f2
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/clean/SlideSweep.kt
+@@ -0,0 +1,96 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.clean
++
++import com.slidegram.clean.SlideScan.Suspect
++
++/**
++ * Removes the chosen chats one after another, or puts them away into the archive.
++ *
++ * A chat disappears only after the server has agreed, so whatever happens in between, the list of chats stays true. It
++ * goes on when its screen is closed. Main thread only.
++ */
++class SlideSweep(private val broom: Broom, private val suspects: List<Suspect>, val archive: Boolean) {
++
++    interface Broom {
++        /** Leaves and deletes; [done] says whether it worked, on the main thread. */
++        fun remove(suspect: Suspect, done: (Boolean) -> Unit)
++        /** All at once, it is a single request. */
++        fun archive(suspects: List<Suspect>)
++        fun mute(suspect: Suspect)
++        fun later(delay: Long, block: () -> Unit)
++        fun clock(): Long
++    }
++
++    val total = suspects.size
++    var done = 0
++        private set
++    /** Dealt with: no longer to be offered. */
++    val gone = HashSet<Long>()
++    var failed = 0
++        private set
++    var running = false
++        private set
++    var onChange: (() -> Unit)? = null
++    val waiting: Boolean get() = running && busy && broom.clock() - asked > SlideScan.PATIENCE
++
++    private var next = 0
++    private var busy = false
++    private var asked = 0L
++
++    fun start() {
++        running = true
++        if (archive) suspects.chunked(100).forEach(broom::archive)
++        step()
++    }
++
++    /** What is under way is still finished. */
++    fun stop() {
++        if (!running) return
++        next = suspects.size
++        if (!busy) finish()
++    }
++
++    private fun step() {
++        if (!running) return
++        if (next >= suspects.size) return finish()
++        val suspect = suspects[next++]
++        if (archive) {
++            // otherwise the first new message brings it back out of the archive
++            if (!suspect.muted) broom.mute(suspect)
++            end(suspect, true, if (suspect.muted) 0 else PAUSE)
++            return
++        }
++        busy = true
++        asked = broom.clock()
++        var open = true
++        broom.remove(suspect) { ok ->
++            if (!open) return@remove
++            open = false
++            busy = false
++            end(suspect, ok, PAUSE)
++        }
++    }
++
++    private fun end(suspect: Suspect, ok: Boolean, pause: Long) {
++        done++
++        if (ok) gone.add(suspect.id) else failed++
++        onChange?.invoke()
++        broom.later(pause) { step() }
++    }
++
++    private fun finish() {
++        if (!running) return
++        running = false
++        // stopped halfway, but the archive takes all of them at once
++        if (archive) suspects.mapTo(gone) { it.id }
++        onChange?.invoke()
++    }
++
++    private companion object {
++        const val PAUSE = 500L
++    }
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/ghost/SlideDeleted.kt b/TMessagesProj/src/main/java/com/slidegram/ghost/SlideDeleted.kt
 new file mode 100644
 index 00000000..c55d8cca
@@ -15283,10 +16875,10 @@ index 464eb899..0aa9d2ac 100644
                              uri = Uri.fromFile(zipFile);
                          }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-index 8cc29bd8..8c43cc38 100644
+index 8cc29bd8..e417a5ba 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-@@ -852,7 +852,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -852,7 +852,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              items.add(UItem.asShadow(null));
          }
  
@@ -15295,15 +16887,19 @@ index 8cc29bd8..8c43cc38 100644
 +        items.add(SettingCell.Factory.of(30, 0xFFF0719B, 0xFF8A5CF0, R.drawable.settings_themes, getString(R.string.SlideThemes), getString(R.string.SlideThemesSubtitle)));
 +        items.add(SettingCell.Factory.of(31, 0xFF39C6B0, 0xFF2790E0, R.drawable.settings_smooth, getString(R.string.SlideSmooth), getString(R.string.SlideSmoothSubtitle)));
 +        items.add(SettingCell.Factory.of(32, 0xFF8E8E96, 0xFF55555E, R.drawable.settings_ghost, getString(R.string.SlideGhost), getString(R.string.SlideGhostSubtitle)));
++        items.add(SettingCell.Factory.of(33, 0xFFFFB03A, 0xFFF0713A, R.drawable.settings_clean, getString(R.string.SlideClean), getString(R.string.SlideCleanSubtitle)));
  
          items.add(UItem.asShadow(null));
  
-@@ -994,6 +997,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -994,6 +998,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              case -1:
                  presentSettingFragment(new MainPreferencesActivity());
                  break;
 +            case 32:
 +                presentSettingFragment(new com.slidegram.ghost.SlideGhostActivity());
++                break;
++            case 33:
++                presentSettingFragment(new com.slidegram.clean.SlideCleanActivity());
 +                break;
 +            case 31:
 +                presentSettingFragment(new com.slidegram.smooth.SlideSmoothActivity());
@@ -18450,6 +20046,28 @@ index ff4261ba..5faac1e8 100644
              <aapt:attr name="android:fillColor">
                  <gradient
                      android:type="linear"
+diff --git a/TMessagesProj/src/main/res/drawable/settings_clean.xml b/TMessagesProj/src/main/res/drawable/settings_clean.xml
+new file mode 100644
+index 00000000..1919a034
+--- /dev/null
++++ b/TMessagesProj/src/main/res/drawable/settings_clean.xml
+@@ -0,0 +1,16 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#FFFFFF"
++        android:pathData="M19.9,2.9C20.5,3.4 20.6,4.2 20.1,4.8L14.9,11.1L12.8,9.3L18.1,3.1C18.6,2.5 19.4,2.4 19.9,2.9Z"/>
++    <path
++        android:fillColor="#FFFFFF"
++        android:pathData="M10.6,9.4C11.4,8.6 12.6,8.6 13.4,9.3L15.3,10.9C16.1,11.6 16.3,12.7 15.8,13.6L15.4,14.3L9.6,9.6Z"/>
++    <path
++        android:fillColor="#FFFFFF"
++        android:pathData="M8.5,10.6L14.7,15.7C14.2,17.8 13.3,19.6 12.1,21.1C11.8,21.5 11.3,21.6 10.9,21.5L9.6,21.1L10.7,18.6L7.9,20.5L6.2,19.7L7.9,17L4.9,18.7L3.6,17.5C3.1,17.1 3.2,16.3 3.8,16C5.8,14.8 7.4,13 8.5,10.6Z"/>
++</vector>
 diff --git a/TMessagesProj/src/main/res/drawable/settings_ghost.xml b/TMessagesProj/src/main/res/drawable/settings_ghost.xml
 new file mode 100644
 index 00000000..d3b950cb
@@ -18506,7 +20124,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..87cfde79 100644
+index 9107df3f..566ebd4b 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -18518,7 +20136,7 @@ index 9107df3f..87cfde79 100644
  
      <!-- Главное меню -->
      <string name="Links">Ссылки</string>
-@@ -1414,4 +1414,120 @@
+@@ -1414,4 +1414,193 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -18638,6 +20256,79 @@ index 9107df3f..87cfde79 100644
 +    <string name="SlideDoorStay">Режим теста: не выходить</string>
 +    <string name="SlideDoorStayOff">Эта сторона сама закрывается, когда гаснет экран. Если её свернуть, она притворится, что обновляется: трижды нажмите на утку за три секунды, чтобы вернуться, иначе откроется первая сторона.</string>
 +    <string name="SlideDoorStayOn">Эта сторона остаётся открытой, если свернуть приложение или погасить экран, и пароль заново не спрашивает. Её увидит любой, кто возьмёт разблокированный телефон. Чтобы выйти, трижды нажмите на иконку или закройте приложение в списке недавних.</string>
++    <string name="SlideClean">Очистка чатов</string>
++    <string name="SlideCleanSubtitle">Реклама, заброшенное, удалённое</string>
++    <string name="SlideCleanIdleHeader">Лишнее, если не пользовались</string>
++    <string name="SlideCleanMonth">Месяц</string>
++    <string name="SlideCleanMonths3">3 месяца</string>
++    <string name="SlideCleanMonths6">Полгода</string>
++    <string name="SlideCleanYear">Год</string>
++    <string name="SlideCleanIdleInfo">Для ботов, которым вы не пишете, и каналов, которые вы не читаете.</string>
++    <string name="SlideCleanWords">Свои слова</string>
++    <string name="SlideCleanWordsNone">Нет</string>
++    <string name="SlideCleanWordsHint">казино, ставки, курсы</string>
++    <string name="SlideCleanWordsInfo">Чат попадёт в список, если такое слово есть в его названии. У ботов и незнакомцев проверяются и сообщения.</string>
++    <string name="SlideCleanWordsList">Ищу: %1$s</string>
++    <string name="SlideCleanWordsAsk">Через запятую. Хватит начала слова: «ставк» найдёт и «ставка», и «ставки».</string>
++    <string name="SlideCleanKept">Вернуть в проверку</string>
++    <string name="SlideCleanKeptInfo">Чаты, которые вы просили больше не предлагать.</string>
++    <string name="SlideCleanInfo">Сначала появится список с причиной у каждого чата. Уйдёт только то, что вы отметите и подтвердите.\n\nРекламных ботов видно по сообщениям: промокоды, казино, розыгрыши, зазывания в каналы, пометка рекламы в ссылке. Всё это разбирается прямо на телефоне.\n\nНикогда не предлагаются закреплённые чаты, контакты, чаты с черновиком, секретные чаты и каналы с группами, где вы владелец или админ.</string>
++    <string name="SlideCleanStart">Найти лишнее</string>
++    <string name="SlideCleanStop">Остановить</string>
++    <string name="SlideCleanEnough">Показать найденное</string>
++    <string name="SlideCleanRemove">Убрать выбранное</string>
++    <string name="SlideCleanListing">Загружаю список чатов</string>
++    <string name="SlideCleanLoading">Секунду…</string>
++    <string name="SlideCleanLoaded">Загружено: %1$d</string>
++    <string name="SlideCleanLooking">Проверяю чаты</string>
++    <string name="SlideCleanLooked">%1$d из %2$d · найдено %3$d</string>
++    <string name="SlideCleanWait">Telegram просит подождать, продолжу сам</string>
++    <string name="SlideCleanScanInfo">Чаты не открываются и не помечаются прочитанными.</string>
++    <string name="SlideCleanSweepInfo">Убираю не спеша, чтобы Telegram не принял это за спам. Экран можно закрыть, но не приложение.</string>
++    <string name="SlideCleanFoundInfo">Проверено чатов: %1$d, под вопросом: %2$d. Заранее отмечено только очевидное.\n\nНажмите на фото, чтобы открыть чат. Удержите строку, чтобы больше его не предлагать.</string>
++    <string name="SlideCleanPartial">Проверить получилось не всё. Если связь была плохой, попробуйте ещё раз.</string>
++    <string name="SlideCleanNothing">Лишнего не нашлось</string>
++    <string name="SlideCleanNothingInfo">Проверено чатов: %1$d.</string>
++    <string name="SlideCleanMore">Показать ещё %1$d</string>
++    <string name="SlideCleanAll">Выбрать все</string>
++    <string name="SlideCleanNone">Снять все</string>
++    <string name="SlideCleanAgain">Проверить заново</string>
++    <string name="SlideCleanOpen">Открыть чат</string>
++    <string name="SlideCleanKeep">Больше не предлагать</string>
++    <string name="SlideCleanWhyWord">По вашим словам</string>
++    <string name="SlideCleanWhySpam">Реклама и обман</string>
++    <string name="SlideCleanWhyGone">Удалённые и закрытые</string>
++    <string name="SlideCleanWhyEmpty">Пустые</string>
++    <string name="SlideCleanWhyIdle">Забытые боты</string>
++    <string name="SlideCleanWhyUnread">Не читаете</string>
++    <string name="SlideCleanWhySilent">Заброшенные</string>
++    <string name="SlideCleanWord">Слово «%1$s»</string>
++    <string name="SlideCleanFlagged">Telegram пометил как обман</string>
++    <string name="SlideCleanAd">Пришла реклама</string>
++    <string name="SlideCleanAds">Реклама: %1$d из %2$d сообщений</string>
++    <string name="SlideCleanDeleted">Аккаунт удалён</string>
++    <string name="SlideCleanOutside">Вас там больше нет</string>
++    <string name="SlideCleanEmpty">Переписка очищена</string>
++    <string name="SlideCleanIdle">Давно не писали</string>
++    <string name="SlideCleanIdleSince">Вы писали %1$s</string>
++    <string name="SlideCleanUnreadSince">Не читаете с %1$s</string>
++    <string name="SlideCleanSilentSince">Тишина с %1$s</string>
++    <string name="SlideCleanNew">%1$s новых</string>
++    <string name="SlideCleanAsk">Убрать чаты: %1$d?</string>
++    <string name="SlideCleanAskLeave">Из каналов и групп вы выйдете.</string>
++    <string name="SlideCleanAskClosed">Закрытых среди них: %1$d, вернуться туда можно только по приглашению.</string>
++    <string name="SlideCleanAskBots">Боты будут заблокированы, чтобы больше не писали.</string>
++    <string name="SlideCleanAskTalks">Переписка удалится у вас насовсем.</string>
++    <string name="SlideCleanAskOut">Чаты исчезнут из списка.</string>
++    <string name="SlideCleanAskArchive">В архиве чаты останутся, но без звука и не на виду.</string>
++    <string name="SlideCleanDelete">Удалить</string>
++    <string name="SlideCleanArchive">В архив</string>
++    <string name="SlideCleanRemoving">Убираю чаты</string>
++    <string name="SlideCleanArchiving">Отправляю в архив</string>
++    <string name="SlideCleanOf">%1$d из %2$d</string>
++    <string name="SlideCleanRemoved">Убрано чатов: %1$d</string>
++    <string name="SlideCleanArchived">Чатов в архиве: %1$d</string>
++    <string name="SlideCleanFailed">Не получилось: %1$d</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/colors.xml b/TMessagesProj/src/main/res/values/colors.xml
 index 7f9cb866..bc9c5cfb 100755
@@ -18653,7 +20344,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..f1161250 100644
+index 3c57d0cd..82a78cdb 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -18667,7 +20358,7 @@ index 3c57d0cd..f1161250 100644
  
      <!-- Main Menu -->
      <string name="Links">Links</string>
-@@ -1460,4 +1460,120 @@
+@@ -1460,4 +1460,193 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -18787,6 +20478,79 @@ index 3c57d0cd..f1161250 100644
 +    <string name="SlideDoorStay">Test mode: do not leave</string>
 +    <string name="SlideDoorStayOff">This side closes by itself when the screen turns off. Put aside, it pretends to be updating: tap the duck three times within three seconds to come back, or the first side opens.</string>
 +    <string name="SlideDoorStayOn">This side stays open when the app is put aside or the screen turns off, and does not ask for the password again. Anyone who picks up the unlocked phone will see it. To leave, tap the icon three times or close the app in the list of recent apps.</string>
++    <string name="SlideClean">Chat Cleanup</string>
++    <string name="SlideCleanSubtitle">Advertising, abandoned, deleted</string>
++    <string name="SlideCleanIdleHeader">Unneeded if not used for</string>
++    <string name="SlideCleanMonth">Month</string>
++    <string name="SlideCleanMonths3">3 months</string>
++    <string name="SlideCleanMonths6">6 months</string>
++    <string name="SlideCleanYear">Year</string>
++    <string name="SlideCleanIdleInfo">For bots you do not write to and channels you do not read.</string>
++    <string name="SlideCleanWords">Your Words</string>
++    <string name="SlideCleanWordsNone">None</string>
++    <string name="SlideCleanWordsHint">casino, betting, courses</string>
++    <string name="SlideCleanWordsInfo">A chat is listed if its name has such a word. Messages are checked too for bots and strangers.</string>
++    <string name="SlideCleanWordsList">Looking for: %1$s</string>
++    <string name="SlideCleanWordsAsk">Separated by commas. The beginning of a word is enough: “bet” finds “bets” and “betting”.</string>
++    <string name="SlideCleanKept">Check Again</string>
++    <string name="SlideCleanKeptInfo">Chats you asked not to suggest any more.</string>
++    <string name="SlideCleanInfo">First you get a list with the reason for every chat. Only what you tick and confirm is removed.\n\nAdvertising bots give themselves away: promo codes, casinos, giveaways, calls to join channels, the ad mark in a link. All of this is worked out on the phone itself.\n\nPinned chats, contacts, chats with a draft, secret chats and channels or groups where you are the owner or an admin are never suggested.</string>
++    <string name="SlideCleanStart">Find Unneeded Chats</string>
++    <string name="SlideCleanStop">Stop</string>
++    <string name="SlideCleanEnough">Show What Is Found</string>
++    <string name="SlideCleanRemove">Remove Selected</string>
++    <string name="SlideCleanListing">Loading the list of chats</string>
++    <string name="SlideCleanLoading">One moment…</string>
++    <string name="SlideCleanLoaded">Loaded: %1$d</string>
++    <string name="SlideCleanLooking">Checking chats</string>
++    <string name="SlideCleanLooked">%1$d of %2$d · %3$d found</string>
++    <string name="SlideCleanWait">Telegram asks to wait, this will go on by itself</string>
++    <string name="SlideCleanScanInfo">Chats are not opened and not marked as read.</string>
++    <string name="SlideCleanSweepInfo">This takes its time so that Telegram does not think it is spam. You may close this screen, but not the app.</string>
++    <string name="SlideCleanFoundInfo">Chats checked: %1$d, in question: %2$d. Only the obvious ones are ticked beforehand.\n\nTap the photo to open the chat. Hold the row to stop suggesting it.</string>
++    <string name="SlideCleanPartial">Not everything could be checked. If the connection was bad, try again.</string>
++    <string name="SlideCleanNothing">Nothing Unneeded</string>
++    <string name="SlideCleanNothingInfo">Chats checked: %1$d.</string>
++    <string name="SlideCleanMore">Show %1$d more</string>
++    <string name="SlideCleanAll">Select all</string>
++    <string name="SlideCleanNone">Deselect all</string>
++    <string name="SlideCleanAgain">Check Again</string>
++    <string name="SlideCleanOpen">Open chat</string>
++    <string name="SlideCleanKeep">Do not suggest again</string>
++    <string name="SlideCleanWhyWord">Your words</string>
++    <string name="SlideCleanWhySpam">Advertising and scam</string>
++    <string name="SlideCleanWhyGone">Deleted and closed</string>
++    <string name="SlideCleanWhyEmpty">Empty</string>
++    <string name="SlideCleanWhyIdle">Forgotten bots</string>
++    <string name="SlideCleanWhyUnread">Not read</string>
++    <string name="SlideCleanWhySilent">Abandoned</string>
++    <string name="SlideCleanWord">The word “%1$s”</string>
++    <string name="SlideCleanFlagged">Marked as a scam by Telegram</string>
++    <string name="SlideCleanAd">Sent an advertisement</string>
++    <string name="SlideCleanAds">Advertising: %1$d of %2$d messages</string>
++    <string name="SlideCleanDeleted">The account is deleted</string>
++    <string name="SlideCleanOutside">You are no longer in it</string>
++    <string name="SlideCleanEmpty">The history is cleared</string>
++    <string name="SlideCleanIdle">You have not written for long</string>
++    <string name="SlideCleanIdleSince">You wrote on %1$s</string>
++    <string name="SlideCleanUnreadSince">Not read since %1$s</string>
++    <string name="SlideCleanSilentSince">Silent since %1$s</string>
++    <string name="SlideCleanNew">%1$s new</string>
++    <string name="SlideCleanAsk">Remove %1$d chats?</string>
++    <string name="SlideCleanAskLeave">You will leave the channels and groups.</string>
++    <string name="SlideCleanAskClosed">Private among them: %1$d, you can only return with an invitation.</string>
++    <string name="SlideCleanAskBots">The bots will be blocked so that they do not write again.</string>
++    <string name="SlideCleanAskTalks">The messages will be deleted on your side for good.</string>
++    <string name="SlideCleanAskOut">The chats will disappear from the list.</string>
++    <string name="SlideCleanAskArchive">In the archive the chats remain, muted and out of sight.</string>
++    <string name="SlideCleanDelete">Delete</string>
++    <string name="SlideCleanArchive">Archive</string>
++    <string name="SlideCleanRemoving">Removing chats</string>
++    <string name="SlideCleanArchiving">Archiving</string>
++    <string name="SlideCleanOf">%1$d of %2$d</string>
++    <string name="SlideCleanRemoved">Chats removed: %1$d</string>
++    <string name="SlideCleanArchived">Chats archived: %1$d</string>
++    <string name="SlideCleanFailed">Failed: %1$d</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/strings.xml b/TMessagesProj/src/main/res/values/strings.xml
 index 0a4eef0f..637c971f 100644
