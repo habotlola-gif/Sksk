@@ -6332,6 +6332,19 @@ index 049de60d..64c94c33 100644
                      intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                  } catch (Exception ignore) {
                      intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(file));
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/GeneralPreferencesActivity.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/GeneralPreferencesActivity.kt
+index 4068eabb..9908d78f 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/GeneralPreferencesActivity.kt
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/GeneralPreferencesActivity.kt
+@@ -220,7 +220,7 @@ class GeneralPreferencesActivity : BasePreferencesActivity() {
+         get() = messagesController.translateController.isChatTranslateEnabled
+ 
+     private val isChatTranslateLocked: Boolean
+-        get() = !userConfig.isPremium && !TranslatorUtils.isAlternativeProvider()
++        get() = !com.slidegram.premium.SlidePremium.isOn(currentAccount) && !TranslatorUtils.isAlternativeProvider()
+ 
+     private fun handleChatTranslateClick(item: UItem) {
+         if (!item.checked && isChatTranslateLocked) {
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.kt
 index b418c2d3..d9f12865 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.kt
@@ -6459,6 +6472,31 @@ index d9c6f4df..9bf2c006 100644
              AppearanceItem.SENDER_MINI_AVATARS ->
                  toggleBooleanSettingAndRefresh(item) { senderMiniAvatars = it }
              AppearanceItem.TAB_TITLE ->
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/components/ChatListPreviewCell.java b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/components/ChatListPreviewCell.java
+index 93784628..b2373130 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/components/ChatListPreviewCell.java
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/components/ChatListPreviewCell.java
+@@ -99,7 +99,7 @@ public class ChatListPreviewCell extends FrameLayout implements CustomPreference
+                 statusDrawable.set(emojiStatusId, animated);
+                 statusDrawable.setColor(Theme.getColor(Theme.key_profile_verifiedBackground));
+                 iconToSet = statusDrawable;
+-            } else if (user.premium) {
++            } else if (com.slidegram.premium.SlidePremium.hasStar(UserConfig.selectedAccount, user)) {
+                 if (premiumStar == null) {
+                     Drawable star = ContextCompat.getDrawable(getContext(), R.drawable.msg_premium_liststar).mutate();
+                     star.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_profile_verifiedBackground), PorterDuff.Mode.MULTIPLY));
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/translator/TranslationProviders.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/translator/TranslationProviders.kt
+index 38388a03..b6b8bf26 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/translator/TranslationProviders.kt
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/translator/TranslationProviders.kt
+@@ -61,5 +61,5 @@ object TranslationProviders {
+ 
+     @JvmStatic
+     fun isChatTranslationUnlocked(currentAccount: Int): Boolean =
+-        isAlternative() || UserConfig.getInstance(currentAccount).isPremium
++        isAlternative() || com.slidegram.premium.SlidePremium.isOn(currentAccount)
+ }
+\ No newline at end of file
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/system/SystemUtils.java b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/system/SystemUtils.java
 index 1760f9c9..5f21fc73 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/system/SystemUtils.java
@@ -6481,6 +6519,19 @@ index 1760f9c9..5f21fc73 100644
                  .setPackage(GOOGLE_PACKAGE_NAME);
  
          List<ResolveInfo> activities = ApplicationLoader.applicationContext
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/text/LocaleUtils.java b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/text/LocaleUtils.java
+index 7b8350d5..b3e38a6f 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/text/LocaleUtils.java
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/text/LocaleUtils.java
+@@ -511,7 +511,7 @@ public class LocaleUtils {
+     }
+ 
+     public static boolean canUseLocalPremiumEmojis(int account) {
+-        return RemoteUtils.getBooleanConfigValue(RemoteUtils.LOCAL_PREMIUM_EMOJIS, false) && !UserConfig.getInstance(account).isPremium();
++        return (com.slidegram.premium.SlidePremium.getEnabled() || RemoteUtils.getBooleanConfigValue(RemoteUtils.LOCAL_PREMIUM_EMOJIS, false)) && !UserConfig.getInstance(account).isPremium();
+     }
+ 
+     public static Spannable createCopySpan(BaseFragment fragment) {
 diff --git a/TMessagesProj/src/main/java/com/slidegram/clean/SlideChats.kt b/TMessagesProj/src/main/java/com/slidegram/clean/SlideChats.kt
 new file mode 100644
 index 00000000..9441b540
@@ -9528,6 +9579,225 @@ index 00000000..6d10b79a
 +        about.visibility = if (line.isEmpty()) View.GONE else View.VISIBLE
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/premium/SlidePremium.kt b/TMessagesProj/src/main/java/com/slidegram/premium/SlidePremium.kt
+new file mode 100644
+index 00000000..c4fec3f2
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/premium/SlidePremium.kt
+@@ -0,0 +1,164 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.premium
++
++import org.telegram.messenger.DialogObject
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.NotificationCenter
++import org.telegram.messenger.UserConfig
++import org.telegram.messenger.Utilities
++import org.telegram.tgnet.SerializedData
++import org.telegram.tgnet.TLRPC
++
++/**
++ * Local Premium: opens those features of Telegram Premium that the phone can do by itself.
++ *
++ * [UserConfig.isPremium] keeps telling the truth about the account. Limits, uploads, reactions, privacy and everything
++ * else that the server decides still ask it, so nothing is offered that the server would then refuse. Sponsored
++ * messages ask it too: Telegram requires them of every client. Only the places that work here ask [isOn].
++ */
++object SlidePremium {
++
++    private const val KEY = "slide_premium"
++
++    /** Colours that a folder tag can have; the same number as in the palette of the folder's screen. */
++    private const val COLORS = 7
++
++    private val prefs get() = MessagesController.getGlobalMainSettings()
++
++    @Volatile
++    private var cached: Boolean? = null
++
++    @JvmStatic
++    val enabled: Boolean
++        get() = cached ?: prefs.getBoolean(KEY, false).also { cached = it }
++
++    /** Premium of either kind. */
++    @JvmStatic
++    fun isOn(account: Int) = enabled || UserConfig.getInstance(account).isPremium
++
++    /** Premium that the server knows nothing about: what is changed then has to be kept here. */
++    @JvmStatic
++    fun isLocal(account: Int) = enabled && !UserConfig.getInstance(account).isPremium
++
++    /** Whether to draw the star: a subscriber's, or your own while the switch is on. */
++    @JvmStatic
++    fun hasStar(account: Int, user: TLRPC.User?) =
++        user != null && (user.premium || enabled && user.id == UserConfig.getInstance(account).getClientUserId())
++
++    @JvmStatic
++    fun setEnabled(on: Boolean) {
++        if (on == enabled) return
++        cached = on
++        prefs.edit().putBoolean(KEY, on).apply()
++        for (account in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
++            val config = UserConfig.getInstance(account)
++            if (!config.isClientActivated || config.isPremium) continue
++            val user = config.currentUser ?: continue
++            val controller = MessagesController.getInstance(account)
++            for (self in listOfNotNull(user, controller.getUser(user.id)).distinct()) {
++                if (on) dress(self) else undress(self)
++            }
++            controller.setFolderTags(on && prefs.getBoolean(tagsKey(account), false))
++            if (on) {
++                for (filter in controller.dialogFilters) filter.color = folderColor(account, filter.id, filter.color)
++            }
++            NotificationCenter.getInstance(account).run {
++                postNotificationName(NotificationCenter.currentUserPremiumStatusChanged)
++                postNotificationName(NotificationCenter.userEmojiStatusUpdated, user)
++                postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS)
++                postNotificationName(NotificationCenter.dialogFiltersUpdated)
++                postNotificationName(NotificationCenter.dialogsNeedReload, true)
++            }
++        }
++    }
++
++    // The emoji next to your name. The server takes it only from subscribers, so it lives here.
++
++    private fun statusKey(user: Long) = "${KEY}_status_$user"
++
++    /** Keeps the chosen status on the phone. False if it still has to go to the server. */
++    @JvmStatic
++    fun keepStatus(account: Int, status: TLRPC.EmojiStatus?): Boolean {
++        if (!isLocal(account)) return false
++        val key = statusKey(UserConfig.getInstance(account).getClientUserId())
++        if (status == null || DialogObject.getEmojiStatusDocumentId(status) == 0L) {
++            prefs.edit().remove(key).apply()
++            return false
++        }
++        val data = SerializedData()
++        status.serializeToStream(data)
++        prefs.edit().putString(key, Utilities.bytesToHex(data.toByteArray())).apply()
++        data.cleanup()
++        return true
++    }
++
++    private fun keptStatus(user: Long): TLRPC.EmojiStatus? {
++        val hex = prefs.getString(statusKey(user), null) ?: return null
++        return try {
++            val data = SerializedData(Utilities.hexToBytes(hex))
++            TLRPC.EmojiStatus.TLdeserialize(data, data.readInt32(true), true).also { data.cleanup() }
++        } catch (_: Exception) {
++            null
++        }
++    }
++
++    /**
++     * Puts the kept status on your own account, which arrives from the server without one. The flag that says "there is
++     * a status" stays off, so the local database never stores it.
++     */
++    @JvmStatic
++    fun dress(self: TLRPC.User?) {
++        if (self == null || !enabled || self.premium) return
++        if (DialogObject.getEmojiStatusDocumentId(self.emoji_status) != 0L) return
++        val kept = keptStatus(self.id) ?: return
++        // a status can be chosen for a while; once its time is up nothing is left of it
++        if (DialogObject.getEmojiStatusDocumentId(kept) == 0L) prefs.edit().remove(statusKey(self.id)).apply()
++        else self.emoji_status = kept
++    }
++
++    private fun undress(self: TLRPC.User) {
++        val kept = DialogObject.getEmojiStatusDocumentId(keptStatus(self.id))
++        if (kept != 0L && kept == DialogObject.getEmojiStatusDocumentId(self.emoji_status)) self.emoji_status = null
++    }
++
++    // Tags of folders in the chat list. The server would switch them off again and take the colours back.
++
++    private fun tagsKey(account: Int) = "${KEY}_tags_${UserConfig.getInstance(account).getClientUserId()}"
++
++    private fun colorKey(account: Int, filter: Int) =
++        "${KEY}_color_${UserConfig.getInstance(account).getClientUserId()}_$filter"
++
++    @JvmStatic
++    fun showTags(account: Int, show: Boolean) {
++        val controller = MessagesController.getInstance(account)
++        prefs.edit().putBoolean(tagsKey(account), show).apply()
++        controller.setFolderTags(show)
++        // a folder without a colour has no tag: give one to those whose colour was never chosen
++        if (show) for (filter in controller.dialogFilters) {
++            if (filter.isDefault || filter.color >= 0 || prefs.contains(colorKey(account, filter.id))) continue
++            filter.color = Math.floorMod(filter.id, COLORS)
++            keepFolderColor(account, filter.id, filter.color)
++        }
++        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.dialogsNeedReload, true)
++    }
++
++    /** The colour of a folder: the one chosen here, if any, else [known], which came from the server or the database. */
++    @JvmStatic
++    fun folderColor(account: Int, filter: Int, known: Int) =
++        if (isLocal(account)) prefs.getInt(colorKey(account, filter), known) else known
++
++    @JvmStatic
++    fun keepFolderColor(account: Int, filter: Int, color: Int) {
++        if (isLocal(account)) prefs.edit().putInt(colorKey(account, filter), color).apply()
++    }
++
++    /** The number of a deleted folder can go to a new one, which must not inherit the colour. */
++    @JvmStatic
++    fun forgetFolder(account: Int, filter: Int) {
++        prefs.edit().remove(colorKey(account, filter)).apply()
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/premium/SlidePremiumActivity.kt b/TMessagesProj/src/main/java/com/slidegram/premium/SlidePremiumActivity.kt
+new file mode 100644
+index 00000000..7ce52605
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/premium/SlidePremiumActivity.kt
+@@ -0,0 +1,43 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.premium
++
++import android.view.View
++import com.exteragram.messenger.preferences.BasePreferencesActivity
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.NotificationCenter
++import org.telegram.messenger.R
++import org.telegram.ui.Components.UItem
++import org.telegram.ui.Components.UniversalAdapter
++
++/** Settings > Local Premium. */
++class SlidePremiumActivity : BasePreferencesActivity() {
++
++    private enum class Item { ENABLED, TAGS, TRANSLATE }
++
++    override fun getTitle(): String = getString(R.string.SlidePremium)
++
++    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
++        items.add(uCheck(Item.ENABLED, getString(R.string.SlidePremiumSwitch), SlidePremium.enabled, searchable = false))
++        items.add(UItem.asShadow(getString(if (userConfig.isPremium) R.string.SlidePremiumInfoReal else R.string.SlidePremiumInfo)))
++        if (!SlidePremium.isLocal(currentAccount)) return
++        items.add(UItem.asHeader(getString(R.string.SlidePremiumMore)))
++        items.add(uCheck(Item.TRANSLATE, getString(R.string.SlidePremiumTranslate), messagesController.translateController.isChatTranslateEnabled, searchable = false))
++        items.add(uCheck(Item.TAGS, getString(R.string.SlidePremiumTags), messagesController.folderTags, searchable = false))
++        items.add(UItem.asShadow(getString(R.string.SlidePremiumMoreInfo)))
++    }
++
++    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
++        when (item.id) {
++            Item.ENABLED.ordinal + 1 -> toggleBooleanSettingAndRefresh(item) { SlidePremium.setEnabled(it) }
++            Item.TAGS.ordinal + 1 -> toggleBooleanSettingAndRefresh(item) { SlidePremium.showTags(currentAccount, it) }
++            Item.TRANSLATE.ordinal + 1 -> {
++                toggleBooleanSettingAndRefresh(item) { messagesController.translateController.isChatTranslateEnabled = it }
++                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateSearchSettings)
++            }
++        }
++    }
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/smooth/SlideFrames.kt b/TMessagesProj/src/main/java/com/slidegram/smooth/SlideFrames.kt
 new file mode 100644
 index 00000000..d2b16644
@@ -10051,10 +10321,10 @@ index 00000000..387117aa
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideDarkActivity.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideDarkActivity.kt
 new file mode 100644
-index 00000000..f43ffacd
+index 00000000..7e8832e6
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideDarkActivity.kt
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,316 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -10062,6 +10332,7 @@ index 00000000..f43ffacd
 +
 +package com.slidegram.space
 +
++import android.app.ActivityManager
 +import android.app.Service
 +import android.content.BroadcastReceiver
 +import android.content.Context
@@ -10081,6 +10352,7 @@ index 00000000..f43ffacd
 +import androidx.core.content.FileProvider
 +import org.telegram.messenger.AndroidUtilities
 +import org.telegram.messenger.ApplicationLoader
++import org.telegram.messenger.FlagSecureReason
 +import org.telegram.ui.LaunchActivity
 +
 +/**
@@ -10098,6 +10370,22 @@ index 00000000..f43ffacd
 +
 +    /** We opened something ourselves: a picker, the camera, a browser. */
 +    private var away = false
++
++    /** A question of the system lies over this screen, about a permission for one. It leads back here by itself. */
++    private var question = false
++
++    /**
++     * The first moments, while the ink runs: windows come and go, and the focus with them, without anybody leaving. The
++     * cover waits a little then, and the list of recent apps shows nothing at all.
++     */
++    private var entering = false
++    private var settling = false
++    private val entered = Runnable {
++        entering = false
++        updateStay()
++    }
++    private val doubt = Runnable { if (!hasWindowFocus() && !away && !isFinishing && !stays && !ownWindowOpen() && !questionOpen()) hide() }
++    private val secure by lazy { FlagSecureReason(window) { !stays && (entering || question) } }
 +
 +    private val screen = object : BroadcastReceiver() {
 +        override fun onReceive(context: Context?, intent: Intent?) {
@@ -10125,6 +10413,8 @@ index 00000000..f43ffacd
 +        alive++
 +        super.onCreate(savedInstanceState)
 +        registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF))
++        entering = savedInstanceState == null
++        if (Build.VERSION.SDK_INT < 33) secure.attach()
 +        updateStay()
 +        if (savedInstanceState == null && intent.getBooleanExtra(SlideDoor.EXTRA_BACK, false)) {
 +            SlideFlood.attach(this, 0f, 0f, Color.BLACK).lift()
@@ -10141,7 +10431,7 @@ index 00000000..f43ffacd
 +
 +    /** Without the cover, the list of recent apps has to show nothing at all. */
 +    fun updateStay() {
-+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!stays)
++        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!stays && !entering && !question) else secure.invalidate()
 +    }
 +
 +    /** Back through the ink. */
@@ -10160,10 +10450,34 @@ index 00000000..f43ffacd
 +        super.onWindowFocusChanged(hasFocus)
 +        if (hasFocus) {
 +            away = false
++            handler.removeCallbacks(doubt)
++            if (entering && !settling) {
++                settling = true
++                handler.postDelayed(entered, ENTERING)
++            }
 +            if (!stopped && !asking) uncover()
-+        } else if (!away && !isFinishing && !stays) {
-+            window.decorView.post { if (!hasWindowFocus() && !ownWindowOpen()) cover() }
++        } else if (!away && !question && !isFinishing && !stays) {
++            if (entering) doubtLater() else window.decorView.post { if (!hasWindowFocus() && !ownWindowOpen() && !questionOpen()) cover() }
 +        }
++    }
++
++    private fun doubtLater() {
++        handler.removeCallbacks(doubt)
++        handler.postDelayed(doubt, 450)
++    }
++
++    /** Whether something that is not ours came to lie on top of this very screen. */
++    private fun questionOpen(): Boolean = try {
++        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).appTasks.any {
++            val info = it.taskInfo ?: return@any false
++            @Suppress("DEPRECATION")
++            val id = if (Build.VERSION.SDK_INT >= 29) info.taskId else info.id
++            val top = info.topActivity
++            // the system may keep the name of a stranger to itself
++            id == taskId && top != null && top.packageName != packageName
++        }
++    } catch (_: Exception) {
++        false
 +    }
 +
 +    /** Dialogs, menus and sheets of ours that lie over the activity. */
@@ -10207,8 +10521,19 @@ index 00000000..f43ffacd
 +    override fun onPause() {
 +        super.onPause()
 +        if (away || isFinishing || stays) return
++        if (questionOpen()) {
++            question = true
++            updateStay()
++        } else if (entering) {
++            doubtLater()
++        } else {
++            hide()
++        }
++    }
++
++    private fun hide() {
 +        cover()
-+        if (!asking) ownWindows().let { open ->
++        if (!asking) (ownWindows() - hiddenWindows.toSet()).let { open ->
 +            open.forEach { it.visibility = View.INVISIBLE }
 +            hiddenWindows = hiddenWindows + open
 +        }
@@ -10217,6 +10542,11 @@ index 00000000..f43ffacd
 +    override fun onResume() {
 +        super.onResume()
 +        handler.removeCallbacks(lock)
++        handler.removeCallbacks(doubt)
++        if (question) {
++            question = false
++            updateStay()
++        }
 +        if (stopped && cover != null && !asking) {
 +            handler.removeCallbacks(updated)
 +            handler.postDelayed(updated, 3200)
@@ -10234,6 +10564,9 @@ index 00000000..f43ffacd
 +        if (stays) return
 +        stopped = !away
 +        handler.removeCallbacks(updated)
++        handler.removeCallbacks(doubt)
++        // whatever kept the cover away until now, the screen is being left
++        if (stopped && cover == null) hide()
 +        if (asking) {
 +            // nobody finished typing the password, and the question itself would give the place away
 +            lock.run()
@@ -10259,7 +10592,8 @@ index 00000000..f43ffacd
 +
 +    override fun onDestroy() {
 +        super.onDestroy()
-+        handler.removeCallbacks(lock)
++        handler.removeCallbacksAndMessages(null)
++        if (Build.VERSION.SDK_INT < 33) secure.detach()
 +        try {
 +            unregisterReceiver(screen)
 +        } catch (_: Exception) {
@@ -10271,6 +10605,8 @@ index 00000000..f43ffacd
 +    companion object {
 +        @JvmField
 +        var alive = 0
++
++        private const val ENTERING = 2500L
 +    }
 +}
 +
@@ -15954,10 +16290,64 @@ index b3440d72..c74b0082 100644
              if (Build.VERSION.SDK_INT >= 26) {
                  ArrayList<String> arrayList = new ArrayList<>();
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
-index a5cb716f..31728979 100644
+index a5cb716f..ad94d8bf 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
 +++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
-@@ -14738,6 +14738,7 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -937,7 +937,7 @@ public class MessagesController extends BaseController implements NotificationCe
+     }
+ 
+     public boolean isPremiumUser(TLRPC.User currentUser) {
+-        return currentUser != null && currentUser.premium && !isSupportUser(currentUser);
++        return com.slidegram.premium.SlidePremium.hasStar(currentAccount, currentUser) && !isSupportUser(currentUser);
+     }
+ 
+     public boolean didPressTranscribeButtonEnough() {
+@@ -2500,7 +2500,7 @@ public class MessagesController extends BaseController implements NotificationCe
+                 });
+             } else if (response instanceof TLRPC.TL_messages_dialogFilters) {
+                 TLRPC.TL_messages_dialogFilters res = (TLRPC.TL_messages_dialogFilters) response;
+-                if (folderTags != res.tags_enabled) {
++                if (folderTags != res.tags_enabled && !com.slidegram.premium.SlidePremium.isLocal(currentAccount)) {
+                     setFolderTags(res.tags_enabled);
+                     AndroidUtilities.runOnUIThread(() -> {
+                         getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
+@@ -2620,7 +2620,7 @@ public class MessagesController extends BaseController implements NotificationCe
+         if (myself) {
+             TL_account.updateEmojiStatus req = new TL_account.updateEmojiStatus();
+             req.emoji_status = newStatus;
+-            r = req;
++            r = com.slidegram.premium.SlidePremium.keepStatus(currentAccount, new_emoji_status) ? null : req;
+ 
+             TLRPC.User user = getUserConfig().getCurrentUser();
+             if (user != null) {
+@@ -2642,12 +2642,15 @@ public class MessagesController extends BaseController implements NotificationCe
+         }
+         getMessagesController().updateEmojiStatusUntilUpdate(dialogId, new_emoji_status);
+         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS);
+-        getConnectionsManager().sendRequest(r, null);
++        if (r != null) {
++            getConnectionsManager().sendRequest(r, null);
++        }
+     }
+ 
+     public void removeFilter(DialogFilter filter) {
+         dialogFilters.remove(filter);
+         dialogFiltersById.remove(filter.id);
++        com.slidegram.premium.SlidePremium.forgetFolder(currentAccount, filter.id);
+         FolderRoles.getInstance(currentAccount).onFiltersChanged();
+         getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
+     }
+@@ -6955,6 +6958,9 @@ public class MessagesController extends BaseController implements NotificationCe
+                 }
+             }
+         }
++        if (user.id == getUserConfig().getClientUserId()) {
++            com.slidegram.premium.SlidePremium.dress(user);
++        }
+         updateEmojiStatusUntilUpdate(user.id, user.emoji_status);
+         if (oldUser != null && oldUser.access_hash == 0 && user.fromMessageDialogId != 0 && user.fromMessageId != 0) {
+             oldUser.fromMessageDialogId = user.fromMessageDialogId;
+@@ -14738,6 +14744,7 @@ public class MessagesController extends BaseController implements NotificationCe
              TLRPC.TL_channels_readMessageContents req = new TLRPC.TL_channels_readMessageContents();
              req.channel = inputChannel;
              req.id.add(mid);
@@ -15965,7 +16355,7 @@ index a5cb716f..31728979 100644
              getConnectionsManager().sendRequest(req, (response, error) -> {
                  if (newTaskId != 0) {
                      getMessagesStorage().removePendingTask(newTaskId);
-@@ -14746,6 +14747,7 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -14746,6 +14753,7 @@ public class MessagesController extends BaseController implements NotificationCe
          } else {
              TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
              req.id.add(mid);
@@ -15973,7 +16363,7 @@ index a5cb716f..31728979 100644
              getConnectionsManager().sendRequest(req, (response, error) -> {
                  if (error == null) {
                      TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
-@@ -18720,6 +18722,8 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -18720,6 +18728,8 @@ public class MessagesController extends BaseController implements NotificationCe
          LongSparseArray<ArrayList<Integer>> markContentAsReadMessages = null;
          SparseIntArray markAsReadEncrypted = null;
          LongSparseArray<ArrayList<Integer>> deletedMessages = null;
@@ -15982,7 +16372,7 @@ index a5cb716f..31728979 100644
          LongSparseArray<ArrayList<Integer>> deletedQuickReplyMessages = null;
          LongSparseArray<ArrayList<Integer>> scheduledDeletedMessages = null;
          LongSparseArray<ArrayList<Integer>> scheduledDeletedMessagesSent = null;
-@@ -19117,6 +19121,13 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -19117,6 +19127,13 @@ public class MessagesController extends BaseController implements NotificationCe
                  dialogs_read_outbox_max.put(dialogId, Math.max(value, update.max_id));
              } else if (baseUpdate instanceof TL_update.TL_updateDeleteMessages) {
                  TL_update.TL_updateDeleteMessages update = (TL_update.TL_updateDeleteMessages) baseUpdate;
@@ -15996,7 +16386,7 @@ index a5cb716f..31728979 100644
                  if (deletedMessages == null) {
                      deletedMessages = new LongSparseArray<>();
                  }
-@@ -19646,6 +19657,13 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -19646,6 +19663,13 @@ public class MessagesController extends BaseController implements NotificationCe
                  if (BuildVars.LOGS_ENABLED) {
                      FileLog.d(baseUpdate + " channelId = " + update.channel_id);
                  }
@@ -16010,7 +16400,15 @@ index a5cb716f..31728979 100644
                  if (deletedMessages == null) {
                      deletedMessages = new LongSparseArray<>();
                  }
-@@ -21550,6 +21568,9 @@ public class MessagesController extends BaseController implements NotificationCe
+@@ -20279,6 +20303,7 @@ public class MessagesController extends BaseController implements NotificationCe
+                             currentUser.id = update.user_id;
+                             currentUser.emoji_status = update.emoji_status;
+                             if (UserObject.isUserSelf(currentUser)) {
++                                com.slidegram.premium.SlidePremium.dress(currentUser);
+                                 getNotificationCenter().postNotificationName(NotificationCenter.userEmojiStatusUpdated, currentUser);
+                             }
+                         }
+@@ -21550,6 +21575,9 @@ public class MessagesController extends BaseController implements NotificationCe
                  getMessagesStorage().markMessagesContentAsRead(key, arrayList, currentTime2, markContentAsReadMessagesDate);
              }
          }
@@ -16020,6 +16418,46 @@ index a5cb716f..31728979 100644
          if (deletedMessages != null) {
              for (int a = 0, size = deletedMessages.size(); a < size; a++) {
                  long key = deletedMessages.keyAt(a);
+@@ -24578,7 +24606,7 @@ public class MessagesController extends BaseController implements NotificationCe
+     }
+ 
+     public boolean isStoryQualityFullOnAccount() {
+-        return getUserConfig().isPremium() && storyQualityFull;
++        return com.slidegram.premium.SlidePremium.isOn(currentAccount) && storyQualityFull;
+     }
+ 
+     public static boolean isStoryQualityFull() {
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesStorage.java b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesStorage.java
+index 8d6e1695..1d0cc48a 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesStorage.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesStorage.java
+@@ -2727,7 +2727,7 @@ public class MessagesStorage extends BaseController {
+                     filter.pendingUnreadCount = filter.unreadCount = -1;//filtersCursor.intValue(2);
+                     filter.flags = filtersCursor.intValue(3);
+                     filter.name = filtersCursor.stringValue(4);
+-                    filter.color = filtersCursor.intValue(5);
++                    filter.color = com.slidegram.premium.SlidePremium.folderColor(currentAccount, filter.id, filtersCursor.intValue(5));
+                     filter.emoticon = filtersCursor.stringValue(6);
+                     filter.entities = new ArrayList<>();
+                     NativeByteBuffer buff = filtersCursor.byteBufferValue(7);
+@@ -3489,7 +3489,7 @@ public class MessagesStorage extends BaseController {
+                             changed = true;
+                             filter.title_noanimate= newFilter.title_noanimate;
+                         }
+-                        final int color = (newFilter.flags & 134217728) != 0 ? newFilter.color : -1;
++                        final int color = com.slidegram.premium.SlidePremium.folderColor(currentAccount, newFilter.id, (newFilter.flags & 134217728) != 0 ? newFilter.color : -1);
+                         if (filter.color != color) {
+                             filter.color = color;
+                             changed = true;
+@@ -3634,7 +3634,7 @@ public class MessagesStorage extends BaseController {
+                         filter.name = newFilter.title.text;
+                         filter.entities = newFilter.title.entities;
+                         filter.title_noanimate = newFilter.title_noanimate;
+-                        filter.color = (newFilter.flags & 134217728) != 0 ? newFilter.color : -1;
++                        filter.color = com.slidegram.premium.SlidePremium.folderColor(currentAccount, newFilter.id, (newFilter.flags & 134217728) != 0 ? newFilter.color : -1);
+                         filter.emoticon = newFilter.emoticon;
+                         filter.pendingUnreadCount = -1;
+                         for (int c = 0; c < 2; c++) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/NotificationCenter.java b/TMessagesProj/src/main/java/org/telegram/messenger/NotificationCenter.java
 index e3dfb4f0..06936b0f 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/NotificationCenter.java
@@ -16156,10 +16594,18 @@ index bb47049e..17af34cf 100644
              ConnectionsManager.setRegId(token, pushType, SharedConfig.pushStringStatus);
              if (token == null) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java b/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
-index bde6ecba..443a7b8e 100644
+index bde6ecba..2f0350f9 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
 +++ b/TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java
-@@ -319,7 +319,7 @@ public class UserConfig extends BaseController {
+@@ -269,6 +269,7 @@ public class UserConfig extends BaseController {
+     public void setCurrentUser(TLRPC.User user) {
+         synchronized (sync) {
+             TLRPC.User oldUser = currentUser;
++            com.slidegram.premium.SlidePremium.dress(user);
+             currentUser = user;
+             clientUserId = user.id;
+             checkPremiumSelf(oldUser, user);
+@@ -319,7 +320,7 @@ public class UserConfig extends BaseController {
              botGuestRatingLoadTime = preferences.getInt("botGuestRatingLoadTime", 0);
              webappRatingLoadTime = preferences.getInt("webappRatingLoadTime", 0);
              loginTime = preferences.getInt("loginTime", currentAccount);
@@ -16168,7 +16614,15 @@ index bde6ecba..443a7b8e 100644
              showCallsTab = preferences.getBoolean("showCallsTab", false);
              showContactsTab = preferences.getBoolean("showContactsTab", true);
              suggestContacts = preferences.getBoolean("suggestContacts", true);
-@@ -492,7 +492,7 @@ public class UserConfig extends BaseController {
+@@ -381,6 +382,7 @@ public class UserConfig extends BaseController {
+                 }
+             }
+             if (currentUser != null) {
++                com.slidegram.premium.SlidePremium.dress(currentUser);
+                 checkPremiumSelf(null, currentUser);
+                 clientUserId = currentUser.id;
+             }
+@@ -492,7 +494,7 @@ public class UserConfig extends BaseController {
          webappRatingLoadTime = 0;
          draftsLoaded = false;
          contactsReimported = true;
@@ -16211,6 +16665,19 @@ index 55d2cdda..a26761f8 100644
                      }
                      if (BuildVars.LOGS_ENABLED) {
                          FileLog.d("java received " + resp + (error != null ? " error = " + error : "") + " messageId = 0x" + Long.toHexString(requestMsgId));
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBar.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBar.java
+index 6bf1e6f3..ab40c93e 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBar.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBar.java
+@@ -910,7 +910,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
+     }
+ 
+     private Drawable getVisibleTitleRightDrawable(Drawable rightDrawable) {
+-        if (rightDrawable == null || ExteraConfig.getHideActionBarStatus() || !UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
++        if (rightDrawable == null || ExteraConfig.getHideActionBarStatus() || !com.slidegram.premium.SlidePremium.isOn(UserConfig.selectedAccount)) {
+             return null;
+         }
+         if (rightDrawable instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable && ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) rightDrawable).isEmpty()) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
 index 1d14d4e1..642a37c2 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
@@ -16446,6 +16913,32 @@ index 9666f5a0..90f16195 100644
          }
          return 0;
      }
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/MentionsAdapter.java b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/MentionsAdapter.java
+index be4f9913..42b80dec 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/MentionsAdapter.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/MentionsAdapter.java
+@@ -1694,7 +1694,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
+                 searchResultCommandsUsers = null;
+                 notifyDataSetChanged();
+                 delegate.needChangePanelVisibility(searchResultSuggestions != null && !searchResultSuggestions.isEmpty());
+-            }, SharedConfig.suggestAnimatedEmoji && UserConfig.getInstance(currentAccount).isPremium());
++            }, SharedConfig.suggestAnimatedEmoji && com.slidegram.premium.SlidePremium.isOn(currentAccount));
+         } else if (foundType == 4) {
+             searchResultHashtags = null;
+             searchResultUsernames = null;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/StickersAdapter.java b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/StickersAdapter.java
+index 2fab380c..348d1336 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/StickersAdapter.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/StickersAdapter.java
+@@ -102,7 +102,7 @@ public class StickersAdapter extends RecyclerListView.SelectionAdapter implement
+                 notifyDataSetChanged();
+                 delegate.needChangePanelVisibility(visible = !param.isEmpty());
+             }
+-        }, SharedConfig.suggestAnimatedEmoji && UserConfig.getInstance(currentAccount).isPremium());
++        }, SharedConfig.suggestAnimatedEmoji && com.slidegram.premium.SlidePremium.isOn(currentAccount));
+         if (keywordResults == null || keywordResults.isEmpty()) {
+             AndroidUtilities.runOnUIThread(searchRunnable, 1000);
+         } else {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
 index 40e64228..e6e65169 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
@@ -16689,6 +17182,54 @@ index 7c016b5d..964ff23d 100644
                          intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } catch (Exception ignore) {
                          intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f));
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/DialogCellTags.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/DialogCellTags.java
+index d95ed149..c6c95ccb 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/DialogCellTags.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/DialogCellTags.java
+@@ -107,7 +107,7 @@ public class DialogCellTags {
+         final AccountInstance account = AccountInstance.getInstance(currentAccount);
+         final MessagesController controller = MessagesController.getInstance(currentAccount);
+ 
+-        if (!(controller.folderTags && account.getUserConfig().isPremium())) {
++        if (!(controller.folderTags && com.slidegram.premium.SlidePremium.isOn(currentAccount))) {
+             final boolean wasEmpty = tags.isEmpty();
+             tags.clear();
+             return !wasEmpty;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiPacksAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiPacksAlert.java
+index f1e0e533..bc97d3d4 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiPacksAlert.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiPacksAlert.java
+@@ -161,7 +161,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
+ 
+         @Override
+         public Boolean canSetAsStatus(TLRPC.Document document) {
+-            if (!UserConfig.getInstance(UserConfig.selectedAccount).isPremium() || !MessageObject.isAnimatedEmoji(document)) {
++            if (!com.slidegram.premium.SlidePremium.isOn(UserConfig.selectedAccount) || !MessageObject.isAnimatedEmoji(document)) {
+                 return null;
+             }
+             TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
+index b0adc28f..974d325c 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
+@@ -705,7 +705,7 @@ public class EmojiView extends FrameLayout implements
+ 
+         @Override
+         public Boolean canSetAsStatus(TLRPC.Document document) {
+-            if (!UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
++            if (!com.slidegram.premium.SlidePremium.isOn(UserConfig.selectedAccount)) {
+                 return null;
+             }
+             TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+@@ -8773,7 +8773,7 @@ public class EmojiView extends FrameLayout implements
+                                         }, null, SharedConfig.suggestAnimatedEmoji || UserConfig.getInstance(currentAccount).isPremium() || allowEmojisForNonPremium, false, true, 25);
+                                 },
+                                 next -> {
+-                                    if (SharedConfig.suggestAnimatedEmoji || UserConfig.getInstance(currentAccount).isPremium()) {
++                                    if (SharedConfig.suggestAnimatedEmoji || com.slidegram.premium.SlidePremium.isOn(currentAccount)) {
+                                         final String q = translitSafe((query + "").toLowerCase());
+                                         final ArrayList<TLRPC.TL_messages_stickerSet> sets = MediaDataController.getInstance(currentAccount).getStickerSets(MediaDataController.TYPE_EMOJIPACKS);
+ 
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ImageUpdater.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ImageUpdater.java
 index 9d164699..f1895cf3 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ImageUpdater.java
@@ -16731,6 +17272,89 @@ index 489a06af..a0b1e52d 100644
                  } else if (drawable instanceof ColorDrawable) {
                      if (bottomClip != 0) {
                          canvas.save();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/StatusBadgeComponent.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/StatusBadgeComponent.java
+index f43653ef..995cf97a 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/StatusBadgeComponent.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/StatusBadgeComponent.java
+@@ -5,6 +5,7 @@ import android.view.View;
+ 
+ import com.exteragram.messenger.badges.BadgesController;
+ 
++import org.telegram.messenger.UserConfig;
+ import org.telegram.messenger.AndroidUtilities;
+ import org.telegram.messenger.DialogObject;
+ import org.telegram.tgnet.TLObject;
+@@ -51,7 +52,7 @@ public class StatusBadgeComponent {
+         } else if (badge != null) {
+             statusDrawable.set(badge.getDocumentId(), animated);
+             statusDrawable.setColor(colorFilter);
+-        } else if (user != null && user.premium) {
++        } else if (com.slidegram.premium.SlidePremium.hasStar(UserConfig.selectedAccount, user)) {
+             statusDrawable.set(PremiumGradient.getInstance().premiumStarDrawableMini, animated);
+             statusDrawable.setColor(colorFilter);
+         } else {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/SuggestEmojiView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/SuggestEmojiView.java
+index e4c5484d..943debcb 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SuggestEmojiView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/SuggestEmojiView.java
+@@ -98,7 +98,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
+                     BaseFragment fragment = enterView.getParentFragment();
+                     if (fragment instanceof ChatActivity) {
+                         ChatActivity chatActivity = (ChatActivity) fragment;
+-                        return chatActivity.canSendMessage() && (UserConfig.getInstance(UserConfig.selectedAccount).isPremium() || chatActivity.getCurrentUser() != null && UserObject.isUserSelf(chatActivity.getCurrentUser()));
++                        return chatActivity.canSendMessage() && (com.slidegram.premium.SlidePremium.isOn(UserConfig.selectedAccount) || chatActivity.getCurrentUser() != null && UserObject.isUserSelf(chatActivity.getCurrentUser()));
+                     }
+                     return false;
+                 }
+@@ -121,7 +121,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
+                     if (isCopyForbidden) {
+                         return false;
+                     }
+-                    return UserConfig.getInstance(UserConfig.selectedAccount).isPremium();
++                    return com.slidegram.premium.SlidePremium.isOn(UserConfig.selectedAccount);
+                 }
+ 
+                 @Override
+@@ -138,7 +138,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
+                     if (isSetAsStatusForbidden) {
+                         return null;
+                     }
+-                    if (!UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
++                    if (!com.slidegram.premium.SlidePremium.isOn(UserConfig.selectedAccount)) {
+                         return null;
+                     }
+                     TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+@@ -495,7 +495,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
+         }
+         CharSequence text = enterView.getFieldText();
+         Emoji.EmojiSpan[] emojiSpans = (text instanceof Spanned) ? ((Spanned) text).getSpans(Math.max(0, selectionEnd - 24), selectionEnd, Emoji.EmojiSpan.class) : null;
+-        if (emojiSpans != null && emojiSpans.length > 0 && SharedConfig.suggestAnimatedEmoji && UserConfig.getInstance(currentAccount).isPremium()) {
++        if (emojiSpans != null && emojiSpans.length > 0 && SharedConfig.suggestAnimatedEmoji && com.slidegram.premium.SlidePremium.isOn(currentAccount)) {
+             Emoji.EmojiSpan lastEmoji = emojiSpans[emojiSpans.length - 1];
+             if (lastEmoji != null) {
+                 int emojiStart = ((Spanned) text).getSpanStart(lastEmoji);
+@@ -627,7 +627,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
+                         clear = true;
+                         forceClose();
+                     }
+-                }, SharedConfig.suggestAnimatedEmoji && UserConfig.getInstance(currentAccount).isPremium());
++                }, SharedConfig.suggestAnimatedEmoji && com.slidegram.premium.SlidePremium.isOn(currentAccount));
+ //            };
+ //            Runnable serverSearch = () -> {
+ //                if (ConnectionsManager.getInstance(currentAccount).getConnectionState() != ConnectionsManager.ConnectionStateConnected) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/TranslateAlert3.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/TranslateAlert3.java
+index 1ea5fe44..68c39d1b 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/TranslateAlert3.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/TranslateAlert3.java
+@@ -116,7 +116,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
+                     AndroidUtilities.addToClipboard(translated);
+                 }
+             } else if (item.id == 2) {
+-                if (!UserConfig.getInstance(currentAccount).isPremium()) {
++                if (!com.slidegram.premium.SlidePremium.isOn(currentAccount)) {
+                     final BaseFragment fragment = LaunchActivity.getSafeLastFragment();
+                     if (fragment == null) return;
+                     new PremiumFeatureBottomSheet(getContext(), PremiumPreviewFragment.PREMIUM_FEATURE_TRANSLATIONS, true, resourcesProvider)
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/WallpaperUpdater.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/WallpaperUpdater.java
 index e35cb5b5..891b24cd 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/WallpaperUpdater.java
@@ -16745,7 +17369,7 @@ index e35cb5b5..891b24cd 100644
                                  takePictureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                              } else {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
-index 6bcf21aa..bac647b7 100644
+index 6bcf21aa..aa417e6f 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 @@ -2500,7 +2500,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
@@ -16778,6 +17402,40 @@ index 6bcf21aa..bac647b7 100644
                  if (view instanceof DialogCell && ((DialogCell) view).isBlocked()) {
                      showPremiumBlockedToast(view, ((DialogCell) view).getDialogId());
                      return;
+@@ -6015,21 +6022,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+     }
+ 
+     public boolean isPremiumRestoreHintVisible() {
+-        if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && folderId == 0 && communityId == 0) {
++        if (!com.slidegram.premium.SlidePremium.isLocal(currentAccount) && !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && folderId == 0 && communityId == 0) {
+             return MessagesController.getInstance(currentAccount).pendingSuggestions.contains("PREMIUM_RESTORE") && !getUserConfig().isPremium() && MediaDataController.getInstance(currentAccount).getPremiumHintAnnualDiscount(false) != null;
+         }
+         return false;
+     }
+ 
+     public boolean isPremiumChristmasHintVisible() {
+-        if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && folderId == 0 && communityId == 0) {
++        if (!com.slidegram.premium.SlidePremium.isLocal(currentAccount) && !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && folderId == 0 && communityId == 0) {
+             return MessagesController.getInstance(currentAccount).pendingSuggestions.contains("PREMIUM_CHRISTMAS");
+         }
+         return false;
+     }
+ 
+     public boolean isPremiumHintVisible() {
+-        if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && folderId == 0 && communityId == 0) {
++        if (!com.slidegram.premium.SlidePremium.isLocal(currentAccount) && !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && folderId == 0 && communityId == 0) {
+             if (MessagesController.getInstance(currentAccount).pendingSuggestions.contains("PREMIUM_UPGRADE") && getUserConfig().isPremium() || MessagesController.getInstance(currentAccount).pendingSuggestions.contains("PREMIUM_ANNUAL") && !getUserConfig().isPremium()) {
+                 if (UserConfig.getInstance(currentAccount).isPremium() ? !BuildVars.useInvoiceBilling() && MediaDataController.getInstance(currentAccount).getPremiumHintAnnualDiscount(true) != null : MediaDataController.getInstance(currentAccount).getPremiumHintAnnualDiscount(false) != null) {
+                     isPremiumHintUpgrade = MessagesController.getInstance(currentAccount).pendingSuggestions.contains("PREMIUM_UPGRADE");
+@@ -6931,7 +6938,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                 break;
+             }
+         }
+-        boolean visible = !getUserConfig().isPremium() && !getMessagesController().premiumFeaturesBlocked() && visibleByDownload && visibleByPosition;
++        boolean visible = !com.slidegram.premium.SlidePremium.isOn(currentAccount) && !getMessagesController().premiumFeaturesBlocked() && visibleByDownload && visibleByPosition;
+         animatorSpeedButtonVisible.setValue(visible, true);
+     }
+ 
 @@ -7333,6 +7340,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
          mainTabsHiddenByScroll = false;
          hideOnScrollTracker.reset();
@@ -16793,7 +17451,17 @@ index 6bcf21aa..bac647b7 100644
          if (dialogStoriesCell != null) {
              dialogStoriesCell.onResume();
          }
-@@ -8653,7 +8668,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -7398,6 +7413,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                         return;
+                     }
+                     afterSignup = false;
++                    if (com.slidegram.space.SlideSpace.hidden) {
++                        return; // the first side has asked already, and here it would interrupt every entrance
++                    }
+                     if (hasNotNotificationsPermission || hasNotContactsPermission || hasNotStoragePermission) {
+                         askingForPermissions = true;
+                         if (hasNotNotificationsPermission && NotificationPermissionDialog.shouldAsk(activity)) {
+@@ -8653,7 +8671,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
      }
  
      private boolean onItemLongClick(RecyclerListView listView, View view, int position, float x, float y, int dialogsType, RecyclerListView.Adapter adapter) {
@@ -16802,6 +17470,132 @@ index 6bcf21aa..bac647b7 100644
              return false;
          }
          if (adapter.getItemViewType(position) == DialogsAdapter.VIEW_TYPE_FORWARD_TO_STORIES_CELL) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/FilterCreateActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/FilterCreateActivity.java
+index f5ca3970..7f49ffc5 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/FilterCreateActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/FilterCreateActivity.java
+@@ -371,7 +371,7 @@ public class FilterCreateActivity extends BaseFragment {
+             items.add(ItemInner.asShadow(LocaleController.getString(R.string.FilterExcludeInfo)));
+         }
+ 
+-        if (getMessagesController().folderTags || !getUserConfig().isPremium()) {
++        if (getMessagesController().folderTags || !com.slidegram.premium.SlidePremium.isOn(currentAccount)) {
+             items.add(new ItemInner(VIEW_TYPE_HEADER_COLOR_PREVIEW, false));
+             items.add(new ItemInner(VIEW_TYPE_COLOR, false));
+             items.add(ItemInner.asShadow(LocaleController.getString(R.string.FolderTagColorInfo)));
+@@ -1084,6 +1084,9 @@ public class FilterCreateActivity extends BaseFragment {
+         filter.name = newFilterName;
+         filter.emoticon = newFilterEmoticon;
+         filter.entities = newFilterNameEntities;
++        if (creatingNew || filter.color != newFilterColor) {
++            com.slidegram.premium.SlidePremium.keepFolderColor(fragment.getCurrentAccount(), filter.id, newFilterColor);
++        }
+         filter.color = newFilterColor;
+         filter.neverShow = newNeverShow;
+         filter.alwaysShow = newAlwaysShow;
+@@ -1697,22 +1700,22 @@ public class FilterCreateActivity extends BaseFragment {
+                 case VIEW_TYPE_HEADER_COLOR_PREVIEW: {
+                     folderTagsHeader = (HeaderCellColorPreview) holder.itemView;
+                     folderTagsHeader.setPreviewText(AnimatedEmojiSpan.cloneSpans(newFilterName, -1, folderTagsHeader.getPreviewTextPaint().getFontMetricsInt(), .5f), false);
+-                    folderTagsHeader.setPreviewColor(!getUserConfig().isPremium() ? -1 : newFilterColor, false);
++                    folderTagsHeader.setPreviewColor(!com.slidegram.premium.SlidePremium.isOn(currentAccount) ? -1 : newFilterColor, false);
+                     folderTagsHeader.setText(LocaleController.getString(R.string.FolderTagColor));
+                     break;
+                 }
+                 case VIEW_TYPE_COLOR: {
+                     PeerColorActivity.PeerColorGrid cell = (PeerColorActivity.PeerColorGrid) holder.itemView;
+-                    cell.setCloseAsLock(!getUserConfig().isPremium());
+-                    cell.setSelected(!getUserConfig().isPremium() ? -1 : newFilterColor, false);
++                    cell.setCloseAsLock(!com.slidegram.premium.SlidePremium.isOn(currentAccount));
++                    cell.setSelected(!com.slidegram.premium.SlidePremium.isOn(currentAccount) ? -1 : newFilterColor, false);
+                     cell.setOnColorClick(color -> {
+-                        if (!getUserConfig().isPremium()) {
++                        if (!com.slidegram.premium.SlidePremium.isOn(currentAccount)) {
+                             showDialog(new PremiumFeatureBottomSheet(FilterCreateActivity.this, PremiumPreviewFragment.PREMIUM_FEATURE_FOLDER_TAGS, true));
+                             return;
+                         }
+                         cell.setSelected(newFilterColor = color, true);
+                         if (folderTagsHeader != null) {
+-                            folderTagsHeader.setPreviewColor(!getUserConfig().isPremium() ? -1 : newFilterColor, true);
++                            folderTagsHeader.setPreviewColor(!com.slidegram.premium.SlidePremium.isOn(currentAccount) ? -1 : newFilterColor, true);
+                         }
+                         checkDoneButton(true);
+                     });
+@@ -2842,7 +2845,7 @@ public class FilterCreateActivity extends BaseFragment {
+             noTag = new TextView(getContext());
+             noTag.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+             ThemeBind.textColor(noTag, Theme.key_windowBackgroundWhiteGrayText2, FilterCreateActivity.this.getResourceProvider());
+-            noTag.setText(LocaleController.getString(getUserConfig().isPremium() ? R.string.FolderTagNoColor : R.string.FolderTagNoColorPremium));
++            noTag.setText(LocaleController.getString(com.slidegram.premium.SlidePremium.isOn(currentAccount) ? R.string.FolderTagNoColor : R.string.FolderTagNoColorPremium));
+             noTag.setGravity(Gravity.RIGHT);
+             addView(noTag, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, padding, 16.66f, padding, bottomMargin));
+             noTag.setAlpha(0f);
+@@ -2869,7 +2872,7 @@ public class FilterCreateActivity extends BaseFragment {
+ 
+         private boolean noTagShown;
+         public void setPreviewColor(int colorId, boolean animated) {
+-            noTag.setText(LocaleController.getString(getUserConfig().isPremium() ? R.string.FolderTagNoColor : R.string.FolderTagNoColorPremium));
++            noTag.setText(LocaleController.getString(com.slidegram.premium.SlidePremium.isOn(currentAccount) ? R.string.FolderTagNoColor : R.string.FolderTagNoColorPremium));
+ 
+             final boolean noTag = colorId < 0;
+             currentColor = noTag ? 0 : FilterCreateActivity.this.getThemedColor(Theme.keys_avatar_nameInMessage[colorId % Theme.keys_avatar_nameInMessage.length]);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/FiltersSetupActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/FiltersSetupActivity.java
+index 1a139cd6..c105af3f 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/FiltersSetupActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/FiltersSetupActivity.java
+@@ -697,7 +697,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
+         folderTagsPosition = items.size();
+         showTagsRow = items.size();
+         items.add(ItemInner.asCheck(LocaleController.getString(R.string.FolderShowTags)));
+-        items.add(ItemInner.asShadow(!getUserConfig().isPremium() ? AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.FolderShowTagsInfoPremium), Theme.key_windowBackgroundWhiteBlueHeader, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD, () -> {
++        items.add(ItemInner.asShadow(!com.slidegram.premium.SlidePremium.isOn(currentAccount) ? AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.FolderShowTagsInfoPremium), Theme.key_windowBackgroundWhiteBlueHeader, AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD, () -> {
+             presentFragment(new PremiumPreviewFragment("settings"));
+         }) : LocaleController.getString(R.string.FolderShowTagsInfo)));
+ 
+@@ -807,6 +807,12 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
+                 return;
+             }
+             if (item.viewType == VIEW_TYPE_CHECK) {
++                if (com.slidegram.premium.SlidePremium.isLocal(currentAccount)) {
++                    com.slidegram.premium.SlidePremium.showTags(currentAccount, !getMessagesController().folderTags);
++                    ((TextCheckCell) view).setChecked(getMessagesController().folderTags);
++                    adapter.notifyItemRangeChanged(filtersSectionStart, filtersSectionEnd - filtersSectionStart);
++                    return;
++                }
+                 if (!getUserConfig().isPremium()) {
+                     showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_FOLDER_TAGS, true));
+                     return;
+@@ -1211,7 +1217,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
+                 case VIEW_TYPE_CHECK: {
+                     TextCheckCell cell = (TextCheckCell) holder.itemView;
+                     cell.setTextAndCheck(item.text, getMessagesController().folderTags, divider);
+-                    cell.setCheckBoxIcon(!getUserConfig().isPremium() ? R.drawable.permission_locked : 0);
++                    cell.setCheckBoxIcon(!com.slidegram.premium.SlidePremium.isOn(currentAccount) ? R.drawable.permission_locked : 0);
+                     break;
+                 }
+                 case VIEW_TYPE_FILTER_SUGGESTION: {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LanguageSelectActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LanguageSelectActivity.java
+index facd795a..b89cc551 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LanguageSelectActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LanguageSelectActivity.java
+@@ -228,7 +228,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
+                         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateSearchSettings);
+                     } else if (position == autoTranslationPosition) {
+                         boolean value = !getChatValue();
+-                        if (value && !getUserConfig().isPremium()) {
++                        if (value && !com.slidegram.premium.SlidePremium.isOn(currentAccount)) {
+                             showDialog(new PremiumFeatureBottomSheet(LanguageSelectActivity.this, PremiumPreviewFragment.PREMIUM_FEATURE_TRANSLATIONS, false));
+                             return;
+                         }
+@@ -774,7 +774,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
+                         cell.setCheckBoxIcon(0);
+                     } else if (position == autoTranslationPosition) {
+                         cell.setTextAndCheck(LocaleController.getString(R.string.ShowTranslateChatButton), getChatValue(), getContextValue() || getChatValue());
+-                        cell.setCheckBoxIcon(!getUserConfig().isPremium() ? R.drawable.permission_locked : 0);
++                        cell.setCheckBoxIcon(!com.slidegram.premium.SlidePremium.isOn(currentAccount) ? R.drawable.permission_locked : 0);
+                     }
+                     break;
+                 }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
 index 7a1aa408..a89bf3a0 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
@@ -16878,7 +17672,7 @@ index 1a1cc531..ce6ada09 100644
              } else {
                  final AlertDialog progressDialog = new AlertDialog(parentActivity, AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
-index 464eb899..0aa9d2ac 100644
+index 464eb899..aa4e28b4 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
 @@ -13991,7 +13991,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
@@ -16890,11 +17684,65 @@ index 464eb899..0aa9d2ac 100644
                          } else {
                              uri = Uri.fromFile(zipFile);
                          }
+@@ -14490,7 +14490,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
+                         if (userInfo == null) return;
+                         TLRPC.TL_textWithEntities note = userInfo.note;
+                         CharSequence text;
+-                        if (!UserConfig.getInstance(currentAccount).isPremium()) {
++                        if (!com.slidegram.premium.SlidePremium.isOn(currentAccount)) {
+                             text = MessageObject.formatTextWithEntities(MessageObject.removeLinks(note));
+                         } else {
+                             text = MessageObject.formatTextWithEntities(note);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java b/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java
+index 8fea0ac5..8620a1b5 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/SelectAnimatedEmojiDialog.java
+@@ -163,6 +163,11 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
+     public final static int TYPE_STICKER_SET_EMOJI = 13;
+     public final static int TYPE_EFFECTS = 14;
+     public final static int TYPE_AI_STYLE_ICON = 15;
++    /** Slidegram: of all that is picked here only the own status can stay on the phone, so only it follows the local switch. */
++    private boolean canPickPremium() {
++        return UserConfig.getInstance(currentAccount).isPremium() || (type == TYPE_EMOJI_STATUS || type == TYPE_EMOJI_STATUS_TOP) && com.slidegram.premium.SlidePremium.isOn(currentAccount);
++    }
++
+     public boolean isBottom() {
+         return type == TYPE_SET_REPLY_ICON || type == TYPE_EMOJI_STATUS_CHANNEL_TOP || type == TYPE_EMOJI_STATUS_TOP || type == TYPE_AI_STYLE_ICON;
+     }
+@@ -2675,7 +2680,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
+                     }
+                     boolean lock = false;
+                     if (type != TYPE_SET_REPLY_ICON && type != TYPE_SET_REPLY_ICON_BOTTOM && type != TYPE_CHAT_REACTIONS) {
+-                        lock = !pack.free && !UserConfig.getInstance(currentAccount).isPremium();
++                        lock = !pack.free && !canPickPremium();
+                     }
+                     header.setText(pack.set.title, lock);
+                 } else {
+@@ -2791,8 +2796,8 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
+                 if (packIndex >= 0 && packIndex < packs.size()) {
+                     EmojiView.EmojiPack pack = packs.get(packIndex);
+                     if (pack != null) {
+-                        button.set(pack.set.title, !pack.free && !UserConfig.getInstance(currentAccount).isPremium(), pack.installed, e -> {
+-                            if (!pack.free && !UserConfig.getInstance(currentAccount).isPremium()) {
++                        button.set(pack.set.title, !pack.free && !canPickPremium(), pack.installed, e -> {
++                            if (!pack.free && !canPickPremium()) {
+                                 BaseFragment fragment = LaunchActivity.getLastFragment();
+                                 if (fragment != null) {
+                                     fragment.showDialog(new PremiumFeatureBottomSheet(baseFragment, getContext(), currentAccount, PremiumPreviewFragment.PREMIUM_FEATURE_ANIMATED_EMOJI, false));
+@@ -3731,7 +3736,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
+             frozenEmojiPacks = new ArrayList<>(mediaDataController.getStickerSets(showStickers ? MediaDataController.TYPE_IMAGE : MediaDataController.TYPE_EMOJIPACKS));
+         }
+         ArrayList<TLRPC.TL_messages_stickerSet> installedEmojipacks = frozenEmojiPacks;
+-        ArrayList<TLRPC.StickerSetCovered> featuredEmojiPacks = UserConfig.getInstance(UserConfig.selectedAccount).isPremium() || type == TYPE_AVATAR_CONSTRUCTOR ? new ArrayList<>(mediaDataController.getFeaturedEmojiSets()) : null;
++        ArrayList<TLRPC.StickerSetCovered> featuredEmojiPacks = canPickPremium() || type == TYPE_AVATAR_CONSTRUCTOR ? new ArrayList<>(mediaDataController.getFeaturedEmojiSets()) : null;
+ 
+         ArrayList<Long> prevRowHashCodes = new ArrayList<>(rowHashCodes);
+         totalCount = 0;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-index 8cc29bd8..e417a5ba 100644
+index 8cc29bd8..3bada264 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-@@ -852,7 +852,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -852,7 +852,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              items.add(UItem.asShadow(null));
          }
  
@@ -16904,10 +17752,11 @@ index 8cc29bd8..e417a5ba 100644
 +        items.add(SettingCell.Factory.of(31, 0xFF39C6B0, 0xFF2790E0, R.drawable.settings_smooth, getString(R.string.SlideSmooth), getString(R.string.SlideSmoothSubtitle)));
 +        items.add(SettingCell.Factory.of(32, 0xFF8E8E96, 0xFF55555E, R.drawable.settings_ghost, getString(R.string.SlideGhost), getString(R.string.SlideGhostSubtitle)));
 +        items.add(SettingCell.Factory.of(33, 0xFFFFB03A, 0xFFF0713A, R.drawable.settings_clean, getString(R.string.SlideClean), getString(R.string.SlideCleanSubtitle)));
++        items.add(SettingCell.Factory.of(34, 0xFFB659FF, 0xFF617CFF, R.drawable.settings_premium, getString(R.string.SlidePremium), getString(R.string.SlidePremiumSubtitle)));
  
          items.add(UItem.asShadow(null));
  
-@@ -994,6 +998,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -994,6 +999,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              case -1:
                  presentSettingFragment(new MainPreferencesActivity());
                  break;
@@ -16916,6 +17765,9 @@ index 8cc29bd8..e417a5ba 100644
 +                break;
 +            case 33:
 +                presentSettingFragment(new com.slidegram.clean.SlideCleanActivity());
++                break;
++            case 34:
++                presentSettingFragment(new com.slidegram.premium.SlidePremiumActivity());
 +                break;
 +            case 31:
 +                presentSettingFragment(new com.slidegram.smooth.SlideSmoothActivity());
@@ -16926,6 +17778,41 @@ index 8cc29bd8..e417a5ba 100644
              case 1:
                  presentSettingFragment(new UserInfoActivity());
                  break;
+@@ -1281,7 +1301,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+             emojiStatusDrawable.setColor(Theme.getColor(Theme.key_profile_verifiedBackground, resourcesProvider));
+             if (emojiStatusId != null) {
+                 emojiStatusDrawable.set(emojiStatusId, false);
+-            } else if (user != null && user.premium) {
++            } else if (com.slidegram.premium.SlidePremium.hasStar(account, user)) {
+                 emojiStatusDrawable.set(getContext().getResources().getDrawable(R.drawable.msg_premium_liststar).mutate(), false);
+             } else {
+                 emojiStatusDrawable.set((Drawable) null, false);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stories/DialogStoriesCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Stories/DialogStoriesCell.java
+index 8017474a..74e02e34 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Stories/DialogStoriesCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Stories/DialogStoriesCell.java
+@@ -2304,7 +2304,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
+             return;
+         }
+         Long emojiStatusId = UserObject.getEmojiStatusDocumentId(user);
+-        final boolean hidden = ExteraConfig.getHideActionBarStatus() || !UserConfig.getInstance(currentAccount).isPremium();
++        final boolean hidden = ExteraConfig.getHideActionBarStatus() || !com.slidegram.premium.SlidePremium.isOn(currentAccount);
+         if (hidden) {
+             statusDrawable.set((Drawable) null, animated);
+             statusDrawable.setParticles(false, animated);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stories/PeerStoriesView.java b/TMessagesProj/src/main/java/org/telegram/ui/Stories/PeerStoriesView.java
+index 0ad5e277..fe509903 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Stories/PeerStoriesView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Stories/PeerStoriesView.java
+@@ -2471,7 +2471,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
+ 
+     private void createQualityItem(ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout) {
+         final boolean qualityFull = MessagesController.getInstance(currentAccount).storyQualityFull;
+-        if (UserConfig.getInstance(currentAccount).isPremium()) {
++        if (com.slidegram.premium.SlidePremium.isOn(currentAccount)) {
+             ActionBarMenuItem.addItem(popupLayout, qualityFull ? R.drawable.menu_quality_sd : R.drawable.menu_quality_hd, getString(qualityFull ? R.string.StoryQualityDecrease : R.string.StoryQualityIncrease), false, resourcesProvider).setOnClickListener(v -> {
+                 final boolean newQualityFull = !qualityFull;
+                 MessagesController.getInstance(currentAccount).setStoryQuality(newQualityFull);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
 index 239ecc46..9201cc48 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ThemeActivity.java
@@ -20140,7 +21027,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..d2a337a1 100644
+index 9107df3f..20aebb1b 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -20161,7 +21048,7 @@ index 9107df3f..d2a337a1 100644
      <string name="BottomNavigationBarMode">Нижняя панель навигации</string>
      <string name="BottomNavigationModeShow">Показывать</string>
      <string name="BottomNavigationModeHide">Скрывать</string>
-@@ -1414,4 +1416,193 @@
+@@ -1414,4 +1416,202 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -20251,6 +21138,15 @@ index 9107df3f..d2a337a1 100644
 +    <string name="SlideDeletedClearAsk">Удалить с этого телефона все сохранённые сообщения? Вернуть их не получится.</string>
 +    <string name="SlideDeletedInfo">Если кто-то удалит сообщение, у вас оно останется, с корзиной рядом со временем. Сохраняется только то, что успело прийти на этот телефон, и только здесь. Очистка локальной базы удалит и их.</string>
 +    <string name="SlideBasedOn">Slidegram — изменённая версия exteraGram, не связанная с его авторами. exteraGram: github.com/exteraSquad/exteraGram</string>
++    <string name="SlidePremium">Локальный Premium</string>
++    <string name="SlidePremiumSubtitle">Звезда, эмодзи, перевод чатов</string>
++    <string name="SlidePremiumSwitch">Локальный Premium</string>
++    <string name="SlidePremiumInfo">Открывает возможности Premium, с которыми телефон справляется сам. Видите их только вы: для Telegram и других людей аккаунт остаётся обычным.</string>
++    <string name="SlidePremiumInfoReal">У этого аккаунта настоящая подписка Premium, для него переключатель ничего не меняет.</string>
++    <string name="SlidePremiumMore">Что включить</string>
++    <string name="SlidePremiumTags">Метки папок в списке чатов</string>
++    <string name="SlidePremiumTranslate">Перевод чатов целиком</string>
++    <string name="SlidePremiumMoreInfo">Перевод: вверху чата на другом языке появится полоса с кнопкой. Цвет метки выбирается в настройках папки.\n\nСтатус: нажмите на звезду рядом со своим именем и выберите любой эмодзи.\n\nЭмодзи: в клавиатуре открыты все наборы. Пользователи Slidegram и exteraGram видят их как вы, остальные видят обычный эмодзи.\n\nФайлы больше 2 ГБ, скорость загрузки, расшифровку голосовых, лимиты, реакции и рекламу решает сервер, поэтому они не меняются.</string>
 +    <string name="SlideDoorPassword">Пароль</string>
 +    <string name="SlideDoorNew">Новый пароль</string>
 +    <string name="SlideDoorNewInfo">Он открывает вторую сторону: там свои аккаунты, чаты и файлы. Восстановить пароль нельзя, поэтому запомните его.</string>
@@ -20369,7 +21265,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..0e4bb974 100644
+index 3c57d0cd..fdf7f01d 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -20392,7 +21288,7 @@ index 3c57d0cd..0e4bb974 100644
      <string name="BottomNavigationBarMode">Bottom Navigation Bar</string>
      <string name="BottomNavigationModeShow">Show</string>
      <string name="BottomNavigationModeHide">Hide</string>
-@@ -1460,4 +1462,193 @@
+@@ -1460,4 +1462,202 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -20482,6 +21378,15 @@ index 3c57d0cd..0e4bb974 100644
 +    <string name="SlideDeletedClearAsk">Remove all kept messages from this phone? This cannot be undone.</string>
 +    <string name="SlideDeletedInfo">A message that someone deletes stays with you, with a bin next to its time. Only messages that reached this phone before the deletion are kept, and only here. Clearing the local database removes them.</string>
 +    <string name="SlideBasedOn">Slidegram is a modified version of exteraGram and is not affiliated with its authors. exteraGram: github.com/exteraSquad/exteraGram</string>
++    <string name="SlidePremium">Local Premium</string>
++    <string name="SlidePremiumSubtitle">Star, emoji, chat translation</string>
++    <string name="SlidePremiumSwitch">Local Premium</string>
++    <string name="SlidePremiumInfo">Opens the Premium features that the phone can do by itself. Only you see them: for Telegram and other people your account stays a regular one.</string>
++    <string name="SlidePremiumInfoReal">This account has a real Premium subscription, the switch changes nothing in it.</string>
++    <string name="SlidePremiumMore">What to turn on</string>
++    <string name="SlidePremiumTags">Folder tags in the chat list</string>
++    <string name="SlidePremiumTranslate">Translation of whole chats</string>
++    <string name="SlidePremiumMoreInfo">Translation: a bar with a button appears at the top of a chat in another language. Tag colours are chosen in the settings of a folder.\n\nStatus: tap the star next to your name and pick any emoji.\n\nEmoji: every pack opens in the keyboard. Users of Slidegram and exteraGram see them as you do, everyone else sees a regular emoji.\n\nThe server decides about files over 2 GB, download speed, voice-to-text, limits, reactions and ads, so those do not change.</string>
 +    <string name="SlideDoorPassword">Password</string>
 +    <string name="SlideDoorNew">New password</string>
 +    <string name="SlideDoorNewInfo">It opens the second side: its own accounts, chats and files. There is no way to recover the password, so remember it.</string>
