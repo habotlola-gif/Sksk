@@ -6357,19 +6357,21 @@ index 049de60d..64c94c33 100644
                  } catch (Exception ignore) {
                      intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(file));
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.kt
-index b418c2d3..130e669f 100644
+index b418c2d3..d9f12865 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.kt
 +++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/MainPreferencesActivity.kt
-@@ -26,6 +26,8 @@ import com.exteragram.messenger.preferences.components.HeaderSettingsCell
+@@ -26,6 +26,10 @@ import com.exteragram.messenger.preferences.components.HeaderSettingsCell
  import com.exteragram.messenger.useSystemIconShape
  import com.exteragram.messenger.utils.addIf
  import com.exteragram.messenger.utils.system.VibratorUtils
++import com.slidegram.space.SlideDarkActivity
 +import com.slidegram.space.SlideDoor
 +import com.slidegram.space.SlideSpace
++import com.slidegram.space.SlideVault
  import org.telegram.messenger.AndroidUtilities
  import org.telegram.messenger.BuildVars
  import org.telegram.messenger.LocaleController.formatPluralString
-@@ -36,6 +38,7 @@ import org.telegram.messenger.browser.Browser
+@@ -36,6 +40,7 @@ import org.telegram.messenger.browser.Browser
  import org.telegram.tgnet.TLRPC
  import org.telegram.ui.ActionBar.ActionBar
  import org.telegram.ui.Components.ItemOptions
@@ -6377,13 +6379,16 @@ index b418c2d3..130e669f 100644
  import org.telegram.ui.Components.UItem
  import org.telegram.ui.Components.UniversalAdapter
  import org.telegram.ui.LaunchActivity
-@@ -109,14 +112,27 @@ class MainPreferencesActivity : BasePreferencesActivity(), NotificationCenter.No
+@@ -109,14 +114,35 @@ class MainPreferencesActivity : BasePreferencesActivity(), NotificationCenter.No
          )
          items.add(uButton(PreferenceItem.CROWDIN, getString(R.string.Crowdin), R.drawable.msg_translate, "Crowdin", linkAlias = "crowdin"))
          items.add(uButton(PreferenceItem.SOURCE_CODE, getString(R.string.SourceCode), R.drawable.msg_delete, "GitHub", showDivider = false, linkAlias = "sourceCode"))
 -        items.add(UItem.asShadow())
 +        items.add(UItem.asShadow(getString(R.string.SlideBasedOn)))
 +        if (SlideSpace.hidden) {
++            val stays = SlideVault.stays(SlideSpace.real)
++            items.add(UItem.asCheck(SPACE_STAY, getString(R.string.SlideDoorStay)).setChecked(stays))
++            items.add(UItem.asShadow(getString(if (stays) R.string.SlideDoorStayOn else R.string.SlideDoorStayOff)))
 +            items.add(UItem.asButton(SPACE_PASSWORD, R.drawable.msg_permissions, getString(R.string.SlideDoorChange)))
 +            items.add(UItem.asButton(SPACE_WIPE, R.drawable.msg_delete, getString(R.string.SlideDoorWipe)).red())
 +            items.add(UItem.asShadow(getString(R.string.SlideDoorInfo)))
@@ -6393,6 +6398,11 @@ index b418c2d3..130e669f 100644
      override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
 +        if (item.id == SPACE_PASSWORD) {
 +            SlideDoor.newPassword(this) { BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, getString(R.string.SlideDoorChanged)).show() }
++            return
++        }
++        if (item.id == SPACE_STAY) {
++            toggleBooleanSettingAndRefresh(item) { SlideVault.setStays(SlideSpace.real, it) }
++            (parentActivity as? SlideDarkActivity)?.updateStay()
 +            return
 +        }
 +        if (item.id == SPACE_WIPE) {
@@ -6407,12 +6417,13 @@ index b418c2d3..130e669f 100644
              PreferenceItem.GENERAL_CATEGORY -> presentFragment(GeneralPreferencesActivity())
              PreferenceItem.APPEARANCE_CATEGORY -> presentFragment(AppearancePreferencesActivity())
              PreferenceItem.CHATS_CATEGORY -> presentFragment(ChatsPreferencesActivity())
-@@ -220,6 +236,8 @@ class MainPreferencesActivity : BasePreferencesActivity(), NotificationCenter.No
+@@ -220,6 +246,9 @@ class MainPreferencesActivity : BasePreferencesActivity(), NotificationCenter.No
          topInset + ActionBar.getCurrentActionBarHeight() - AndroidUtilities.dp(20f)
  
      private companion object {
 +        const val SPACE_PASSWORD = 901
 +        const val SPACE_WIPE = 902
++        const val SPACE_STAY = 903
          const val CHANNEL_USERNAME = "exteraGram"
          const val FORUM_USERNAME = "exteraForum"
          const val COMMUNITY_SOURCE_USERNAME = "exteraDevLog"
@@ -8441,10 +8452,10 @@ index 00000000..387117aa
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideDarkActivity.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideDarkActivity.kt
 new file mode 100644
-index 00000000..bb5c5e8d
+index 00000000..f43ffacd
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideDarkActivity.kt
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,250 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -8475,7 +8486,7 @@ index 00000000..bb5c5e8d
 +
 +/**
 + * The app itself, shown from the second side. A dark screen or a minute or two out of sight close it; when it is only
-+ * put aside, it hides behind [SlideCover].
++ * put aside, it hides behind [SlideCover]. None of that when the user has chosen to stay here.
 + */
 +class SlideDarkActivity : LaunchActivity() {
 +
@@ -8484,12 +8495,15 @@ index 00000000..bb5c5e8d
 +    private var cover: SlideCover? = null
 +    private var stopped = false
 +    private var asking = false
++    private val stays get() = SlideVault.stays(SlideSpace.real)
 +
 +    /** We opened something ourselves: a picker, the camera, a browser. */
 +    private var away = false
 +
 +    private val screen = object : BroadcastReceiver() {
-+        override fun onReceive(context: Context?, intent: Intent?) = lock.run()
++        override fun onReceive(context: Context?, intent: Intent?) {
++            if (!stays) lock.run()
++        }
 +    }
 +
 +    /** The "update" is over: on to the first side. */
@@ -8512,15 +8526,23 @@ index 00000000..bb5c5e8d
 +        alive++
 +        super.onCreate(savedInstanceState)
 +        registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF))
-+        if (savedInstanceState == null) {
++        updateStay()
++        if (savedInstanceState == null && intent.getBooleanExtra(SlideDoor.EXTRA_BACK, false)) {
++            SlideFlood.attach(this, 0f, 0f, Color.BLACK).lift()
++        } else if (savedInstanceState == null) {
 +            val metrics = resources.displayMetrics
 +            val x = intent.getFloatExtra(SlideDoor.EXTRA_X, metrics.widthPixels / 2f)
 +            val y = intent.getFloatExtra(SlideDoor.EXTRA_Y, metrics.heightPixels / 4f)
 +            SlideFlood.attach(this, x, y, Color.BLACK).reveal()
-+        } else {
++        } else if (!stays) {
 +            // brought back by the system: nobody has entered a password for this one
 +            lock.run()
 +        }
++    }
++
++    /** Without the cover, the list of recent apps has to show nothing at all. */
++    fun updateStay() {
++        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!stays)
 +    }
 +
 +    /** Back through the ink. */
@@ -8540,7 +8562,7 @@ index 00000000..bb5c5e8d
 +        if (hasFocus) {
 +            away = false
 +            if (!stopped && !asking) uncover()
-+        } else if (!away && !isFinishing) {
++        } else if (!away && !isFinishing && !stays) {
 +            window.decorView.post { if (!hasWindowFocus() && !ownWindowOpen()) cover() }
 +        }
 +    }
@@ -8585,7 +8607,7 @@ index 00000000..bb5c5e8d
 +
 +    override fun onPause() {
 +        super.onPause()
-+        if (away || isFinishing) return
++        if (away || isFinishing || stays) return
 +        cover()
 +        if (!asking) ownWindows().let { open ->
 +            open.forEach { it.visibility = View.INVISIBLE }
@@ -8610,6 +8632,7 @@ index 00000000..bb5c5e8d
 +    override fun onStop() {
 +        super.onStop()
 +        if (isFinishing || isChangingConfigurations || Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode) return
++        if (stays) return
 +        stopped = !away
 +        handler.removeCallbacks(updated)
 +        if (asking) {
@@ -8685,10 +8708,10 @@ index 00000000..bb5c5e8d
 +class SlideVaultProvider : FileProvider()
 diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideDoor.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideDoor.kt
 new file mode 100644
-index 00000000..dc5ff178
+index 00000000..d0aa7703
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideDoor.kt
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,313 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -8732,6 +8755,9 @@ index 00000000..dc5ff178
 +    private const val REQUEST = 48213
 +    const val EXTRA_X = "x"
 +    const val EXTRA_Y = "y"
++
++    /** Back to where the user was: no password, no ink. */
++    const val EXTRA_BACK = "b"
 +
 +    private var taps = 0
 +    private var lastTap = 0L
@@ -8889,6 +8915,10 @@ index 00000000..dc5ff178
 +
 +    private var entering = false
 +
++    /** The second side was closed over our head, and it was meant to stay. */
++    private var returning = false
++    private var iconTime = 0L
++
 +    /** The second side starts while the password is being typed, so there is nothing to wait for afterwards. */
 +    private fun warmUp(activity: Activity) {
 +        if (warm != null) return
@@ -8920,13 +8950,34 @@ index 00000000..dc5ff178
 +        flood = SlideFlood.attach(activity, x, y, Color.BLACK).also {
 +            it.cover {
 +                entering = false
-+                val intent = Intent(activity, SlideDarkActivity::class.java).putExtra(EXTRA_X, x).putExtra(EXTRA_Y, y)
-+                @Suppress("DEPRECATION")
-+                activity.startActivityForResult(intent, REQUEST, ActivityOptions.makeCustomAnimation(activity, 0, 0).toBundle())
++                start(activity, Intent().putExtra(EXTRA_X, x).putExtra(EXTRA_Y, y))
 +                // from here on the screen itself keeps the process; a bound service would bring it back after closing
 +                val used = warm
 +                AndroidUtilities.runOnUIThread({ if (warm === used) coolDown(activity) }, 6000)
 +            }
++        }
++    }
++
++    @Suppress("DEPRECATION")
++    private fun start(activity: Activity, intent: Intent) =
++        activity.startActivityForResult(intent.setClass(activity, SlideDarkActivity::class.java), REQUEST, ActivityOptions.makeCustomAnimation(activity, 0, 0).toBundle())
++
++    /**
++     * The icon in the launcher always leads to the bottom of the app, and the system closes whatever lies above it,
++     * the second side included. Links and notifications do the same, but those are meant for the first side.
++     */
++    @JvmStatic
++    fun onNewIntent(intent: Intent?) {
++        iconTime = if (intent?.action == Intent.ACTION_MAIN) SystemClock.uptimeMillis() else 0L
++    }
++
++    private fun comeBack(activity: Activity) {
++        entering = true
++        val shown = flood ?: SlideFlood.attach(activity, 0f, 0f, Color.BLACK).also { flood = it }
++        shown.fill()
++        AndroidUtilities.runOnUIThread {
++            entering = false
++            start(activity, Intent().putExtra(EXTRA_BACK, true))
 +        }
 +    }
 +
@@ -8936,6 +8987,11 @@ index 00000000..dc5ff178
 +        if (request != REQUEST) return false
 +        coolDown(activity)
 +        Utilities.globalQueue.postRunnable({ SlideVault.finishWipe(SlideSpace.real) }, 4000)
++        if (result != Activity.RESULT_OK && SlideVault.stays(SlideSpace.real)) {
++            // the intent that caused this is only known by the time of onResume
++            returning = true
++            return true
++        }
 +        val shown = flood ?: return true
 +        flood = null
 +        if (result == Activity.RESULT_OK) {
@@ -8950,7 +9006,16 @@ index 00000000..dc5ff178
 +    @JvmStatic
 +    fun onResume(activity: Activity) {
 +        // the second side is gone without an answer, e.g. closed by the system
-+        if (flood != null && !entering) onActivityResult(activity, REQUEST, Activity.RESULT_CANCELED)
++        if (flood != null && !entering && !returning) onActivityResult(activity, REQUEST, Activity.RESULT_CANCELED)
++        if (!returning) return
++        returning = false
++        if (iconTime > 0 && SystemClock.uptimeMillis() - iconTime < 3000) {
++            comeBack(activity)
++        } else {
++            flood?.remove()
++            flood = null
++        }
++        iconTime = 0
 +    }
 +
 +    /** Links back into the app have to stay on this side. */
@@ -8962,10 +9027,10 @@ index 00000000..dc5ff178
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideFlood.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideFlood.kt
 new file mode 100644
-index 00000000..9d8a08dc
+index 00000000..662abf2b
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideFlood.kt
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,199 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -9041,6 +9106,26 @@ index 00000000..9d8a08dc
 +                return true
 +            }
 +        })
++        invalidate()
++    }
++
++    /** The same without a show: everything is hidden until the first frame, then shown at once. */
++    fun lift() {
++        fill()
++        viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
++            override fun onPreDraw(): Boolean {
++                viewTreeObserver.removeOnPreDrawListener(this)
++                animate().alpha(0f).setStartDelay(60).setDuration(160).withEndAction { remove() }.start()
++                return true
++            }
++        })
++    }
++
++    fun fill() {
++        animator?.removeAllListeners()
++        animator?.cancel()
++        opening = false
++        progress = 1f
 +        invalidate()
 +    }
 +
@@ -9300,10 +9385,10 @@ index 00000000..d90aa11a
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/space/SlideVault.kt b/TMessagesProj/src/main/java/com/slidegram/space/SlideVault.kt
 new file mode 100644
-index 00000000..0adcd858
+index 00000000..c2693ab4
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/space/SlideVault.kt
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,124 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -9402,6 +9487,12 @@ index 00000000..0adcd858
 +        write(context, data)
 +        return right
 +    }
++
++    /** The second side neither hides nor closes by itself: only the three taps lead out of it. */
++    fun stays(context: Context): Boolean = read(context).let { it.has("k") && !it.has("w") }
++
++    @Synchronized
++    fun setStays(context: Context, on: Boolean) = write(context, read(context).apply { if (on) put("k", 1) else remove("k") })
 +
 +    /** Asked for by the second side itself; done when its process is gone and writes nothing any more. */
 +    fun requestWipe(context: Context) = write(context, read(context).put("w", 1))
@@ -12716,7 +12807,7 @@ index 1e11cd3d..64469907 100644
                                      intent.setDataAndType(Uri.fromFile(f), "video/mp4");
                                  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-index 0ba93f84..a60c24dc 100644
+index 0ba93f84..1d220329 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 @@ -1497,6 +1497,7 @@ public class ChatActivity extends BaseFragment implements
@@ -12852,14 +12943,16 @@ index 0ba93f84..a60c24dc 100644
                      } else {
                          intent.setDataAndType(Uri.fromFile(f), "video/mp4");
                      }
-@@ -50161,6 +50200,11 @@ public class ChatActivity extends BaseFragment implements
+@@ -50161,6 +50200,13 @@ public class ChatActivity extends BaseFragment implements
                  options.add(OPTION_CLEAR_FROM_CACHE);
                  icons.add(R.drawable.msg_clear);
              }
 +            if (com.slidegram.liked.SlideLiked.canLike(selectedObject)) {
-+                items.add(LocaleController.getString(com.slidegram.liked.SlideLiked.isLiked(selectedObject) ? R.string.SlideLikedRemove : R.string.SlideLikedAdd));
-+                options.add(OPTION_SLIDE_LIKE);
-+                icons.add(R.drawable.msg_input_like);
++                // right after "Reply", or the very first
++                final int likeIndex = options.indexOf(OPTION_REPLY) + 1;
++                items.add(likeIndex, LocaleController.getString(com.slidegram.liked.SlideLiked.isLiked(selectedObject) ? R.string.SlideLikedRemove : R.string.SlideLikedAdd));
++                options.add(likeIndex, OPTION_SLIDE_LIKE);
++                icons.add(likeIndex, R.drawable.msg_input_like);
 +            }
              if (AiController.canUseAI() && ExteraConfig.getShowGenerateButton() && (!TextUtils.isEmpty(ChatUtils.getInstance().getMessageText(selectedObject, selectedObjectGroup)) || AiController.canSendImage(selectedObject)) && selectedObject.messageOwner != null && selectedObject.messageOwner.action == null && selectedObject.isSent()) {
                  items.add(LocaleController.getString(R.string.Generate));
@@ -12991,10 +13084,18 @@ index 6bcf21aa..bac647b7 100644
          }
          if (adapter.getItemViewType(position) == DialogsAdapter.VIEW_TYPE_FORWARD_TO_STORIES_CELL) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
-index 7a1aa408..b93c90b6 100644
+index 7a1aa408..a89bf3a0 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
-@@ -7030,6 +7030,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -6528,6 +6528,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+     @Override
+     public void onNewIntent(Intent intent) {
+         super.onNewIntent(intent);
++        com.slidegram.space.SlideDoor.onNewIntent(intent);
+         // a fold / unfold in the background may already have switched isTablet() (the application gets the new
+         // configuration first) while this activity's layouts are still the old ones: switch them before opening anything
+         invalidateTabletMode();
+@@ -7030,6 +7031,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
  
      @Override
      protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -13005,7 +13106,7 @@ index 7a1aa408..b93c90b6 100644
          if (SharedConfig.passcodeHash.length() != 0 && SharedConfig.lastPauseTime != 0) {
              SharedConfig.lastPauseTime = 0;
              if (BuildVars.LOGS_ENABLED) {
-@@ -7145,6 +7149,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7145,6 +7150,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          super.onPause();
          isResumed = false;
          WidgetMedia.onAppPaused(true);
@@ -13013,7 +13114,7 @@ index 7a1aa408..b93c90b6 100644
          PipCoordinator.getInstance().onActivityPause(this);
          PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_PAUSE);
          NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
-@@ -7467,6 +7472,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7467,6 +7473,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          super.onResume();
          WidgetMedia.onAppPaused(false);
          isResumed = true;
@@ -16294,7 +16395,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..8c9dcdea 100644
+index 9107df3f..d8554ae5 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -16306,7 +16407,7 @@ index 9107df3f..8c9dcdea 100644
  
      <!-- Главное меню -->
      <string name="Links">Ссылки</string>
-@@ -1414,4 +1414,84 @@
+@@ -1414,4 +1414,87 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -16372,7 +16473,7 @@ index 9107df3f..8c9dcdea 100644
 +    <string name="SlideDoorChanged">Пароль изменён</string>
 +    <string name="SlideDoorWipe">Удалить вторую сторону</string>
 +    <string name="SlideDoorWipeAsk">Удалить с этого телефона аккаунты, чаты и файлы второй стороны? На серверах Telegram они останутся, но войти придётся заново.</string>
-+    <string name="SlideDoorInfo">Эта сторона сама закрывается, когда гаснет экран. Если её свернуть, она притворится, что обновляется: трижды нажмите на утку за три секунды, чтобы вернуться, иначе откроется первая сторона. Обратно ведут три нажатия на иконку. Уведомлений здесь нет, звонки не работают, в галерею ничего не сохраняется.</string>
++    <string name="SlideDoorInfo">Обратно ведут три нажатия на иконку. Уведомлений здесь нет, звонки не работают, в галерею ничего не сохраняется.</string>
 +    <string name="SlideDoorNoGallery">На этой стороне сохранение в галерею отключено</string>
 +    <string name="SlideCoverTitle">Подождите немного</string>
 +    <string name="SlideCoverText">Идёт обновление…</string>
@@ -16390,6 +16491,9 @@ index 9107df3f..8c9dcdea 100644
 +    <string name="SlideLikedOpen">Открыть</string>
 +    <string name="SlideLikedMore">Показать полностью</string>
 +    <string name="SlideLikedGone">Оригинал уже недоступен. Здесь осталась сохранённая копия.</string>
++    <string name="SlideDoorStay">Режим теста: не выходить</string>
++    <string name="SlideDoorStayOff">Эта сторона сама закрывается, когда гаснет экран. Если её свернуть, она притворится, что обновляется: трижды нажмите на утку за три секунды, чтобы вернуться, иначе откроется первая сторона.</string>
++    <string name="SlideDoorStayOn">Эта сторона остаётся открытой, если свернуть приложение или погасить экран, и пароль заново не спрашивает. Её увидит любой, кто возьмёт разблокированный телефон. Чтобы выйти, трижды нажмите на иконку или закройте приложение в списке недавних.</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/colors.xml b/TMessagesProj/src/main/res/values/colors.xml
 index 7f9cb866..bc9c5cfb 100755
@@ -16405,7 +16509,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..5136f94a 100644
+index 3c57d0cd..0321b0a6 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -16419,7 +16523,7 @@ index 3c57d0cd..5136f94a 100644
  
      <!-- Main Menu -->
      <string name="Links">Links</string>
-@@ -1460,4 +1460,84 @@
+@@ -1460,4 +1460,87 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -16485,7 +16589,7 @@ index 3c57d0cd..5136f94a 100644
 +    <string name="SlideDoorChanged">Password changed</string>
 +    <string name="SlideDoorWipe">Delete the second side</string>
 +    <string name="SlideDoorWipeAsk">Delete the accounts, chats and files of the second side from this phone? They stay on Telegram\'s servers, but you will have to log in again.</string>
-+    <string name="SlideDoorInfo">This side closes by itself when the screen turns off. Put aside, it pretends to be updating: tap the duck three times within three seconds to come back, or the first side opens. Three taps on the icon lead back. There are no notifications here, calls do not work, and nothing is saved to the gallery.</string>
++    <string name="SlideDoorInfo">Three taps on the icon lead back. There are no notifications here, calls do not work, and nothing is saved to the gallery.</string>
 +    <string name="SlideDoorNoGallery">Saving to the gallery is off on this side</string>
 +    <string name="SlideCoverTitle">Please wait a moment</string>
 +    <string name="SlideCoverText">Updating…</string>
@@ -16503,6 +16607,9 @@ index 3c57d0cd..5136f94a 100644
 +    <string name="SlideLikedOpen">Open</string>
 +    <string name="SlideLikedMore">Show more</string>
 +    <string name="SlideLikedGone">The original is no longer available. The saved copy stays here.</string>
++    <string name="SlideDoorStay">Test mode: do not leave</string>
++    <string name="SlideDoorStayOff">This side closes by itself when the screen turns off. Put aside, it pretends to be updating: tap the duck three times within three seconds to come back, or the first side opens.</string>
++    <string name="SlideDoorStayOn">This side stays open when the app is put aside or the screen turns off, and does not ask for the password again. Anyone who picks up the unlocked phone will see it. To leave, tap the icon three times or close the app in the list of recent apps.</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/strings.xml b/TMessagesProj/src/main/res/values/strings.xml
 index 0a4eef0f..637c971f 100644
