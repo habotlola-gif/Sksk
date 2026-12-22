@@ -6943,6 +6943,981 @@ index 00000000..de056e1e
 +        }
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/liked/SlideLiked.kt b/TMessagesProj/src/main/java/com/slidegram/liked/SlideLiked.kt
+new file mode 100644
+index 00000000..1b7e8719
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/liked/SlideLiked.kt
+@@ -0,0 +1,379 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.liked
++
++import com.slidegram.space.SlideSpace
++import org.json.JSONArray
++import org.json.JSONObject
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.ApplicationLoader
++import org.telegram.messenger.ChatObject
++import org.telegram.messenger.DialogObject
++import org.telegram.messenger.FileLoader
++import org.telegram.messenger.FileLog
++import org.telegram.messenger.ImageLocation
++import org.telegram.messenger.LocaleController.formatString
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.MessageObject
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.NotificationCenter
++import org.telegram.messenger.R
++import org.telegram.messenger.UserObject
++import org.telegram.messenger.Utilities
++import org.telegram.tgnet.SerializedData
++import org.telegram.tgnet.TLObject
++import org.telegram.tgnet.TLRPC
++import java.io.DataInputStream
++import java.io.DataOutputStream
++import java.io.File
++import java.security.SecureRandom
++
++/**
++ * Messages and channels the user liked on the second side. Everything is copied into a folder of its own, pictures
++ * included, so it outlives the channel, the cache and the account it came from.
++ *
++ * The lists are only touched on the main thread; files are written on the global queue, in order.
++ */
++object SlideLiked {
++
++    /** A picture of a post; [at] is the message of the album it belongs to. */
++    class Shot(@Volatile var file: String?, val w: Int, val h: Int, val video: Boolean, val at: Int)
++
++    class Post(
++        val dialogId: Long,
++        val ids: List<Int>,
++        val date: Int,
++        val saved: Long,
++        val title: String,
++        val author: String?,
++        val username: String?,
++        val text: String,
++        /** What it is when there is neither text nor picture: a voice message, a file… */
++        val label: String?,
++        /** The chat does not allow copies: its pictures are shown only while they can still be loaded. */
++        val guarded: Boolean,
++        /** The messages themselves, as Telegram stores them. */
++        val raw: String?,
++        val shots: List<Shot>
++    ) {
++        var expanded = false
++        internal var asked = false
++        internal var parsed: List<TLRPC.Message>? = null
++        internal var live: List<MessageObject>? = null
++        internal var styled: CharSequence? = null
++    }
++
++    class Channel(val dialogId: Long, val title: String, val username: String?, val about: String?, val count: Int, val saved: Long)
++
++    /** Newest first. */
++    val posts = ArrayList<Post>()
++    val channels = ArrayList<Channel>()
++
++    /** Chat → its picture. */
++    private val faces = HashMap<Long, String>()
++
++    var onChange: Runnable? = null
++
++    private val folder by lazy { File(ApplicationLoader.getFilesDirFixed(), "l").apply { mkdirs() } }
++    private var loaded = false
++
++    /** The first side must not show that there is anything of the kind. */
++    @JvmStatic
++    val available: Boolean get() = SlideSpace.hidden
++
++    fun file(name: String): File = File(folder, name)
++
++    fun face(dialogId: Long): File? = faces[dialogId]?.let(::file)
++
++    @JvmStatic
++    fun summary(): String {
++        load()
++        return if (posts.isEmpty() && channels.isEmpty()) getString(R.string.SlideLikedNothing)
++        else formatString(R.string.SlideLikedCounts, posts.size, channels.size)
++    }
++
++    // messages
++
++    @JvmStatic
++    fun canLike(message: MessageObject?): Boolean =
++        available && message?.messageOwner != null && message.id > 0 && message.messageOwner.action == null && !message.isSponsored &&
++            !DialogObject.isEncryptedDialog(message.dialogId) && message.messageOwner.ttl == 0 && !message.isSecretMedia && !message.needDrawBluredPreview()
++
++    @JvmStatic
++    fun isLiked(message: MessageObject): Boolean = find(message) != null
++
++    private fun find(message: MessageObject): Post? {
++        load()
++        return posts.find { it.dialogId == message.dialogId && message.id in it.ids }
++    }
++
++    /** Returns whether the message is liked now. */
++    @JvmStatic
++    fun toggle(message: MessageObject, group: MessageObject.GroupedMessages?): Boolean {
++        find(message)?.let {
++            remove(it)
++            return false
++        }
++        val account = message.currentAccount
++        val controller = MessagesController.getInstance(account)
++        val dialogId = message.dialogId
++        val all = group?.messages?.takeIf { it.isNotEmpty() }?.sortedBy { it.id } ?: listOf(message)
++        val chat = if (dialogId < 0) controller.getChat(-dialogId) else null
++        val shots = ArrayList<Shot>()
++        all.forEachIndexed { i, m ->
++            sizeOf(m)?.let { shots.add(Shot(null, it.w, it.h, m.isVideo || m.isGif || m.isRoundVideo, i)) }
++        }
++        val from = message.fromChatId
++        val post = Post(
++            dialogId = dialogId,
++            ids = all.map { it.id },
++            date = message.messageOwner.date,
++            saved = System.currentTimeMillis(),
++            title = chat?.title ?: controller.getUser(dialogId)?.let(UserObject::getUserName).orEmpty(),
++            author = if (chat == null || ChatObject.isChannelAndNotMegaGroup(chat) || from == dialogId) null
++            else if (from > 0) controller.getUser(from)?.let(UserObject::getUserName) else controller.getChat(-from)?.title,
++            username = chat?.let(ChatObject::getPublicUsername)?.takeIf { it.isNotEmpty() },
++            text = all.firstNotNullOfOrNull { it.messageOwner.message?.takeIf(String::isNotBlank) }.orEmpty(),
++            label = message.messageText?.toString()?.takeIf { message.type != MessageObject.TYPE_TEXT && shots.isEmpty() },
++            guarded = message.messageOwner.noforwards || controller.isPeerNoForwards(dialogId),
++            raw = store(all.map { it.messageOwner }),
++            shots = shots
++        )
++        post.live = all
++        posts.add(0, post)
++        chat?.let { keepFace(account, it) }
++        save()
++        complete(account, post)
++        return true
++    }
++
++    fun remove(post: Post) {
++        if (!posts.remove(post)) return
++        forget(post.shots.mapNotNull { it.file } + listOfNotNull(post.raw))
++        save()
++    }
++
++    /** The picture that stands for a message: the photo itself, or a frame of the video. */
++    fun sizeOf(message: MessageObject): TLRPC.PhotoSize? =
++        message.photoThumbs?.let { FileLoader.getClosestPhotoSizeWithSize(it, AndroidUtilities.getPhotoSize()) }?.takeIf { it.location != null && it.w > 0 && it.h > 0 }
++
++    /** Copies the pictures that are not here yet, loading them first if need be. */
++    fun complete(account: Int, post: Post) {
++        if (post.guarded || post.asked) return
++        post.asked = true
++        val live = live(account, post)
++        for (shot in post.shots) {
++            if (shot.file != null) continue
++            val message = live.getOrNull(shot.at) ?: continue
++            val size = sizeOf(message) ?: continue
++            take(account, size, ImageLocation.getForObject(size, message.photoThumbsObject) ?: continue, message) { name ->
++                if (post in posts && shot.file == null) shot.file = name else forget(listOf(name))
++            }
++        }
++    }
++
++    /** The messages of a post as the rest of the app knows them; empty if they could not be read. */
++    fun live(account: Int, post: Post): List<MessageObject> = post.live ?: try {
++        messages(post).map { MessageObject(account, it, false, true) }
++    } catch (e: Exception) {
++        FileLog.e(e)
++        emptyList()
++    }.also { post.live = it }
++
++    fun messages(post: Post): List<TLRPC.Message> = post.parsed ?: read(post).also { post.parsed = it }
++
++    /** Telegram looks for a picture in its own cache, which may have been cleaned since. */
++    fun restore(account: Int, post: Post) {
++        val live = live(account, post)
++        val loader = FileLoader.getInstance(account)
++        for (shot in post.shots) {
++            val copy = shot.file?.let(::file) ?: continue
++            val size = sizeOf(live.getOrNull(shot.at) ?: continue) ?: continue
++            if (!loader.getPathToAttach(size, false).exists() && !loader.getPathToAttach(size, true).exists()) {
++                AndroidUtilities.copyFileSafe(copy, loader.getPathToAttach(size, true))
++            }
++        }
++    }
++
++    // channels
++
++    @JvmStatic
++    fun isLiked(chat: TLRPC.Chat): Boolean {
++        load()
++        return channels.any { it.dialogId == -chat.id }
++    }
++
++    @JvmStatic
++    fun toggle(account: Int, chat: TLRPC.Chat, info: TLRPC.ChatFull?): Boolean {
++        load()
++        channels.find { it.dialogId == -chat.id }?.let {
++            remove(it)
++            return false
++        }
++        channels.add(0, Channel(-chat.id, chat.title.orEmpty(), ChatObject.getPublicUsername(chat)?.takeIf { it.isNotEmpty() }, info?.about?.takeIf { it.isNotEmpty() },
++            maxOf(info?.participants_count ?: 0, chat.participants_count), System.currentTimeMillis()))
++        keepFace(account, chat)
++        save()
++        return true
++    }
++
++    fun remove(channel: Channel) {
++        if (channels.remove(channel)) save()
++    }
++
++    private fun keepFace(account: Int, chat: TLRPC.Chat) {
++        val id = -chat.id
++        if (id in faces) return
++        val small = chat.photo?.photo_small ?: return
++        take(account, small, ImageLocation.getForChat(account, chat, ImageLocation.TYPE_SMALL) ?: return, chat) { name ->
++            if (id !in faces) faces[id] = name else forget(listOf(name))
++        }
++    }
++
++    // files
++
++    private val random = SecureRandom()
++
++    private fun newName(): String = ByteArray(12).also(random::nextBytes).joinToString("") { "%02x".format(it) }
++
++    private fun forget(names: List<String>) {
++        if (names.isNotEmpty()) Utilities.globalQueue.postRunnable { names.forEach { file(it).delete() } }
++    }
++
++    private val waiting = HashMap<String, ArrayList<(File) -> Unit>>()
++    private val watched = HashSet<Int>()
++    private val watcher = NotificationCenter.NotificationCenterDelegate { _, account, args ->
++        val file = args.getOrNull(1) as? File
++        waiting.remove("$account/${args.getOrNull(0)}")?.forEach { done -> file?.let(done) }
++    }
++
++    /** Copies a file of Telegram's into the folder, once it is loaded; [assign] gets the new name. */
++    private fun take(account: Int, what: TLObject, location: ImageLocation, parent: Any, assign: (String) -> Unit) {
++        val copy: (File) -> Unit = { source ->
++            Utilities.globalQueue.postRunnable {
++                val name = newName()
++                if (AndroidUtilities.copyFileSafe(source, file(name))) AndroidUtilities.runOnUIThread {
++                    assign(name)
++                    save()
++                }
++            }
++        }
++        val loader = FileLoader.getInstance(account)
++        val ready = listOf(loader.getPathToAttach(what, false), loader.getPathToAttach(what, true)).firstOrNull { it.length() > 0 }
++        if (ready != null) {
++            copy(ready)
++            return
++        }
++        if (watched.add(account)) NotificationCenter.getInstance(account).addObserver(watcher, NotificationCenter.fileLoaded)
++        waiting.getOrPut("$account/${FileLoader.getAttachFileName(what)}") { ArrayList() }.add(copy)
++        loader.loadFile(location, parent, null, FileLoader.PRIORITY_HIGH, 1)
++    }
++
++    private fun store(messages: List<TLRPC.Message>): String? = try {
++        val parts = messages.map { message -> SerializedData(message.objectSize).also(message::serializeToStream).toByteArray() }
++        newName().also { name ->
++            Utilities.globalQueue.postRunnable {
++                try {
++                    DataOutputStream(file(name).outputStream().buffered()).use { out ->
++                        out.writeInt(parts.size)
++                        parts.forEach { out.writeInt(it.size); out.write(it) }
++                    }
++                } catch (e: Exception) {
++                    FileLog.e(e)
++                }
++            }
++        }
++    } catch (e: Exception) {
++        FileLog.e(e)
++        null
++    }
++
++    private fun read(post: Post): List<TLRPC.Message> {
++        val name = post.raw ?: return emptyList()
++        return try {
++            DataInputStream(file(name).inputStream().buffered()).use { input ->
++                List(input.readInt()) {
++                    val data = SerializedData(ByteArray(input.readInt()).also(input::readFully))
++                    TLRPC.Message.TLdeserialize(data, data.readInt32(true), true).also { it.dialog_id = post.dialogId }
++                }
++            }
++        } catch (e: Exception) {
++            // written by a much newer or older version: the text and the pictures are kept apart and stay
++            FileLog.e(e)
++            emptyList()
++        }
++    }
++
++    // the index
++
++    private fun load() {
++        if (loaded) return
++        loaded = true
++        val index = file(INDEX)
++        for (source in listOf(index, file("$INDEX.old"))) {
++            if (!source.exists()) continue
++            try {
++                parse(JSONObject(source.readText()))
++                break
++            } catch (e: Exception) {
++                FileLog.e(e)
++                posts.clear(); channels.clear(); faces.clear()
++            }
++        }
++        val listed = posts.map { it.dialogId } + channels.map { it.dialogId }
++        faces.keys.retainAll(listed.toSet())
++        val used = HashSet(faces.values).apply { add(INDEX); add("$INDEX.old"); add("$INDEX.new") }
++        posts.forEach { post -> post.raw?.let(used::add); post.shots.mapNotNullTo(used) { it.file } }
++        // when the index can't be read, everything looks unused: better to keep it
++        if (posts.isNotEmpty() || channels.isNotEmpty()) forget(folder.list().orEmpty().filter { it !in used })
++    }
++
++    private fun save() {
++        val text = write().toString()
++        Utilities.globalQueue.postRunnable {
++            try {
++                val fresh = file("$INDEX.new")
++                fresh.outputStream().use { it.write(text.toByteArray()); it.fd.sync() }
++                val index = file(INDEX)
++                if (index.exists()) index.renameTo(file("$INDEX.old"))
++                fresh.renameTo(index)
++            } catch (e: Exception) {
++                FileLog.e(e)
++            }
++        }
++        onChange?.run()
++    }
++
++    private fun write() = JSONObject()
++        .put("posts", JSONArray(posts.map { p ->
++            JSONObject().put("chat", p.dialogId).put("ids", JSONArray(p.ids)).put("date", p.date).put("saved", p.saved).put("title", p.title)
++                .putOpt("author", p.author).putOpt("username", p.username).put("text", p.text).putOpt("label", p.label).put("guarded", p.guarded).putOpt("raw", p.raw)
++                .put("shots", JSONArray(p.shots.map { s -> JSONObject().putOpt("file", s.file).put("w", s.w).put("h", s.h).put("video", s.video).put("at", s.at) }))
++        }))
++        .put("channels", JSONArray(channels.map { c ->
++            JSONObject().put("chat", c.dialogId).put("title", c.title).putOpt("username", c.username).putOpt("about", c.about).put("count", c.count).put("saved", c.saved)
++        }))
++        .put("faces", JSONObject().also { json -> faces.forEach { (id, name) -> json.put(id.toString(), name) } })
++
++    private fun parse(json: JSONObject) {
++        json.getJSONArray("posts").objects().mapTo(posts) { p ->
++            val ids = p.getJSONArray("ids")
++            Post(p.getLong("chat"), List(ids.length()) { ids.getInt(it) }, p.getInt("date"), p.getLong("saved"), p.getString("title"), p.text("author"), p.text("username"),
++                p.getString("text"), p.text("label"), p.optBoolean("guarded"), p.text("raw"),
++                p.getJSONArray("shots").objects().map { Shot(it.text("file"), it.getInt("w"), it.getInt("h"), it.getBoolean("video"), it.getInt("at")) })
++        }
++        json.getJSONArray("channels").objects().mapTo(channels) { c ->
++            Channel(c.getLong("chat"), c.getString("title"), c.text("username"), c.text("about"), c.getInt("count"), c.getLong("saved"))
++        }
++        json.getJSONObject("faces").let { all -> all.keys().forEach { faces[it.toLong()] = all.getString(it) } }
++    }
++
++    private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
++
++    private fun JSONObject.text(key: String): String? = if (isNull(key)) null else getString(key)
++
++    private const val INDEX = "i"
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/liked/SlideLikedActivity.kt b/TMessagesProj/src/main/java/com/slidegram/liked/SlideLikedActivity.kt
+new file mode 100644
+index 00000000..dd541cff
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/liked/SlideLikedActivity.kt
+@@ -0,0 +1,218 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.liked
++
++import android.content.Context
++import android.graphics.Color
++import android.os.Bundle
++import android.view.Gravity
++import android.view.MotionEvent
++import android.view.View
++import android.view.ViewGroup
++import android.widget.FrameLayout
++import android.widget.ImageView
++import android.widget.LinearLayout
++import android.widget.TextView
++import androidx.recyclerview.widget.LinearLayoutManager
++import androidx.recyclerview.widget.RecyclerView
++import com.slidegram.themes.SlideListBackground
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dp
++import org.telegram.messenger.ChatObject
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import org.telegram.messenger.browser.Browser
++import org.telegram.tgnet.TLRPC
++import org.telegram.ui.ActionBar.ActionBar
++import org.telegram.ui.ActionBar.BaseFragment
++import org.telegram.ui.ActionBar.Theme
++import org.telegram.ui.ChatActivity
++import org.telegram.ui.Components.BulletinFactory
++import org.telegram.ui.Components.ItemOptions
++import org.telegram.ui.Components.LayoutHelper
++import org.telegram.ui.Components.RecyclerListView
++import org.telegram.ui.Components.ViewPagerFixed
++import org.telegram.ui.PhotoViewer
++
++/** What the user liked on the second side: messages on one page, channels on the other. */
++class SlideLikedActivity : BaseFragment() {
++
++    private var pager: ViewPagerFixed? = null
++    private val pages = ArrayList<Page>()
++    private val refresh = Runnable {
++        actionBar?.setSubtitle(SlideLiked.summary())
++        pages.forEach { it.refresh() }
++    }
++
++    override fun createView(context: Context): View {
++        actionBar.setBackButtonImage(R.drawable.ic_ab_back)
++        actionBar.setAllowOverlayTitle(true)
++        actionBar.setTitle(getString(R.string.SlideLiked))
++        actionBar.setSubtitle(SlideLiked.summary())
++        actionBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
++            override fun onItemClick(id: Int) {
++                if (id == -1) finishFragment()
++            }
++        })
++        pages.clear()
++        val content = FrameLayout(context)
++        content.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray))
++        content.addView(SlideListBackground(context), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()))
++        val pager = ViewPagerFixed(context).also { this.pager = it }
++        content.addView(pager, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat(), Gravity.TOP, 0f, 48f, 0f, 0f))
++        content.addView(pager.createTabsView(true, 3), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP))
++        pager.setAdapter(object : ViewPagerFixed.Adapter() {
++            override fun getItemCount() = 2
++            override fun getItemViewType(position: Int) = position
++            override fun getItemTitle(position: Int): CharSequence = getString(if (position == 0) R.string.SlideLikedMessages else R.string.SlideLikedChannels)
++            override fun createView(viewType: Int): View = Page(context, viewType == 1).also(pages::add)
++            override fun bindView(view: View, position: Int, viewType: Int) = (view as Page).refresh()
++        })
++        fragmentView = content
++        return content
++    }
++
++    override fun onResume() {
++        super.onResume()
++        SlideLiked.onChange = refresh
++        refresh.run()
++    }
++
++    override fun onPause() {
++        super.onPause()
++        if (SlideLiked.onChange === refresh) SlideLiked.onChange = null
++    }
++
++    override fun isSwipeBackEnabled(event: MotionEvent?): Boolean = pager?.currentPosition == 0
++
++    private inner class Page(context: Context, private val channels: Boolean) : FrameLayout(context) {
++
++        private val list = RecyclerListView(context)
++        private val empty = LinearLayout(context)
++        private val count get() = if (channels) SlideLiked.channels.size else SlideLiked.posts.size
++
++        private val adapter = object : RecyclerListView.SelectionAdapter() {
++            override fun isEnabled(holder: RecyclerView.ViewHolder) = true
++            override fun getItemCount() = count
++            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
++                val cell = if (channels) SlideLikedChannelCell(parent.context, currentAccount) else SlideLikedPostCell(parent.context, currentAccount, ::openPicture) { refresh() }
++                cell.layoutParams = RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT)
++                return RecyclerListView.Holder(cell)
++            }
++
++            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = when (val cell = holder.itemView) {
++                is SlideLikedPostCell -> cell.set(SlideLiked.posts[position])
++                is SlideLikedChannelCell -> cell.set(SlideLiked.channels[position])
++                else -> {}
++            }
++        }
++
++        init {
++            list.layoutManager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
++            list.adapter = adapter
++            list.itemAnimator = null
++            list.clipToPadding = false
++            list.setPadding(0, dp(6f), 0, dp(16f))
++            list.setSelectorDrawableColor(Color.TRANSPARENT)
++            list.setOnItemClickListener { _: View, position: Int ->
++                if (channels) SlideLiked.channels.getOrNull(position)?.let { open(it.dialogId, 0, it.username) } else SlideLiked.posts.getOrNull(position)?.let(::openPost)
++            }
++            list.setOnItemLongClickListener { view: View, position: Int -> if (channels) menuOf(SlideLiked.channels.getOrNull(position), view) else menuOf(SlideLiked.posts.getOrNull(position), view) }
++            addView(list, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()))
++
++            empty.orientation = LinearLayout.VERTICAL
++            empty.gravity = Gravity.CENTER_HORIZONTAL
++            empty.addView(ImageView(context).apply { setImageDrawable(SlideHeartDrawable(false)) }, LayoutHelper.createLinear(64, 64, Gravity.CENTER_HORIZONTAL))
++            empty.addView(TextView(context).apply {
++                text = getString(R.string.SlideLikedNothing)
++                dips(18f)
++                typeface = AndroidUtilities.bold()
++                setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
++            }, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 16, 0, 0))
++            empty.addView(TextView(context).apply {
++                text = getString(if (channels) R.string.SlideLikedChannelsHint else R.string.SlideLikedMessagesHint)
++                dips(14.5f)
++                gravity = Gravity.CENTER
++                setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText))
++            }, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 44, 8, 44, 0))
++            addView(empty, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.CENTER, 0f, 0f, 0f, 48f))
++        }
++
++        fun refresh() {
++            empty.visibility = if (count == 0) View.VISIBLE else View.GONE
++            adapter.notifyDataSetChanged()
++        }
++    }
++
++    private fun menuOf(post: SlideLiked.Post?, view: View): Boolean {
++        post ?: return false
++        ItemOptions.makeOptions(this, view)
++            .add(R.drawable.msg_message, getString(R.string.ShowInChat)) { openPost(post) }
++            .addIf(post.text.isNotBlank(), R.drawable.msg_copy, getString(R.string.Copy)) {
++                if (AndroidUtilities.addToClipboard(post.text)) BulletinFactory.of(this).createCopyBulletin(getString(R.string.TextCopied)).show()
++            }
++            .add(R.drawable.msg_delete, getString(R.string.SlideLikedRemove), true) { SlideLiked.remove(post) }
++            .show()
++        return true
++    }
++
++    private fun menuOf(channel: SlideLiked.Channel?, view: View): Boolean {
++        channel ?: return false
++        ItemOptions.makeOptions(this, view)
++            .add(R.drawable.msg_message, getString(R.string.SlideLikedOpen)) { open(channel.dialogId, 0, channel.username) }
++            .add(R.drawable.msg_delete, getString(R.string.SlideLikedRemove), true) { SlideLiked.remove(channel) }
++            .show()
++        return true
++    }
++
++    private fun openPost(post: SlideLiked.Post) = open(post.dialogId, post.ids.first(), post.username)
++
++    /** To the original, if it is still there; what is saved here stays either way. */
++    private fun open(dialogId: Long, messageId: Int, username: String?) {
++        val args = Bundle()
++        if (dialogId < 0) {
++            val chat = messagesController.getChat(-dialogId) ?: messagesStorage.getChatSync(-dialogId)?.also { messagesController.putChat(it, true) }
++            if (chat == null && username != null) {
++                Browser.openUrl(parentActivity ?: return, "https://t.me/$username" + if (messageId > 0) "/$messageId" else "")
++                return
++            }
++            if (chat == null || chat is TLRPC.TL_channelForbidden || chat is TLRPC.TL_chatForbidden || ChatObject.isKickedFromChat(chat)) {
++                gone()
++                return
++            }
++            args.putLong("chat_id", -dialogId)
++        } else {
++            val user = messagesController.getUser(dialogId) ?: messagesStorage.getUserSync(dialogId)?.also { messagesController.putUser(it, true) }
++            if (user == null) {
++                gone()
++                return
++            }
++            args.putLong("user_id", dialogId)
++        }
++        if (messageId > 0) args.putInt("message_id", messageId)
++        if (messagesController.checkCanOpenChat(args, this)) presentFragment(ChatActivity(args))
++    }
++
++    private fun gone() {
++        BulletinFactory.of(this).createErrorBulletin(getString(R.string.SlideLikedGone)).show()
++    }
++
++    /** The picture in full screen, together with the rest of its album. */
++    private fun openPicture(post: SlideLiked.Post, index: Int) {
++        val shot = post.shots.getOrNull(index) ?: return
++        val live = SlideLiked.live(currentAccount, post)
++        val chosen = live.getOrNull(shot.at)
++        if (chosen == null || !chosen.isPhoto && !chosen.isVideo && !chosen.isGif) {
++            openPost(post)
++            return
++        }
++        SlideLiked.restore(currentAccount, post)
++        val shown = ArrayList(live.filter { it.isPhoto || it.isVideo || it.isGif })
++        val viewer = PhotoViewer.getInstance()
++        viewer.setParentActivity(this)
++        viewer.openPhoto(shown, shown.indexOf(chosen), 0, 0, 0, PhotoViewer.EmptyPhotoViewerProvider())
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/liked/SlideLikedCells.kt b/TMessagesProj/src/main/java/com/slidegram/liked/SlideLikedCells.kt
+new file mode 100644
+index 00000000..6d10b79a
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/liked/SlideLikedCells.kt
+@@ -0,0 +1,360 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.liked
++
++import android.annotation.SuppressLint
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.ColorFilter
++import android.graphics.Outline
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.PixelFormat
++import android.graphics.drawable.Drawable
++import android.graphics.drawable.GradientDrawable
++import android.graphics.drawable.LayerDrawable
++import android.text.SpannableStringBuilder
++import android.text.TextUtils
++import android.util.TypedValue
++import android.view.Gravity
++import android.view.View
++import android.view.ViewGroup
++import android.view.ViewOutlineProvider
++import android.widget.FrameLayout
++import android.widget.LinearLayout
++import android.widget.TextView
++import androidx.core.graphics.ColorUtils
++import com.exteragram.messenger.getAvatarCorners
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dp
++import org.telegram.messenger.AndroidUtilities.dpf2
++import org.telegram.messenger.Emoji
++import org.telegram.messenger.FileLog
++import org.telegram.messenger.ImageLocation
++import org.telegram.messenger.LocaleController
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.MessageObject
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.R
++import org.telegram.ui.ActionBar.Theme
++import org.telegram.ui.Components.AvatarDrawable
++import org.telegram.ui.Components.BackupImageView
++import org.telegram.ui.Components.LayoutHelper
++import org.telegram.ui.Components.LinkSpanDrawable
++
++/** A heart in the colours of the theme: the avatar of the list. */
++class SlideHeartDrawable(private val round: Boolean = true) : Drawable() {
++
++    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val heart = Path()
++
++    override fun draw(canvas: Canvas) {
++        val b = bounds
++        val size = minOf(b.width(), b.height()).toFloat()
++        if (size <= 0) return
++        if (round) {
++            paint.color = Theme.getColor(Theme.key_featuredStickers_addButton)
++            val r = getAvatarCorners(size / AndroidUtilities.density).toFloat()
++            canvas.drawRoundRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), r, r, paint)
++        }
++        paint.color = Theme.getColor(if (round) Theme.key_featuredStickers_buttonText else Theme.key_windowBackgroundWhiteGrayText)
++        val s = size * if (round) .46f else .9f
++        val x = b.exactCenterX(); val y = b.exactCenterY() + s * .04f
++        heart.rewind()
++        heart.moveTo(x, y + s * .46f)
++        heart.cubicTo(x - s * .30f, y + s * .25f, x - s * .52f, y + s * .04f, x - s * .52f, y - s * .17f)
++        heart.cubicTo(x - s * .52f, y - s * .54f, x - s * .12f, y - s * .56f, x, y - s * .24f)
++        heart.cubicTo(x + s * .12f, y - s * .56f, x + s * .52f, y - s * .54f, x + s * .52f, y - s * .17f)
++        heart.cubicTo(x + s * .52f, y + s * .04f, x + s * .30f, y + s * .25f, x, y + s * .46f)
++        canvas.drawPath(heart, paint)
++    }
++
++    override fun setAlpha(alpha: Int) {}
++    override fun setColorFilter(filter: ColorFilter?) {}
++
++    @Deprecated("Deprecated in Java")
++    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
++}
++
++/** Independent of the font size set in the phone, as everywhere in Telegram. */
++internal fun TextView.dips(size: Float) = setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
++
++/** A card that lets the living background show through a little. */
++internal fun cardBackground(): Drawable {
++    fun shape(color: Int) = GradientDrawable().apply { cornerRadius = dpf2(18f); setColor(color) }
++    val back = shape(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhite), 0xD9))
++    back.setStroke(maxOf(1, dp(.66f)), ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), 0x1C))
++    return LayerDrawable(arrayOf(back, Theme.createSimpleSelectorRoundRectDrawable(dp(18f), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector))))
++}
++
++private fun showFace(view: BackupImageView, account: Int, dialogId: Long, title: String) {
++    val letters = AvatarDrawable().apply { setInfo(dialogId, title, null) }
++    val face = SlideLiked.face(dialogId)
++    val known = if (dialogId < 0) MessagesController.getInstance(account).getChat(-dialogId) else MessagesController.getInstance(account).getUser(dialogId)
++    when {
++        face != null -> view.setImage(face.path, "50_50", letters)
++        known != null -> view.setForUserOrChat(known, letters)
++        else -> view.setImageDrawable(letters)
++    }
++}
++
++/** A liked message: where it is from, its pictures, its text. */
++@SuppressLint("ViewConstructor")
++class SlideLikedPostCell(context: Context, private val account: Int, onPicture: (SlideLiked.Post, Int) -> Unit, private val onExpand: (SlideLiked.Post) -> Unit) : FrameLayout(context) {
++
++    private var post: SlideLiked.Post? = null
++    private val face = BackupImageView(context)
++    private val title = TextView(context)
++    private val about = TextView(context)
++    private val pictures = Pictures(context, account) { index -> post?.let { onPicture(it, index) } }
++    private val text = LinkSpanDrawable.LinksTextView(context)
++    private val more = TextView(context)
++    private val card = LinearLayout(context)
++
++    init {
++        card.orientation = LinearLayout.VERTICAL
++        card.isDuplicateParentStateEnabled = true
++        addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.TOP, 10f, 5f, 10f, 5f))
++
++        val head = FrameLayout(context)
++        face.setRoundRadius(getAvatarCorners(36f))
++        val rtl = LocaleController.isRTL
++        val start = if (rtl) Gravity.RIGHT else Gravity.LEFT
++        head.addView(face, LayoutHelper.createFrame(36, 36f, start or Gravity.TOP, 12f, 12f, 12f, 0f))
++        for ((view, size) in listOf(title to 15f, about to 13f)) {
++            view.dips(size)
++            view.isSingleLine = true
++            view.ellipsize = TextUtils.TruncateAt.END
++            view.gravity = start
++        }
++        title.typeface = AndroidUtilities.bold()
++        head.addView(title, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.TOP, if (rtl) 14f else 58f, 11f, if (rtl) 58f else 14f, 0f))
++        head.addView(about, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.TOP, if (rtl) 14f else 58f, 31f, if (rtl) 58f else 14f, 0f))
++        card.addView(head, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 58))
++        card.addView(pictures, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0f, 8, 0, 8, 0))
++        text.dips(15.5f)
++        text.setLineSpacing(dpf2(1.5f), 1f)
++        text.ellipsize = TextUtils.TruncateAt.END
++        card.addView(text, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0f, 14, 0, 14, 0))
++        more.dips(14f)
++        more.typeface = AndroidUtilities.bold()
++        more.setPadding(dp(14f), dp(8f), dp(14f), 0)
++        more.text = getString(R.string.SlideLikedMore)
++        more.setOnClickListener { post?.let { it.expanded = true; onExpand(it) } }
++        card.addView(more, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT))
++    }
++
++    fun set(post: SlideLiked.Post) {
++        this.post = post
++        card.background = cardBackground()
++        val ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText)
++        val gray = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText)
++        val accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText)
++        title.setTextColor(ink); about.setTextColor(gray); text.setTextColor(ink); text.setLinkTextColor(accent); more.setTextColor(accent)
++
++        showFace(face, account, post.dialogId, post.title)
++        title.text = Emoji.replaceEmoji(post.title, title.paint.fontMetricsInt, false)
++        val date = LocaleController.formatShortDateTime(post.date.toLong())
++        about.text = if (post.author.isNullOrEmpty()) date else "${post.author} · $date"
++
++        SlideLiked.complete(account, post)
++        pictures.set(post)
++
++        val words = post.styled ?: style(post).also { post.styled = it }
++        val long = !post.expanded && (post.text.length > 700 || post.text.count { it == '\n' } > LINES)
++        text.maxLines = if (long) LINES else Int.MAX_VALUE
++        text.text = words
++        text.visibility = if (words.isEmpty()) GONE else VISIBLE
++        more.visibility = if (long) VISIBLE else GONE
++        text.setPadding(0, if (post.shots.isEmpty()) dp(2f) else dp(9f), 0, 0)
++        card.setPadding(0, 0, 0, if (words.isEmpty()) dp(8f) else dp(13f))
++    }
++
++    /** The text with its links and bold words, as in the chat. */
++    private fun style(post: SlideLiked.Post): CharSequence {
++        if (post.text.isBlank()) return post.label.orEmpty()
++        val result = SpannableStringBuilder(post.text)
++        try {
++            SlideLiked.messages(post).find { it.message == post.text }?.entities?.let { MessageObject.addEntitiesToText(result, it, false, true, false, false) }
++        } catch (e: Exception) {
++            FileLog.e(e)
++        }
++        return Emoji.replaceEmoji(result, text.paint.fontMetricsInt, false)
++    }
++
++    private companion object {
++        const val LINES = 14
++    }
++}
++
++/** One picture in full width, two side by side, or a big one with a row of small ones under it. */
++@SuppressLint("ViewConstructor")
++private class Pictures(context: Context, private val account: Int, onClick: (Int) -> Unit) : ViewGroup(context) {
++
++    private val views = List(4) { i ->
++        Picture(context).also {
++            it.setOnClickListener { onClick(i) }
++            addView(it)
++        }
++    }
++    private var count = 0
++    private var ratio = 1f
++
++    init {
++        clipToOutline = true
++        outlineProvider = object : ViewOutlineProvider() {
++            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, dpf2(11f))
++        }
++    }
++
++    fun set(post: SlideLiked.Post) {
++        val shots = post.shots
++        count = minOf(shots.size, views.size)
++        visibility = if (count == 0) GONE else VISIBLE
++        ratio = shots.firstOrNull()?.let { it.h / it.w.toFloat() } ?: 1f
++        views.forEachIndexed { i, view ->
++            view.visibility = if (i < count) VISIBLE else GONE
++            if (i < count) view.show(account, post, shots[i], if (i == views.lastIndex) shots.size - views.size else 0) else view.clear()
++        }
++        requestLayout()
++    }
++
++    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
++        val w = MeasureSpec.getSize(widthMeasureSpec)
++        val small = side(w)
++        val h = when (count) {
++            0 -> 0
++            2 -> small
++            else -> top(w) + if (count > 2) small + GAP else 0
++        }
++        for (i in 0 until count) {
++            val big = i == 0 && count != 2
++            views[i].measure(exactly(if (big) w else small), exactly(if (big) top(w) else small))
++        }
++        setMeasuredDimension(w, h)
++    }
++
++    private fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
++
++    private fun top(w: Int) = (w * if (count == 1) ratio.coerceIn(.45f, 1.25f) else ratio.coerceIn(.5f, .8f)).toInt()
++
++    private fun side(w: Int): Int = when (count) {
++        2 -> (w - GAP) / 2
++        3 -> (w - GAP) / 2
++        else -> (w - GAP * 2) / 3
++    }
++
++    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
++        if (count == 0) return
++        val small = side(r - l)
++        var x = 0; var y = 0
++        for (i in 0 until count) {
++            val view = views[i]
++            view.layout(x, y, x + view.measuredWidth, y + view.measuredHeight)
++            if (i == 0 && count != 2) y = view.measuredHeight + GAP else x += small + GAP
++        }
++    }
++
++    private companion object {
++        val GAP get() = dp(2f)
++    }
++}
++
++private class Picture(context: Context) : BackupImageView(context) {
++
++    private var video = false
++    private var hiddenCount = 0
++    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val triangle = Path()
++
++    fun show(account: Int, post: SlideLiked.Post, shot: SlideLiked.Shot, hidden: Int) {
++        video = shot.video
++        hiddenCount = hidden
++        val side = (AndroidUtilities.displaySize.x / AndroidUtilities.density).toInt()
++        val filter = "${side}_$side"
++        val blank = GradientDrawable().apply { setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), 0x14)) }
++        val copy = shot.file
++        if (copy != null) {
++            setImage(SlideLiked.file(copy).path, filter, blank)
++        } else {
++            val message = SlideLiked.live(account, post).getOrNull(shot.at)
++            val size = message?.let(SlideLiked::sizeOf)
++            if (size != null) {
++                setImage(ImageLocation.getForObject(size, message.photoThumbsObject), filter, blank, message)
++            } else {
++                setImageDrawable(blank)
++            }
++        }
++        invalidate()
++    }
++
++    fun clear() = setImageDrawable(null)
++
++    override fun onDraw(canvas: Canvas) {
++        super.onDraw(canvas)
++        val x = width / 2f; val y = height / 2f
++        if (hiddenCount > 0) {
++            canvas.drawColor(0x8C000000.toInt())
++            paint.color = Color.WHITE
++            paint.textSize = dpf2(20f)
++            paint.typeface = AndroidUtilities.bold()
++            paint.textAlign = Paint.Align.CENTER
++            canvas.drawText("+$hiddenCount", x, y - (paint.ascent() + paint.descent()) / 2, paint)
++        } else if (video) {
++            val r = minOf(dpf2(24f), width * .2f)
++            paint.color = 0x80000000.toInt()
++            canvas.drawCircle(x, y, r, paint)
++            paint.color = Color.WHITE
++            triangle.rewind()
++            triangle.moveTo(x - r * .28f, y - r * .42f)
++            triangle.lineTo(x + r * .46f, y)
++            triangle.lineTo(x - r * .28f, y + r * .42f)
++            triangle.close()
++            canvas.drawPath(triangle, paint)
++        }
++    }
++}
++
++/** A liked channel. */
++@SuppressLint("ViewConstructor")
++class SlideLikedChannelCell(context: Context, private val account: Int) : FrameLayout(context) {
++
++    private val face = BackupImageView(context)
++    private val title = TextView(context)
++    private val about = TextView(context)
++    private val card = FrameLayout(context)
++
++    init {
++        card.isDuplicateParentStateEnabled = true
++        addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 72f, Gravity.TOP, 10f, 4f, 10f, 4f))
++        val rtl = LocaleController.isRTL
++        val start = if (rtl) Gravity.RIGHT else Gravity.LEFT
++        face.setRoundRadius(getAvatarCorners(48f))
++        card.addView(face, LayoutHelper.createFrame(48, 48f, start or Gravity.CENTER_VERTICAL, 12f, 0f, 12f, 0f))
++        for ((view, size) in listOf(title to 16f, about to 13.5f)) {
++            view.dips(size)
++            view.isSingleLine = true
++            view.ellipsize = TextUtils.TruncateAt.END
++            view.gravity = start
++        }
++        title.typeface = AndroidUtilities.bold()
++        card.addView(title, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.TOP, if (rtl) 14f else 72f, 14f, if (rtl) 72f else 14f, 0f))
++        card.addView(about, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT.toFloat(), Gravity.TOP, if (rtl) 14f else 72f, 37f, if (rtl) 72f else 14f, 0f))
++    }
++
++    fun set(channel: SlideLiked.Channel) {
++        card.background = cardBackground()
++        title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
++        about.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText))
++        showFace(face, account, channel.dialogId, channel.title)
++        title.text = Emoji.replaceEmoji(channel.title, title.paint.fontMetricsInt, false)
++        val size = if (channel.count > 0) LocaleController.formatPluralString("Subscribers", channel.count) else null
++        val line = listOfNotNull(channel.username?.let { "@$it" }, size, channel.about?.replace('\n', ' ')).joinToString(" · ")
++        about.text = Emoji.replaceEmoji(line, about.paint.fontMetricsInt, false)
++        about.visibility = if (line.isEmpty()) View.GONE else View.VISIBLE
++    }
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/smooth/SlideFrames.kt b/TMessagesProj/src/main/java/com/slidegram/smooth/SlideFrames.kt
 new file mode 100644
 index 00000000..d2b16644
@@ -8449,10 +9424,10 @@ index 00000000..0adcd858
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt
 new file mode 100644
-index 00000000..0b7aeaaf
+index 00000000..eb0f5122
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,209 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -8466,6 +9441,7 @@ index 00000000..0b7aeaaf
 +import android.os.SystemClock
 +import android.view.Choreographer
 +import android.view.View
++import android.view.animation.AnimationUtils
 +import androidx.annotation.RequiresApi
 +import com.slidegram.smooth.SlideSmooth
 +import com.slidegram.themes.scene.SlideScene
@@ -8473,6 +9449,7 @@ index 00000000..0b7aeaaf
 +import org.telegram.messenger.SharedConfig
 +import java.util.WeakHashMap
 +import kotlin.math.max
++import kotlin.math.min
 +import kotlin.math.roundToInt
 +
 +/** How much a living background may cost. Starts from the class of the phone and follows what is measured. */
@@ -8480,8 +9457,8 @@ index 00000000..0b7aeaaf
 +
 +    private class Level(val fps: Int, val scale: Float)
 +
-+    private val levels = arrayOf(Level(60, 1f), Level(30, 1f), Level(30, .7f), Level(20, .5f))
-+    private const val KEY = "slide_scene_level"
++    private val levels = arrayOf(Level(120, 1f), Level(120, .8f), Level(60, 1f), Level(60, .75f), Level(30, .75f), Level(20, .5f))
++    private const val KEY = "slide_scene_quality"
 +
 +    private var level: Int = -1
 +    private var calm = 0
@@ -8501,8 +9478,8 @@ index 00000000..0b7aeaaf
 +        if (level < 0) {
 +            val first = when (SharedConfig.getDevicePerformanceClass()) {
 +                SharedConfig.PERFORMANCE_CLASS_HIGH -> 0
-+                SharedConfig.PERFORMANCE_CLASS_AVERAGE -> 1
-+                else -> 2
++                SharedConfig.PERFORMANCE_CLASS_AVERAGE -> 3
++                else -> 4
 +            }
 +            level = MessagesController.getGlobalMainSettings().getInt(KEY, first).coerceIn(levels.indices)
 +        }
@@ -8538,55 +9515,45 @@ index 00000000..0b7aeaaf
 +}
 +
 +/**
-+ * Wakes the views that show a moving scene, all of them in the same frame and in step with the screen: every n-th
-+ * refresh, so the movement stays even at 60, 90 and 120 Hz.
++ * Wakes the views that show a moving scene in step with the screen: every n-th refresh, so the movement stays even at
++ * 60, 90 and 120 Hz. Views of one pace move in the same frame.
 + */
 +object SceneClock : Choreographer.FrameCallback {
 +
-+    /** Changes when scenes have to be drawn anew. */
-+    var tick = 0
-+        private set
-+
-+    private val waiting = WeakHashMap<View, Boolean>()
++    /** Views to wake and the number of refreshes between their frames. */
++    private val waiting = WeakHashMap<View, Int>()
++    private val lastNs = HashMap<Int, Long>()
 +    private var scheduled = false
-+    private var lastNs = 0L
 +
-+    private val interval: Float
-+        get() {
-+            val refresh = SlideSmooth.refreshTime
-+            return refresh * max(1, (1000f / SceneQuality.fps / refresh).roundToInt())
-+        }
++    /** How many refreshes of the screen one frame of a scene lasts. */
++    fun steps(rate: Int): Int = max(1, (1000f / min(rate, SceneQuality.fps) / SlideSmooth.refreshTime).roundToInt())
 +
-+    /** Call from onDraw. [slow] halves the rate, for small or veiled pictures. */
-+    fun request(view: View, slow: Boolean) {
-+        waiting[view] = slow
++    /** Call from onDraw. */
++    fun request(view: View, rate: Int) {
++        waiting[view] = steps(rate)
 +        schedule()
 +    }
 +
 +    private fun schedule() {
 +        if (scheduled) return
 +        scheduled = true
-+        val wait = interval - SlideSmooth.refreshTime * 1.5f
++        val wait = ((waiting.values.minOrNull() ?: 1) - 1.5f) * SlideSmooth.refreshTime
 +        Choreographer.getInstance().postFrameCallbackDelayed(this, max(0f, wait).toLong())
 +    }
 +
 +    override fun doFrame(frameTimeNanos: Long) {
 +        scheduled = false
-+        if (frameTimeNanos - lastNs < (interval - SlideSmooth.refreshTime * .5f) * 1_000_000) {
-+            schedule()
-+            return
-+        }
-+        lastNs = frameTimeNanos
-+        tick++
-+        SceneQuality.touch()
-+        val halve = SceneQuality.fps > 40 && tick % 2 == 1
-+        val views = waiting.entries.map { it.key to it.value }
-+        for ((view, slow) in views) {
-+            if (view == null || !view.isAttachedToWindow) {
-+                waiting.remove(view)
-+            } else if (!(slow && halve)) {
-+                waiting.remove(view)
-+                view.invalidate()
++        val due = waiting.values.distinct().filter { frameTimeNanos - (lastNs[it] ?: 0L) >= (it - .5f) * SlideSmooth.refreshTime * 1_000_000 }
++        if (due.isNotEmpty()) {
++            due.forEach { lastNs[it] = frameTimeNanos }
++            SceneQuality.touch()
++            for ((view, steps) in waiting.entries.map { it.key to it.value }) {
++                if (view == null || !view.isAttachedToWindow) {
++                    waiting.remove(view)
++                } else if (steps in due) {
++                    waiting.remove(view)
++                    view.invalidate()
++                }
 +            }
 +        }
 +        if (waiting.isNotEmpty()) schedule()
@@ -8601,7 +9568,6 @@ index 00000000..0b7aeaaf
 +class SceneLayer(private val scene: SlideScene, private val veil: Int = 0) {
 +
 +    private var node: Any? = null
-+    private var tick = -1
 +    private var ready = false
 +    private var width = 0
 +    private var height = 0
@@ -8627,7 +9593,7 @@ index 00000000..0b7aeaaf
 +            it.clipToBounds = true
 +            node = it
 +        }
-+        val moved = tick != SceneClock.tick && t != time
++        val moved = t != time && isDue(t)
 +        if (moved || !ready || nw != width || nh != height || veil != color || !n.hasDisplayList()) {
 +            n.setPosition(0, 0, nw, nh)
 +            val c = n.beginRecording(nw, nh)
@@ -8637,17 +9603,43 @@ index 00000000..0b7aeaaf
 +            } finally {
 +                n.endRecording()
 +            }
-+            tick = SceneClock.tick; time = t; ready = true; width = nw; height = nh; color = veil
++            time = t; ready = true; width = nw; height = nh; color = veil
 +        }
 +        canvas.save()
 +        canvas.scale(w / nw, h / nh)
 +        canvas.drawRenderNode(n)
 +        canvas.restore()
 +    }
++
++    /**
++     * Whether the next frame of the scene is due. Two scenes computed pixel by pixel may be on the screen at once, when
++     * a chat slides over the list; they share the frames, taking turns, just when smoothness matters most.
++     */
++    private fun isDue(t: Float): Boolean {
++        val refresh = SlideSmooth.refreshTime
++        val age = (t - time) * 1000
++        if (!heavy) return age < 0 || age >= (SceneClock.steps(scene.rate) - .5f) * refresh
++        val now = AnimationUtils.currentAnimationTimeMillis()
++        seen[this] = now
++        val steps = SceneClock.steps(scene.rate) * seen.values.count { now - it < 100 }
++        if (age >= 0 && age < (steps - .5f) * refresh) return false
++        if (paintedAt == now && painted !== this && age >= 0 && age < (steps + .5f) * refresh) return false
++        paintedAt = now
++        painted = this
++        return true
++    }
++
++    private val heavy = scene.detail < 1f
++
++    private companion object {
++        val seen = WeakHashMap<SceneLayer, Long>()
++        var painted: SceneLayer? = null
++        var paintedAt = 0L
++    }
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideListBackground.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideListBackground.kt
 new file mode 100644
-index 00000000..ad3f9012
+index 00000000..24d8af2f
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideListBackground.kt
 @@ -0,0 +1,49 @@
@@ -8697,15 +9689,15 @@ index 00000000..ad3f9012
 +        }
 +        val veil = ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhite), if (theme.dark) 0x80 else 0x8C)
 +        layer?.draw(canvas, width.toFloat(), height.toFloat(), veil)
-+        SlideThemes.scheduleFrame(this, scene, slow = true)
++        SlideThemes.scheduleFrame(this, scene)
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt
 new file mode 100644
-index 00000000..55722265
+index 00000000..6fb07e56
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,235 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -8723,6 +9715,7 @@ index 00000000..55722265
 +import android.graphics.drawable.Drawable
 +import android.os.SystemClock
 +import android.view.View
++import android.view.animation.AnimationUtils
 +import androidx.annotation.StringRes
 +import com.slidegram.themes.scene.AuroraScene
 +import com.slidegram.themes.scene.BlossomScene
@@ -8742,6 +9735,7 @@ index 00000000..55722265
 +import org.telegram.messenger.R
 +import org.telegram.ui.ActionBar.Theme
 +import java.util.concurrent.Executors
++import kotlin.math.max
 +
 +/**
 + * The themes of Slidegram. Each is an ordinary Telegram theme (colours in assets/slide_*.attheme, built by
@@ -8864,7 +9858,7 @@ index 00000000..55722265
 +        all.forEach { if (it.name !in used) it.release() }
 +    }
 +
-+    private val started = SystemClock.elapsedRealtime()
++    private val started = SystemClock.uptimeMillis()
 +
 +    /**
 +     * Not tied to Telegram's own "chat background animation": that one is off by default on phones of the middle class,
@@ -8875,14 +9869,18 @@ index 00000000..55722265
 +
 +    fun timeFor(scene: SlideScene): Float =
 +        if (scene.animated && moving) {
-+            scene.stillTime + (SystemClock.elapsedRealtime() - started) % 14_400_000L / 1000f
++            // the time of the frame, not of the moment the code got to it: otherwise the steps come out uneven
++            scene.stillTime + max(0L, AnimationUtils.currentAnimationTimeMillis() - started) % 14_400_000L / 1000f
 +        } else {
 +            scene.stillTime
 +        }
 +
-+    /** Asks for the next frame of a view that has just drawn the scene. Stops by itself once the view is not drawn. */
-+    fun scheduleFrame(view: View, scene: SlideScene, slow: Boolean = false) {
-+        if (!scene.isReady || scene.animated && moving) SceneClock.request(view, slow || scene.calm)
++    /**
++     * Asks for the next frame of a view that has just drawn the scene. Stops by itself once the view is not drawn.
++     * [small] is for pictures where half of the frames will do.
++     */
++    fun scheduleFrame(view: View, scene: SlideScene, small: Boolean = false) {
++        if (!scene.isReady || scene.animated && moving) SceneClock.request(view, if (small) scene.rate / 2 else scene.rate)
 +    }
 +}
 +
@@ -8937,7 +9935,7 @@ index 00000000..55722265
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt
 new file mode 100644
-index 00000000..65441985
+index 00000000..2f543f45
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt
 @@ -0,0 +1,235 @@
@@ -9157,7 +10155,7 @@ index 00000000..65441985
 +            text.typeface = if (selected) AndroidUtilities.bold() else null
 +            canvas.drawText(TextUtils.ellipsize(title, text, w, TextUtils.TruncateAt.END).toString(), w / 2, h + dpf2(21f), text)
 +
-+            SlideThemes.scheduleFrame(this, scene, slow = true)
++            SlideThemes.scheduleFrame(this, scene, small = true)
 +        }
 +
 +        /** A message with two lines of text drawn as bars. */
@@ -9764,10 +10762,10 @@ index 00000000..6d370651
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/InkScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/InkScene.kt
 new file mode 100644
-index 00000000..c67ef0ac
+index 00000000..789bd945
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/InkScene.kt
-@@ -0,0 +1,281 @@
+@@ -0,0 +1,296 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -9810,7 +10808,7 @@ index 00000000..c67ef0ac
 +    override val placeholderTop = paper
 +    override val placeholderBottom = paper
 +    override val animated = Build.VERSION.SDK_INT >= 33
-+    override val calm = true
++    override val rate = 120
 +    override val detail = .78f
 +    override val stillTime = if (dark) 61.4f else 118.3f
 +
@@ -9824,8 +10822,10 @@ index 00000000..c67ef0ac
 +    private val stir = FloatArray(COUNT * 4)
 +    /** line in dp, wash, tone, frequency */
 +    private val look = FloatArray(COUNT * 4)
-+    /** petals and phase of the swelling of lines; turn and reach of a whirl beside the drop */
++    /** petals and phase of the swelling of lines; turn of a whirl beside the drop and its reach, as 1 / radius² */
 +    private val brush = FloatArray(COUNT * 4)
++    /** centre of the whirl, radius² of the drop */
++    private val spin = FloatArray(COUNT * 4)
 +
 +    override fun bake() {
 +        still = snapshot(432, 936, stillTime)
@@ -9849,6 +10849,7 @@ index 00000000..c67ef0ac
 +        s.setFloatUniform("stir", stir)
 +        s.setFloatUniform("look", look)
 +        s.setFloatUniform("brush", brush)
++        s.setFloatUniform("spin", spin)
 +        s.setFloatUniform("ink", Color.red(ink) / 255f, Color.green(ink) / 255f, Color.blue(ink) / 255f)
 +        s.setFloatUniform("paper", Color.red(paper) / 255f, Color.green(paper) / 255f, Color.blue(paper) / 255f)
 +        fill.shader = s
@@ -9898,7 +10899,10 @@ index 00000000..c67ef0ac
 +
 +            brush[a] = 2f + floor(4 * rnd(n, 10)); brush[a + 1] = TAU * rnd(n, 11)
 +            brush[a + 2] = (if (rnd(n, 12) < .5f) -1 else 1) * (.7f + 1.7f * rnd(n, 13)) * grow
-+            brush[a + 3] = .10f + .13f * rnd(n, 14)
++            val reach = .10f + .13f * rnd(n, 14)
++            brush[a + 3] = 1 / (REACH * reach * reach)
++            spin[a] = drop[a] - stir[a + 1] * WHIRL; spin[a + 1] = drop[a + 1] + stir[a] * WHIRL
++            spin[a + 2] = drop[a + 2] * drop[a + 2]
 +        }
 +    }
 +
@@ -9928,21 +10932,25 @@ index 00000000..c67ef0ac
 +            val ta = (ax * dx + ay * dy) * bend; ax -= dy * ta; ay += dx * ta
 +            val tb = (bx * dx + by * dy) * bend; bx -= dy * tb; by += dx * tb
 +
-+            // the whirl
-+            val cx = drop[a] - dy * WHIRL; val cy = drop[a + 1] + dx * WHIRL
++            // the whirl; it ends at a distance, so most of the picture does not have to compute it
++            val cx = spin[a]; val cy = spin[a + 1]
 +            val ux = px - cx; val uy = py - cy
-+            val reach = 1 / (brush[a + 3] * brush[a + 3])
-+            val turn = brush[a + 2] * exp(-(ux * ux + uy * uy) * reach)
-+            val co = cos(turn); val si = sin(turn)
-+            val vx = co * ux - si * uy; val vy = si * ux + co * uy
-+            val wa = -2 * reach * turn * (ux * ax + uy * ay); val wb = -2 * reach * turn * (ux * bx + uy * by)
-+            var tx = co * ax - si * ay - vy * wa; ay = si * ax + co * ay + vx * wa; ax = tx
-+            tx = co * bx - si * by - vy * wb; by = si * bx + co * by + vx * wb; bx = tx
-+            px = cx + vx; py = cy + vy
++            val m = 1 - (ux * ux + uy * uy) * brush[a + 3]
++            if (m > 0) {
++                val m3 = m * m * m * brush[a + 2]
++                val turn = m3 * m
++                val co = cos(turn); val si = sin(turn)
++                val vx = co * ux - si * uy; val vy = si * ux + co * uy
++                val pull = -8 * brush[a + 3] * m3
++                val wa = pull * (ux * ax + uy * ay); val wb = pull * (ux * bx + uy * by)
++                var tx = co * ax - si * ay - vy * wa; ay = si * ax + co * ay + vx * wa; ax = tx
++                tx = co * bx - si * by - vy * wb; by = si * bx + co * by + vx * wb; bx = tx
++                px = cx + vx; py = cy + vy
++            }
 +
 +            val qx = px - drop[a]; val qy = py - drop[a + 1]
 +            val d2 = qx * qx + qy * qy
-+            val r2 = drop[a + 2] * drop[a + 2]
++            val r2 = spin[a + 2]
 +            if (d2 < r2) {
 +                val rings = drop[a + 3]
 +                val f = d2 / r2 * rings
@@ -9975,6 +10983,8 @@ index 00000000..c67ef0ac
 +        const val COUNT = 16
 +        private const val PERIOD = 2.4f
 +        private const val WHIRL = .21f
++        /** Where (1 - x / REACH)⁴, the shape of a whirl, comes closest to a bell curve. */
++        private const val REACH = 4.8f
 +
 +        /** [cover] in the language of the graphics chip. */
 +        const val CODE = """
@@ -9983,6 +10993,7 @@ index 00000000..c67ef0ac
 +            uniform float4 stir[$COUNT];
 +            uniform float4 look[$COUNT];
 +            uniform float4 brush[$COUNT];
++            uniform float4 spin[$COUNT];
 +            uniform float3 ink;
 +            uniform float3 paper;
 +
@@ -10001,21 +11012,23 @@ index 00000000..c67ef0ac
 +                    a += side * (dot(a, dir) * bend);
 +                    b += side * (dot(b, dir) * bend);
 +
-+                    float2 c = drop[i].xy + side * $WHIRL;
-+                    float2 u = p - c;
-+                    float reach = 1.0 / (brush[i].w * brush[i].w);
-+                    float turn = brush[i].z * exp(-dot(u, u) * reach);
-+                    float co = cos(turn);
-+                    float si = sin(turn);
-+                    float2 v = float2(co * u.x - si * u.y, si * u.x + co * u.y);
-+                    float2 w = float2(-v.y, v.x) * (-2.0 * reach * turn);
-+                    a = float2(co * a.x - si * a.y, si * a.x + co * a.y) + w * dot(u, a);
-+                    b = float2(co * b.x - si * b.y, si * b.x + co * b.y) + w * dot(u, b);
-+                    p = c + v;
++                    float2 u = p - spin[i].xy;
++                    float m = 1.0 - dot(u, u) * brush[i].w;
++                    if (m > 0.0) {
++                        float m3 = m * m * m * brush[i].z;
++                        float turn = m3 * m;
++                        float co = cos(turn);
++                        float si = sin(turn);
++                        float2 v = float2(co * u.x - si * u.y, si * u.x + co * u.y);
++                        float2 w = float2(-v.y, v.x) * (-8.0 * brush[i].w * m3);
++                        a = float2(co * a.x - si * a.y, si * a.x + co * a.y) + w * dot(u, a);
++                        b = float2(co * b.x - si * b.y, si * b.x + co * b.y) + w * dot(u, b);
++                        p = spin[i].xy + v;
++                    }
 +
 +                    float2 q = p - drop[i].xy;
 +                    float d2 = dot(q, q);
-+                    float r2 = drop[i].z * drop[i].z;
++                    float r2 = spin[i].z;
 +                    if (d2 < r2) {
 +                        float rings = drop[i].w;
 +                        float f = d2 / r2 * rings;
@@ -10051,7 +11064,7 @@ index 00000000..c67ef0ac
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/SlideScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SlideScene.kt
 new file mode 100644
-index 00000000..8f8e4adc
+index 00000000..13852dd9
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SlideScene.kt
 @@ -0,0 +1,275 @@
@@ -10092,8 +11105,8 @@ index 00000000..8f8e4adc
 +
 +    open val animated: Boolean = true
 +
-+    /** Slow enough to need only half of the frames. */
-+    open val calm: Boolean = false
++    /** Frames a second worth painting: soft shapes look the same above 60, thin sharp lines do not. */
++    open val rate: Int = 60
 +
 +    /** The share of the screen's resolution it is painted at; below one for scenes computed pixel by pixel. */
 +    open val detail: Float = 1f
@@ -11499,6 +12512,130 @@ index 1d14d4e1..b2eaf8e1 100644
          if (!overrideTheme) {
              int backgroundColor = defaultTheme ? 0 : currentColors.get(key_chat_wallpaper);
              int gradientToColor3 = currentColors.get(key_chat_wallpaper_gradient_to3);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java
+index 9666f5a0..fa9c0b99 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java
+@@ -113,7 +113,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+             VIEW_TYPE_GRAY_SECTION = 20,
+             VIEW_TYPE_FORWARD_TO_STORIES_CELL = 21,
+             VIEW_TYPE_HEADER_3 = 22,
+-            VIEW_TYPE_DIALOG_COMMUNITY = 23;
++            VIEW_TYPE_DIALOG_COMMUNITY = 23,
++            VIEW_TYPE_SLIDE_LIKED = 4210;
+ 
+     private Context mContext;
+     private ArchiveHintCell archiveHintCell;
+@@ -185,6 +186,10 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+     }
+ 
+     public int fixPosition(int position) {
++        final int slideRow = findSlideLiked();
++        if (slideRow >= 0 && position > slideRow) {
++            position--;
++        }
+         if (hasChatlistHint) {
+             position--;
+         }
+@@ -238,6 +243,33 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+         return currentCount;
+     }
+ 
++    public int findSlideLiked() {
++        for (int i = 0, N = Math.min(itemInternals.size(), 3); i < N; i++) {
++            if (itemInternals.get(i).viewType == VIEW_TYPE_SLIDE_LIKED) {
++                return i;
++            }
++        }
++        return -1;
++    }
++
++    /** The row of liked messages and channels on the second side: above all chats, under the archive. */
++    private void insertSlideLiked() {
++        if (!com.slidegram.liked.SlideLiked.getAvailable() || parentFragment == null || dialogsType != DialogsActivity.DIALOGS_TYPE_DEFAULT || folderId != 0 || communityId != 0 || isOnlySelect) {
++            return;
++        }
++        int index = 0;
++        if (!itemInternals.isEmpty()) {
++            final ItemInternal first = itemInternals.get(0);
++            if (first.viewType != VIEW_TYPE_DIALOG && first.viewType != VIEW_TYPE_EMPTY) {
++                return;
++            }
++            if (first.isFolder) {
++                index = 1;
++            }
++        }
++        itemInternals.add(index, new ItemInternal(VIEW_TYPE_SLIDE_LIKED, "slide_liked"));
++    }
++
+     public int findDialogPosition(long dialogId) {
+         for (int i = 0; i < itemInternals.size(); i++) {
+             if (itemInternals.get(i).dialog != null && itemInternals.get(i).dialog.id == dialogId) {
+@@ -687,6 +719,12 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+                 }
+                 view = dialogCell2;
+                 break;
++            case VIEW_TYPE_SLIDE_LIKED:
++                DialogCell likedCell = new DialogCell(parentFragment, mContext, true, false, currentAccount, null);
++                likedCell.setSlideAvatar(new com.slidegram.liked.SlideHeartDrawable());
++                likedCell.setIsTransitionSupport(isTransitionSupport);
++                view = likedCell;
++                break;
+             case VIEW_TYPE_FORWARD_TO_STORIES_CELL:
+             case VIEW_TYPE_DIALOG:
+                 if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO ||
+@@ -943,6 +981,21 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+                 cell.checkHeight();
+                 break;
+             }
++            case VIEW_TYPE_SLIDE_LIKED: {
++                DialogCell cell = (DialogCell) holder.itemView;
++                DialogCell.CustomDialog customDialog = new DialogCell.CustomDialog();
++                customDialog.name = getString(R.string.SlideLiked);
++                customDialog.message = com.slidegram.liked.SlideLiked.summary();
++                cell.useSeparator = false;
++                cell.fullSeparator = false;
++                cell.setDialog(customDialog);
++                cell.checkHeight();
++                if (cell.collapsed != collapsedView) {
++                    cell.collapsed = collapsedView;
++                    cell.requestLayout();
++                }
++                break;
++            }
+             case VIEW_TYPE_DIALOG_COMMUNITY: {
+                 Object item = getItem(i);
+                 DialogCell cell = (DialogCell) holder.itemView;
+@@ -1552,7 +1605,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+                         } else {
+                             dialogsHeight += cellHeight;
+                         }
+-                    } else  if (itemInternals.get(i).viewType == VIEW_TYPE_FLICKER) {
++                    } else  if (itemInternals.get(i).viewType == VIEW_TYPE_FLICKER || itemInternals.get(i).viewType == VIEW_TYPE_SLIDE_LIKED) {
+                         dialogsHeight += cellHeight;
+                     }
+                 }
+@@ -1650,6 +1703,11 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+     }
+ 
+     private void updateItemList() {
++        updateChatList();
++        insertSlideLiked();
++    }
++
++    private void updateChatList() {
+         if (communityId != 0) {
+             updateItemListForCommunity();
+             return;
+@@ -1863,6 +1921,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+             } else {
+                 return AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1;
+             }
++        } else if (itemInternals.get(position).viewType == VIEW_TYPE_SLIDE_LIKED) {
++            return AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1;
+         }
+         return 0;
+     }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
 index 40e64228..e6e65169 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
@@ -11514,6 +12651,48 @@ index 40e64228..e6e65169 100644
          timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));
          if (additionalDrawableWidth != 0) {
              timeTextWidth = timeWidth += additionalDrawableWidth;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
+index f35a03a7..1cfcfb16 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
+@@ -340,6 +340,17 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
+         this.isTransitionSupport = isTransitionSupport;
+     }
+ 
++    private Drawable slideAvatar;
++
++    /** A row that stands for a list of ours rather than for a chat. */
++    public void setSlideAvatar(Drawable drawable) {
++        slideAvatar = drawable;
++    }
++
++    public boolean isSlideRow() {
++        return slideAvatar != null;
++    }
++
+     public void setIsShareToStoryCell() {
+         repostStoryDrawable = new ShareDialogCell.RepostStoryDrawable(getContext(), this, R.drawable.forward_to_stories, resourcesProvider);
+         isShareToStoryCell = true;
+@@ -1425,6 +1436,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
+             showChecks = false;
+             drawTime = false;
+         }
++        if (slideAvatar != null) {
++            showChecks = false;
++            drawTime = false;
++        }
+ 
+         if (customDialog != null) {
+             if (customDialog.type == 2) {
+@@ -3504,6 +3519,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
+             avatarDrawable.setInfo(customDialog.id, customDialog.name, null);
+             if (isShareToStoryCell) {
+                 avatarImage.setImage(null, "50_50", repostStoryDrawable, null, 0);
++            } else if (slideAvatar != null) {
++                avatarImage.setImage(null, "50_50", slideAvatar, null, 0);
+             } else {
+                 avatarImage.setImage(null, "50_50", avatarDrawable, null, 0);
+             }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java
 index 1e11cd3d..64469907 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java
@@ -11537,18 +12716,28 @@ index 1e11cd3d..64469907 100644
                                      intent.setDataAndType(Uri.fromFile(f), "video/mp4");
                                  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-index 0ba93f84..28f81ea1 100644
+index 0ba93f84..a60c24dc 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-@@ -1919,6 +1919,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -1497,6 +1497,7 @@ public class ChatActivity extends BaseFragment implements
+     private final static int OPTION_IMPORT_SETTINGS = 207;
+     private final static int OPTION_PLUGINS_ITEMS = 208;
+     private final static int OPTION_GO_TO_POST = 209;
++    private final static int OPTION_SLIDE_LIKE = 4211;
+ 
+     private final Client client = new Client.Builder().build();
+ 
+@@ -1919,6 +1920,9 @@ public class ChatActivity extends BaseFragment implements
      private final static int tag_message = 28;
      private final static int boost_group = 29;
      private final static int to_beginning = 95;
 +    private final static int slide_read = 4210;
++    private final static int slide_like = 4211;
++    private ActionBarMenuItem.Item slideLikeItem;
  
      private final static int bot_help = 30;
      private final static int bot_settings = 31;
-@@ -3252,6 +3253,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -3252,6 +3256,7 @@ public class ChatActivity extends BaseFragment implements
              .add(NotificationCenter.didLoadSendAsPeers)
              .add(NotificationCenter.closeChatActivity)
              .add(NotificationCenter.messagesDeleted)
@@ -11556,27 +12745,37 @@ index 0ba93f84..28f81ea1 100644
              .add(NotificationCenter.historyCleared)
              .add(NotificationCenter.messageReceivedByServer)
              .add(NotificationCenter.messageReceivedByAck)
-@@ -4373,6 +4375,9 @@ public class ChatActivity extends BaseFragment implements
+@@ -4373,6 +4378,15 @@ public class ChatActivity extends BaseFragment implements
                      } else {
                          getNotificationCenter().postNotificationName(NotificationCenter.openBoostForUsersDialog, dialog_id);
                      }
 +                } else if (id == slide_read) {
 +                    com.slidegram.ghost.SlideGhost.readNow(currentAccount, dialog_id);
 +                    BulletinFactory.of(ChatActivity.this).createSimpleBulletin(R.raw.contact_check, LocaleController.getString(R.string.SlideGhostReadDone)).show();
++                } else if (id == slide_like) {
++                    final boolean liked = com.slidegram.liked.SlideLiked.toggle(currentAccount, currentChat, chatInfo);
++                    if (slideLikeItem != null) {
++                        slideLikeItem.setText(LocaleController.getString(liked ? R.string.SlideLikedRemove : R.string.SlideLikedAdd));
++                    }
++                    BulletinFactory.of(ChatActivity.this).createSimpleBulletin(R.raw.contact_check, LocaleController.getString(liked ? R.string.SlideLikedAdded : R.string.SlideLikedRemoved)).show();
                  } else if (id == to_beginning) {
                      scrollToMessageId(1, 0, false, 0, true, 0);
                  } else if (id == show_pinned) {
-@@ -4854,6 +4859,9 @@ public class ChatActivity extends BaseFragment implements
+@@ -4854,6 +4868,13 @@ public class ChatActivity extends BaseFragment implements
              }
              translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
              updateTranslateItemVisibility();
 +            if (com.slidegram.ghost.SlideGhost.hidesReading(currentAccount, dialog_id)) {
 +                headerItem.lazilyAddSubItem(slide_read, R.drawable.msg_markread, LocaleController.getString(R.string.SlideGhostRead));
 +            }
++            slideLikeItem = null;
++            if (com.slidegram.liked.SlideLiked.getAvailable() && ChatObject.isChannel(currentChat)) {
++                slideLikeItem = headerItem.lazilyAddSubItem(slide_like, R.drawable.msg_input_like, LocaleController.getString(com.slidegram.liked.SlideLiked.isLiked(currentChat) ? R.string.SlideLikedRemove : R.string.SlideLikedAdd));
++            }
              headerItem.lazilyAddSubItem(to_beginning, R.drawable.msg_to_beginning, LocaleController.getString(R.string.ToBeginning));
  
              boolean allowShowPinned = currentChat != null ? (ChatObject.canUserDoAction(currentChat, ChatObject.ACTION_PIN) || ChatObject.isChannel(currentChat)) : (currentEncryptedChat == null ? (currentUser != null) : false);
-@@ -13307,7 +13315,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -13307,7 +13328,7 @@ public class ChatActivity extends BaseFragment implements
                  }
                  if (Build.VERSION.SDK_INT >= 24) {
                      try {
@@ -11585,7 +12784,7 @@ index 0ba93f84..28f81ea1 100644
                          intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } catch (Exception e) {
                          FileLog.e(e);
-@@ -15268,7 +15276,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -15268,7 +15289,7 @@ public class ChatActivity extends BaseFragment implements
                  File image = AndroidUtilities.generatePicturePath();
                  if (image != null) {
                      if (Build.VERSION.SDK_INT >= 24) {
@@ -11594,7 +12793,7 @@ index 0ba93f84..28f81ea1 100644
                          takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                          takePictureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } else {
-@@ -15335,7 +15343,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -15335,7 +15356,7 @@ public class ChatActivity extends BaseFragment implements
                  File video = AndroidUtilities.generateVideoPath();
                  if (video != null) {
                      if (Build.VERSION.SDK_INT >= 24) {
@@ -11603,7 +12802,7 @@ index 0ba93f84..28f81ea1 100644
                          takeVideoIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                          takeVideoIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } else {
-@@ -26146,6 +26154,19 @@ public class ChatActivity extends BaseFragment implements
+@@ -26146,6 +26167,19 @@ public class ChatActivity extends BaseFragment implements
                      }
                  }
              }
@@ -11623,7 +12822,19 @@ index 0ba93f84..28f81ea1 100644
          } else if (id == NotificationCenter.messagesReadContent) {
              long did = (Long) args[0];
              if (did != dialog_id && (ChatObject.isChannel(currentChat) || did != 0)) {
-@@ -36657,7 +36678,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -36427,6 +36461,11 @@ public class ChatActivity extends BaseFragment implements
+                 }
+                 break;
+             }
++            case OPTION_SLIDE_LIKE: {
++                final boolean liked = com.slidegram.liked.SlideLiked.toggle(selectedObject, selectedObjectGroup);
++                BulletinFactory.of(ChatActivity.this).createSimpleBulletin(R.raw.contact_check, LocaleController.getString(liked ? R.string.SlideLikedAdded : R.string.SlideLikedRemoved)).show();
++                break;
++            }
+             case OPTION_REPEAT: {
+                 if (checkSlowMode(chatActivityEnterView.getSendButton())) {
+                     return;
+@@ -36657,7 +36696,7 @@ public class ChatActivity extends BaseFragment implements
                  File f = new File(path);
                  if (Build.VERSION.SDK_INT >= 24) {
                      try {
@@ -11632,7 +12843,7 @@ index 0ba93f84..28f81ea1 100644
                          intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } catch (Exception ignore) {
                          intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f));
-@@ -45433,7 +45454,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -45433,7 +45472,7 @@ public class ChatActivity extends BaseFragment implements
                      Intent intent = new Intent(Intent.ACTION_VIEW);
                      if (Build.VERSION.SDK_INT >= 24) {
                          intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -11641,6 +12852,18 @@ index 0ba93f84..28f81ea1 100644
                      } else {
                          intent.setDataAndType(Uri.fromFile(f), "video/mp4");
                      }
+@@ -50161,6 +50200,11 @@ public class ChatActivity extends BaseFragment implements
+                 options.add(OPTION_CLEAR_FROM_CACHE);
+                 icons.add(R.drawable.msg_clear);
+             }
++            if (com.slidegram.liked.SlideLiked.canLike(selectedObject)) {
++                items.add(LocaleController.getString(com.slidegram.liked.SlideLiked.isLiked(selectedObject) ? R.string.SlideLikedRemove : R.string.SlideLikedAdd));
++                options.add(OPTION_SLIDE_LIKE);
++                icons.add(R.drawable.msg_input_like);
++            }
+             if (AiController.canUseAI() && ExteraConfig.getShowGenerateButton() && (!TextUtils.isEmpty(ChatUtils.getInstance().getMessageText(selectedObject, selectedObjectGroup)) || AiController.canSendImage(selectedObject)) && selectedObject.messageOwner != null && selectedObject.messageOwner.action == null && selectedObject.isSent()) {
+                 items.add(LocaleController.getString(R.string.Generate));
+                 options.add(OPTION_GENERATE);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
 index 7c016b5d..964ff23d 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
@@ -11710,9 +12933,18 @@ index e35cb5b5..891b24cd 100644
                                  takePictureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                              } else {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
-index 6bcf21aa..3b793d47 100644
+index 6bcf21aa..bac647b7 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+@@ -2500,7 +2500,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+                 swipingFolder = false;
+                 return 0;
+             }
+-            if (!onlySelect && parentPage.isDefaultDialogType() && slidingView == null && viewHolder.itemView instanceof DialogCell) {
++            if (!onlySelect && parentPage.isDefaultDialogType() && slidingView == null && viewHolder.itemView instanceof DialogCell && !((DialogCell) viewHolder.itemView).isSlideRow()) {
+                 DialogCell dialogCell = (DialogCell) viewHolder.itemView;
+                 long dialogId = dialogCell.getDialogId();
+                 if (actionBar.isActionModeShowed(null)) {
 @@ -4225,6 +4225,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
  
          ContentView contentView = new ContentView(context);
@@ -11721,6 +12953,43 @@ index 6bcf21aa..3b793d47 100644
  
          final PointF tmpPoint = new PointF();
          iBlur3Capture = (canvas, position) -> {
+@@ -4573,6 +4574,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+             viewPage.listView.setOnItemClickListener((view, position, x, y) -> {
+                 if (view instanceof GraySectionCell)
+                     return;
++                if (view instanceof DialogCell && ((DialogCell) view).isSlideRow()) {
++                    if (!actionBar.isActionModeShowed(null) && getParentActivity() != null) {
++                        presentFragment(new com.slidegram.liked.SlideLikedActivity());
++                    }
++                    return;
++                }
+                 if (view instanceof DialogCell && ((DialogCell) view).isBlocked()) {
+                     showPremiumBlockedToast(view, ((DialogCell) view).getDialogId());
+                     return;
+@@ -7333,6 +7340,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+         mainTabsHiddenByScroll = false;
+         hideOnScrollTracker.reset();
+         checkUi_mainTabsVisible();
++        if (viewPages != null && com.slidegram.liked.SlideLiked.getAvailable()) {
++            for (ViewPage page : viewPages) {
++                final int row = page == null || page.dialogsAdapter == null ? -1 : page.dialogsAdapter.findSlideLiked();
++                if (row >= 0) {
++                    page.dialogsAdapter.notifyItemChanged(row);
++                }
++            }
++        }
+         if (dialogStoriesCell != null) {
+             dialogStoriesCell.onResume();
+         }
+@@ -8653,7 +8668,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+     }
+ 
+     private boolean onItemLongClick(RecyclerListView listView, View view, int position, float x, float y, int dialogsType, RecyclerListView.Adapter adapter) {
+-        if (getParentActivity() == null || view instanceof DialogsHintCell) {
++        if (getParentActivity() == null || view instanceof DialogsHintCell || view instanceof DialogCell && ((DialogCell) view).isSlideRow()) {
+             return false;
+         }
+         if (adapter.getItemViewType(position) == DialogsAdapter.VIEW_TYPE_FORWARD_TO_STORIES_CELL) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
 index 7a1aa408..b93c90b6 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
@@ -15025,7 +16294,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..df4967da 100644
+index 9107df3f..8c9dcdea 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -15037,7 +16306,7 @@ index 9107df3f..df4967da 100644
  
      <!-- Главное меню -->
      <string name="Links">Ссылки</string>
-@@ -1414,4 +1414,70 @@
+@@ -1414,4 +1414,84 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -15107,6 +16376,20 @@ index 9107df3f..df4967da 100644
 +    <string name="SlideDoorNoGallery">На этой стороне сохранение в галерею отключено</string>
 +    <string name="SlideCoverTitle">Подождите немного</string>
 +    <string name="SlideCoverText">Идёт обновление…</string>
++    <string name="SlideLiked">Понравившееся</string>
++    <string name="SlideLikedMessages">Сообщения</string>
++    <string name="SlideLikedChannels">Каналы</string>
++    <string name="SlideLikedCounts">Сообщения: %1$d · Каналы: %2$d</string>
++    <string name="SlideLikedNothing">Пока пусто</string>
++    <string name="SlideLikedMessagesHint">Нажмите на сообщение в любом чате и выберите «В понравившееся». Оно сохранится здесь вместе с фото, даже если его потом удалят.</string>
++    <string name="SlideLikedChannelsHint">Откройте канал, нажмите три точки вверху и выберите «В понравившееся».</string>
++    <string name="SlideLikedAdd">В понравившееся</string>
++    <string name="SlideLikedRemove">Убрать из понравившегося</string>
++    <string name="SlideLikedAdded">Добавлено в понравившееся</string>
++    <string name="SlideLikedRemoved">Убрано из понравившегося</string>
++    <string name="SlideLikedOpen">Открыть</string>
++    <string name="SlideLikedMore">Показать полностью</string>
++    <string name="SlideLikedGone">Оригинал уже недоступен. Здесь осталась сохранённая копия.</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/colors.xml b/TMessagesProj/src/main/res/values/colors.xml
 index 7f9cb866..bc9c5cfb 100755
@@ -15122,7 +16405,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..c9f10110 100644
+index 3c57d0cd..5136f94a 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -15136,7 +16419,7 @@ index 3c57d0cd..c9f10110 100644
  
      <!-- Main Menu -->
      <string name="Links">Links</string>
-@@ -1460,4 +1460,70 @@
+@@ -1460,4 +1460,84 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -15206,6 +16489,20 @@ index 3c57d0cd..c9f10110 100644
 +    <string name="SlideDoorNoGallery">Saving to the gallery is off on this side</string>
 +    <string name="SlideCoverTitle">Please wait a moment</string>
 +    <string name="SlideCoverText">Updating…</string>
++    <string name="SlideLiked">Liked</string>
++    <string name="SlideLikedMessages">Messages</string>
++    <string name="SlideLikedChannels">Channels</string>
++    <string name="SlideLikedCounts">Messages: %1$d · Channels: %2$d</string>
++    <string name="SlideLikedNothing">Nothing yet</string>
++    <string name="SlideLikedMessagesHint">Tap a message in any chat and choose “Add to Liked”. It is kept here with its photos, even if it gets deleted later.</string>
++    <string name="SlideLikedChannelsHint">Open a channel, tap the three dots at the top and choose “Add to Liked”.</string>
++    <string name="SlideLikedAdd">Add to Liked</string>
++    <string name="SlideLikedRemove">Remove from Liked</string>
++    <string name="SlideLikedAdded">Added to Liked</string>
++    <string name="SlideLikedRemoved">Removed from Liked</string>
++    <string name="SlideLikedOpen">Open</string>
++    <string name="SlideLikedMore">Show more</string>
++    <string name="SlideLikedGone">The original is no longer available. The saved copy stays here.</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/strings.xml b/TMessagesProj/src/main/res/values/strings.xml
 index 0a4eef0f..637c971f 100644
