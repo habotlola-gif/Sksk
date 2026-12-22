@@ -149,10 +149,10 @@ index 7dd2acaa..1d6c4eb8 100644
              android:targetActivity="org.telegram.ui.LaunchActivity"
 diff --git a/TMessagesProj/src/main/assets/slide_aurora.attheme b/TMessagesProj/src/main/assets/slide_aurora.attheme
 new file mode 100644
-index 00000000..fb60a586
+index 00000000..0b87ab52
 --- /dev/null
 +++ b/TMessagesProj/src/main/assets/slide_aurora.attheme
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,515 @@
 +actionBarActionModeDefault=-16045264
 +actionBarActionModeDefaultIcon=-1
 +actionBarActionModeDefaultSelector=435090419
@@ -547,9 +547,6 @@ index 00000000..fb60a586
 +files_folderIconBackground=-14172533
 +glass_defaultIcon=-1593835521
 +glass_defaultText=-1593835521
-+glass_tabSelected=-14639500
-+glass_tabSelectedText=-14906522
-+glass_tabUnselected=-16245215
 +glass_targetMainTabs=-15978956
 +glass_targetMainTopPanel=-15912649
 +graySection=-16245215
@@ -633,13 +630,10 @@ index 00000000..fb60a586
 +switchTrackBlueThumb=-16111828
 +switchTrackBlueThumbChecked=-14185366
 +switchTrackChecked=-14372222
-+telegram_color=-14505861
-+telegram_color_text=-14772626
 +text_RedBold=-1152913
 +text_RedRegular=-1152913
 +undo_background=-233882557
 +voipgroup_topPanelGray=-10521727
-+wallet_comment=-789002
 +wallet_out_commentBorder=-12691621
 +windowBackgroundCheckText=-1
 +windowBackgroundChecked=-14185366
@@ -2494,10 +2488,10 @@ index 00000000..371136f2
 +windowBackgroundWhiteValueText=-7899934
 diff --git a/TMessagesProj/src/main/assets/slide_midnight.attheme b/TMessagesProj/src/main/assets/slide_midnight.attheme
 new file mode 100644
-index 00000000..eec638ea
+index 00000000..4c144e9e
 --- /dev/null
 +++ b/TMessagesProj/src/main/assets/slide_midnight.attheme
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,515 @@
 +actionBarActionModeDefault=-16053230
 +actionBarActionModeDefaultIcon=-1
 +actionBarActionModeDefaultSelector=435286775
@@ -2892,9 +2886,6 @@ index 00000000..eec638ea
 +files_folderIconBackground=-7494657
 +glass_defaultIcon=-1593835521
 +glass_defaultText=-1593835521
-+glass_tabSelected=-10124289
-+glass_tabSelectedText=-11833601
-+glass_tabUnselected=-15855849
 +glass_targetMainTabs=-15197657
 +glass_targetMainTopPanel=-15066070
 +graySection=-16777216
@@ -2978,13 +2969,10 @@ index 00000000..eec638ea
 +switchTrackBlueThumb=-15460831
 +switchTrackBlueThumbChecked=-11242767
 +switchTrackChecked=-8480769
-+telegram_color=-9269761
-+telegram_color_text=-10847745
 +text_RedBold=-1152913
 +text_RedRegular=-1152913
 +undo_background=-232774859
 +voipgroup_topPanelGray=-10521727
-+wallet_comment=-723465
 +wallet_out_commentBorder=-12038016
 +windowBackgroundCheckText=-1
 +windowBackgroundChecked=-11242767
@@ -4150,10 +4138,10 @@ index 00000000..29e86f0a
 +windowBackgroundWhiteValueText=-15132391
 diff --git a/TMessagesProj/src/main/assets/slide_space.attheme b/TMessagesProj/src/main/assets/slide_space.attheme
 new file mode 100644
-index 00000000..e95a5212
+index 00000000..928d9d7e
 --- /dev/null
 +++ b/TMessagesProj/src/main/assets/slide_space.attheme
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,515 @@
 +actionBarActionModeDefault=-15067594
 +actionBarActionModeDefaultIcon=-1
 +actionBarActionModeDefaultSelector=435352055
@@ -4548,9 +4536,6 @@ index 00000000..e95a5212
 +files_folderIconBackground=-5137925
 +glass_defaultIcon=-1593835521
 +glass_defaultText=-1593835521
-+glass_tabSelected=-6851079
-+glass_tabSelectedText=-8036616
-+glass_tabUnselected=-15133389
 +glass_targetMainTabs=-14212784
 +glass_targetMainTopPanel=-14081194
 +graySection=-15462103
@@ -4634,13 +4619,10 @@ index 00000000..e95a5212
 +switchTrackBlueThumb=-14607292
 +switchTrackBlueThumbChecked=-7969556
 +switchTrackChecked=-5796870
-+telegram_color=-6323974
-+telegram_color_text=-7377927
 +text_RedBold=-1152913
 +text_RedRegular=-1152913
 +undo_background=-231593368
 +voipgroup_topPanelGray=-10521727
-+wallet_comment=-657929
 +wallet_out_commentBorder=-11318143
 +windowBackgroundCheckText=-1
 +windowBackgroundChecked=-7969556
@@ -4677,10 +4659,10 @@ index 00000000..e95a5212
 +windowBackgroundWhiteValueText=-523980036
 diff --git a/TMessagesProj/src/main/assets/slide_sunset.attheme b/TMessagesProj/src/main/assets/slide_sunset.attheme
 new file mode 100644
-index 00000000..507ff0ea
+index 00000000..0b704b03
 --- /dev/null
 +++ b/TMessagesProj/src/main/assets/slide_sunset.attheme
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,515 @@
 +actionBarActionModeDefault=-13886912
 +actionBarActionModeDefaultIcon=-1
 +actionBarActionModeDefaultSelector=435483127
@@ -5075,9 +5057,6 @@ index 00000000..507ff0ea
 +files_folderIconBackground=-31141
 +glass_defaultIcon=-1593835521
 +glass_defaultText=-1593835521
-+glass_tabSelected=-46582
-+glass_tabSelectedText=-1819648
-+glass_tabUnselected=-14412492
 +glass_targetMainTabs=-13164208
 +glass_targetMainTopPanel=-12901546
 +graySection=-14478029
@@ -5161,13 +5140,10 @@ index 00000000..507ff0ea
 +switchTrackBlueThumb=-13689787
 +switchTrackBlueThumbChecked=-2144494
 +switchTrackChecked=-36288
-+telegram_color=-40921
-+telegram_color_text=-704512
 +text_RedBold=-1152913
 +text_RedRegular=-1152913
 +undo_background=-230217113
 +voipgroup_topPanelGray=-10521727
-+wallet_comment=-592648
 +wallet_out_commentBorder=-10401921
 +windowBackgroundCheckText=-1
 +windowBackgroundChecked=-2144494
@@ -5204,10 +5180,10 @@ index 00000000..507ff0ea
 +windowBackgroundWhiteValueText=-520116344
 diff --git a/TMessagesProj/src/main/assets/slide_violet.attheme b/TMessagesProj/src/main/assets/slide_violet.attheme
 new file mode 100644
-index 00000000..f4a2730f
+index 00000000..743397c3
 --- /dev/null
 +++ b/TMessagesProj/src/main/assets/slide_violet.attheme
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,515 @@
 +actionBarActionModeDefault=-14673862
 +actionBarActionModeDefaultIcon=-1
 +actionBarActionModeDefaultSelector=435352054
@@ -5602,9 +5578,6 @@ index 00000000..f4a2730f
 +files_folderIconBackground=-4679693
 +glass_defaultIcon=-1593835521
 +glass_defaultText=-1593835521
-+glass_tabSelected=-6261521
-+glass_tabSelectedText=-7315987
-+glass_tabUnselected=-14805450
 +glass_targetMainTabs=-13753516
 +glass_targetMainTopPanel=-13556391
 +graySection=-15133907
@@ -5688,13 +5661,10 @@ index 00000000..f4a2730f
 +switchTrackBlueThumb=-14213817
 +switchTrackBlueThumbChecked=-7314463
 +switchTrackChecked=-5272846
-+telegram_color=-5799951
-+telegram_color_text=-6722834
 +text_RedBold=-1152913
 +text_RedRegular=-1152913
 +undo_background=-231002772
 +voipgroup_topPanelGray=-10521727
-+wallet_comment=-657929
 +wallet_out_commentBorder=-11056008
 +windowBackgroundCheckText=-1
 +windowBackgroundChecked=-7314463
@@ -5731,10 +5701,10 @@ index 00000000..f4a2730f
 +windowBackgroundWhiteValueText=-523587082
 diff --git a/TMessagesProj/src/main/assets/slide_water.attheme b/TMessagesProj/src/main/assets/slide_water.attheme
 new file mode 100644
-index 00000000..e2a29086
+index 00000000..4d9f6ab6
 --- /dev/null
 +++ b/TMessagesProj/src/main/assets/slide_water.attheme
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,515 @@
 +actionBarActionModeDefault=-15978683
 +actionBarActionModeDefaultIcon=-1
 +actionBarActionModeDefaultSelector=435155700
@@ -6129,9 +6099,6 @@ index 00000000..e2a29086
 +files_folderIconBackground=-14502182
 +glass_defaultIcon=-1593835521
 +glass_defaultText=-1593835521
-+glass_tabSelected=-14903114
-+glass_tabSelectedText=-15104352
-+glass_tabUnselected=-16244947
 +glass_targetMainTabs=-15978426
 +glass_targetMainTopPanel=-15912117
 +graySection=-16177866
@@ -6215,13 +6182,10 @@ index 00000000..e2a29086
 +switchTrackBlueThumb=-16111300
 +switchTrackBlueThumbChecked=-14317665
 +switchTrackChecked=-14636084
-+telegram_color=-14769727
-+telegram_color_text=-14970707
 +text_RedBold=-1152913
 +text_RedRegular=-1152913
 +undo_background=-233816742
 +voipgroup_topPanelGray=-10521727
-+wallet_comment=-723466
 +wallet_out_commentBorder=-12495261
 +windowBackgroundCheckText=-1
 +windowBackgroundChecked=-14317665
@@ -6264,6 +6228,18 @@ index 00000000..0d0c3c4e
 @@ -0,0 +1,2 @@
 +HSPLcom/slidegram/**->**(**)**
 +Lcom/slidegram/**;
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt
+index dca16bce..79c45dc7 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt
+@@ -249,6 +249,7 @@ var centerTitle by BooleanPref(false)
+ var hideStories by BooleanPref(false)
+ var hideFloatingButton by BooleanPref(false)
+ var hideDialogsSearchBar by BooleanPref(false)
++var slideHideContacts by BooleanPref(false)
+ var senderMiniAvatars by BooleanPref(true)
+ var titleText by IntegerPref(0)
+ var tabIcons by EnumPref(TITLES_ONLY)
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/appicons/AppIconController.java b/TMessagesProj/src/main/java/com/exteragram/messenger/appicons/AppIconController.java
 index ef737ea3..08462b6d 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/appicons/AppIconController.java
@@ -6452,6 +6428,37 @@ index 3ef2e12c..b32244a3 100644
          items.add(UItem.asHeader("Google"))
          items.add(uCheck(OtherItem.CRASHLYTICS, "Crashlytics", useGoogleCrashlytics, icon = R.drawable.msg_report, linkAlias = "crashlytics"))
          items.add(uCheck(OtherItem.ANALYTICS, "Analytics", useGoogleAnalytics, icon = R.drawable.msg_data, linkAlias = "analytics"))
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt
+index d9c6f4df..9bf2c006 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt
+@@ -65,6 +65,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+         HIDE_STORIES,
+         HIDE_FLOATING_BUTTON,
+         HIDE_DIALOGS_SEARCH_BAR,
++        SLIDE_HIDE_CONTACTS,
+         SENDER_MINI_AVATARS,
+         ACTION_BAR_TITLE,
+         PILL_STACK,
+@@ -187,6 +188,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+         items.add(uCheck(AppearanceItem.HIDE_STORIES, getString(R.string.HideStories), hideStories, linkAlias = "hideStories"))
+         items.add(uCheck(AppearanceItem.HIDE_FLOATING_BUTTON, getString(R.string.HideFloatingButton), hideFloatingButton, linkAlias = "hideFloatingButton"))
+         items.add(uCheck(AppearanceItem.HIDE_DIALOGS_SEARCH_BAR, getString(R.string.HideDialogsSearchBar), hideDialogsSearchBar, linkAlias = "hideDialogsSearchBar"))
++        items.add(uCheck(AppearanceItem.SLIDE_HIDE_CONTACTS, getString(R.string.SlideHideContacts), slideHideContacts, subtext = getString(R.string.SlideHideContactsInfo), linkAlias = "slideHideContacts"))
+         items.add(uCheck(AppearanceItem.SENDER_MINI_AVATARS, getString(R.string.SenderMiniAvatars), senderMiniAvatars, linkAlias = "senderMiniAvatars"))
+         items.add(uButton(AppearanceItem.ACTION_BAR_TITLE, getString(R.string.ActionBarTitle), value = titles[titleText], linkAlias = "actionBarTitle"))
+         items.add(UItem.asShadow(getString(R.string.ListOfChatsInfo)))
+@@ -275,6 +277,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+                 toggleBooleanSettingAndRefresh(item) { hideDialogsSearchBar = it }
+                 parentLayout.rebuildFragments(0)
+             }
++            AppearanceItem.SLIDE_HIDE_CONTACTS -> {
++                toggleBooleanSettingAndRefresh(item) { slideHideContacts = it }
++                notificationCenter.postNotificationName(NotificationCenter.dialogsNeedReload, true)
++            }
+             AppearanceItem.SENDER_MINI_AVATARS ->
+                 toggleBooleanSettingAndRefresh(item) { senderMiniAvatars = it }
+             AppearanceItem.TAB_TITLE ->
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/system/SystemUtils.java b/TMessagesProj/src/main/java/com/exteragram/messenger/utils/system/SystemUtils.java
 index 1760f9c9..5f21fc73 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/utils/system/SystemUtils.java
@@ -16307,7 +16314,7 @@ index 1d14d4e1..642a37c2 100644
          return fallbackKeys;
      }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java
-index 9666f5a0..fa9c0b99 100644
+index 9666f5a0..90f16195 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java
 @@ -113,7 +113,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
@@ -16421,6 +16428,15 @@ index 9666f5a0..fa9c0b99 100644
          if (communityId != 0) {
              updateItemListForCommunity();
              return;
+@@ -1678,7 +1736,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
+         }
+ 
+         if (!hasHints && dialogsType == 0 && folderId == 0 && messagesController.isDialogsEndReached(folderId) && !forceUpdatingContacts) {
+-            if (messagesController.getAllFoldersDialogsCount() <= 10 && ContactsController.getInstance(currentAccount).doneLoadingContacts && !ContactsController.getInstance(currentAccount).contacts.isEmpty()) {
++            if (!ExteraConfig.getSlideHideContacts() && messagesController.getAllFoldersDialogsCount() <= 10 && ContactsController.getInstance(currentAccount).doneLoadingContacts && !ContactsController.getInstance(currentAccount).contacts.isEmpty()) {
+                 onlineContacts = new ArrayList<>(ContactsController.getInstance(currentAccount).contacts);
+                 long selfId = UserConfig.getInstance(currentAccount).clientUserId;
+                 for (int a = 0, N = onlineContacts.size(); a < N; a++) {
 @@ -1863,6 +1921,8 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
              } else {
                  return AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1;
@@ -20124,7 +20140,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..566ebd4b 100644
+index 9107df3f..d2a337a1 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -20136,7 +20152,16 @@ index 9107df3f..566ebd4b 100644
  
      <!-- Главное меню -->
      <string name="Links">Ссылки</string>
-@@ -1414,4 +1414,193 @@
+@@ -292,6 +292,8 @@
+     <string name="ChatHeader">Заголовок чата</string>
+     <string name="HideFloatingButton">Скрыть плавающую кнопку</string>
+     <string name="HideDialogsSearchBar">Скрыть строку поиска</string>
++    <string name="SlideHideContacts">Скрыть контакты под чатами</string>
++    <string name="SlideHideContactsInfo">Список «Ваши контакты в Telegram»</string>
+     <string name="BottomNavigationBarMode">Нижняя панель навигации</string>
+     <string name="BottomNavigationModeShow">Показывать</string>
+     <string name="BottomNavigationModeHide">Скрывать</string>
+@@ -1414,4 +1416,193 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -20344,7 +20369,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..82a78cdb 100644
+index 3c57d0cd..0e4bb974 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -20358,7 +20383,16 @@ index 3c57d0cd..82a78cdb 100644
  
      <!-- Main Menu -->
      <string name="Links">Links</string>
-@@ -1460,4 +1460,193 @@
+@@ -306,6 +306,8 @@
+     <string name="ChatHeader">Chat Header</string>
+     <string name="HideFloatingButton">Hide Floating Button</string>
+     <string name="HideDialogsSearchBar">Hide Search Bar</string>
++    <string name="SlideHideContacts">Hide Contacts Below Chats</string>
++    <string name="SlideHideContactsInfo">The “Your contacts on Telegram” list</string>
+     <string name="BottomNavigationBarMode">Bottom Navigation Bar</string>
+     <string name="BottomNavigationModeShow">Show</string>
+     <string name="BottomNavigationModeHide">Hide</string>
+@@ -1460,4 +1462,193 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -20595,10 +20629,10 @@ index 00000000..0bd3435a
 +</paths>
 diff --git a/Tools/slide_themes.py b/Tools/slide_themes.py
 new file mode 100644
-index 00000000..113005c8
+index 00000000..4f5bec0e
 --- /dev/null
 +++ b/Tools/slide_themes.py
-@@ -0,0 +1,264 @@
+@@ -0,0 +1,267 @@
 +#!/usr/bin/env python3
 +"""Builds the colour files of the Slidegram themes (assets/slide_*.attheme) from Telegram's own ones.
 +
@@ -20687,7 +20721,9 @@ index 00000000..113005c8
 +        defaults[k] = int(v, 16)
 +    elif v in consts:
 +        defaults[k] = consts[v]
-+fallbacks = dict(re.findall(r'fallbackKeys\.put\((key_\w+), (key_\w+)\)', src + java))
++fallbacks = dict(re.findall(r'fallbackKeys\.put\((key_\w+), (?:Theme\.)?(key_\w+)\)', src + java))
++# in light themes the usual colours of the bottom bar are easier to read than what they fall back to
++light_keeps = {'key_glass_tabSelected', 'key_glass_tabSelectedText', 'key_glass_tabUnselected', 'key_telegram_color', 'key_telegram_color_text'}
 +PALETTE = open(os.path.join(ROOT, 'res', 'values', 'colors.xml'), encoding='utf-8').read()
 +keep = set(re.findall(r'themeAccentExclusionKeys\.add\((key_\w+)\)', java))
 +SKIP = re.compile(r'^(chat_wallpaper|wallpaperFileOffset|chat_service|avatar_|color_|premium|stories_|stars|gift|table|statisticChartLine)')
@@ -20734,7 +20770,8 @@ index 00000000..113005c8
 +            continue
 +        if title in base:
 +            value = base[title]
-+        elif key in fallbacks or key not in defaults:
++        elif key not in defaults or key in fallbacks and (t['dark'] or key not in light_keeps):
++            # the usual colour is made for a light theme, the one it falls back to already suits this one
 +            continue
 +        else:
 +            value = defaults[key]
