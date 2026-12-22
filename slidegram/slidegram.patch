@@ -9515,10 +9515,10 @@ index 00000000..c2693ab4
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt
 new file mode 100644
-index 00000000..eb0f5122
+index 00000000..70fff152
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SceneLayer.kt
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,213 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -9664,6 +9664,8 @@ index 00000000..eb0f5122
 +    private var height = 0
 +    private var time = Float.NaN
 +    private var color = 0
++    private var shownAt = 0L
++    private var revision = 0
 +
 +    fun draw(canvas: Canvas, w: Float, h: Float, veil: Int = this.veil) {
 +        val t = SlideThemes.timeFor(scene)
@@ -9677,15 +9679,18 @@ index 00000000..eb0f5122
 +
 +    @RequiresApi(Build.VERSION_CODES.Q)
 +    private fun drawCached(canvas: Canvas, w: Float, h: Float, t: Float, veil: Int) {
-+        val scale = if (scene.animated) SceneQuality.scale * scene.detail else 1f
++        val now = AnimationUtils.currentAnimationTimeMillis()
++        val scale = if (scene.animated && !scene.flat) SceneQuality.scale * scene.detail else 1f
 +        val nw = max(1, (w * scale).roundToInt()); val nh = max(1, (h * scale).roundToInt())
 +        val n = node as? RenderNode ?: RenderNode("slideScene").also {
 +            it.setUseCompositingLayer(true, null)
 +            it.clipToBounds = true
 +            node = it
 +        }
-+        val moved = t != time && isDue(t)
-+        if (moved || !ready || nw != width || nh != height || veil != color || !n.hasDisplayList()) {
++        val moved = t != time && isDue(now)
++        val changed = nw != width || nh != height || veil != color || revision != scene.revision
++        if (moved || changed || !ready || !n.hasDisplayList()) {
++            revision = scene.revision
 +            n.setPosition(0, 0, nw, nh)
 +            val c = n.beginRecording(nw, nh)
 +            try {
@@ -9694,7 +9699,7 @@ index 00000000..eb0f5122
 +            } finally {
 +                n.endRecording()
 +            }
-+            time = t; ready = true; width = nw; height = nh; color = veil
++            time = t; shownAt = now; ready = true; width = nw; height = nh; color = veil
 +        }
 +        canvas.save()
 +        canvas.scale(w / nw, h / nh)
@@ -9706,11 +9711,10 @@ index 00000000..eb0f5122
 +     * Whether the next frame of the scene is due. Two scenes computed pixel by pixel may be on the screen at once, when
 +     * a chat slides over the list; they share the frames, taking turns, just when smoothness matters most.
 +     */
-+    private fun isDue(t: Float): Boolean {
++    private fun isDue(now: Long): Boolean {
 +        val refresh = SlideSmooth.refreshTime
-+        val age = (t - time) * 1000
++        val age = (now - shownAt).toFloat()
 +        if (!heavy) return age < 0 || age >= (SceneClock.steps(scene.rate) - .5f) * refresh
-+        val now = AnimationUtils.currentAnimationTimeMillis()
 +        seen[this] = now
 +        val steps = SceneClock.steps(scene.rate) * seen.values.count { now - it < 100 }
 +        if (age >= 0 && age < (steps - .5f) * refresh) return false
@@ -9783,12 +9787,1232 @@ index 00000000..24d8af2f
 +        SlideThemes.scheduleFrame(this, scene)
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideOwn.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideOwn.kt
+new file mode 100644
+index 00000000..ec9c8d66
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideOwn.kt
+@@ -0,0 +1,299 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes
++
++import android.graphics.Bitmap
++import android.graphics.BitmapFactory
++import android.graphics.Matrix
++import com.slidegram.themes.scene.FrameSource
++import com.slidegram.themes.scene.PhotoScene
++import com.slidegram.themes.scene.VideoScene
++import org.json.JSONArray
++import org.json.JSONObject
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.ApplicationLoader
++import org.telegram.messenger.FileLog
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.MediaController
++import org.telegram.messenger.R
++import org.telegram.messenger.SharedConfig
++import org.telegram.messenger.VideoEditedInfo
++import org.telegram.messenger.video.MediaCodecVideoConvertor
++import org.telegram.ui.Components.AnimatedFileNative
++import org.telegram.ui.Components.voip.AnimatedFileInfo
++import java.io.File
++import java.util.concurrent.TimeUnit
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.roundToInt
++import kotlin.math.sqrt
++
++/**
++ * The owner's photos and videos that serve as themes. They are copied into the app's own folder, so a theme survives
++ * the original being deleted, and each side of the app has a folder of its own.
++ */
++object SlideOwn {
++
++    private const val PREFIX = "slide_own_"
++    private const val MAX_SECONDS = 60
++
++    class Item(
++        val id: String,
++        val video: Boolean,
++        private val number: Int,
++        val dark: Boolean,
++        val accent: Int,
++        /** Colours to choose the accent from. */
++        val colors: IntArray,
++        /** Where the video starts, milliseconds: at its picture, so that one passes into the other. */
++        val start: Long,
++        private val top: Int,
++        private val bottom: Int
++    ) {
++        /** The photo itself, or one frame of the video. */
++        val picture get() = File(folder, "$id.jpg")
++        val film get() = File(folder, "$id.mp4")
++
++        fun title(): String = getString(if (video) R.string.SlideOwnVideo else R.string.SlideOwnPhoto) + if (number > 1) " $number" else ""
++
++        internal fun look() = SlidePalette.look(accent, dark)
++
++        internal fun spec(): SlideThemes.Spec {
++            val look = look()
++            return SlideThemes.Spec("own_$id", 0, dark, true, look.inside, accent, look.bubble, look.bubble2, own = this) {
++                if (video) VideoScene(picture, start, top, bottom) { Film.open(film) } else PhotoScene(picture, top, bottom)
++            }
++        }
++
++        internal fun recolored(accent: Int, dark: Boolean) = Item(id, video, number, dark, accent, colors, start, top, bottom)
++
++        internal fun save() = JSONObject().put("id", id).put("video", video).put("n", number).put("dark", dark).put("accent", accent)
++            .put("colors", JSONArray(colors.toList())).put("start", start).put("top", top).put("bottom", bottom)
++
++        internal companion object {
++            fun load(o: JSONObject): Item {
++                val c = o.getJSONArray("colors")
++                return Item(o.getString("id"), o.getBoolean("video"), o.getInt("n"), o.getBoolean("dark"), o.getInt("accent"), IntArray(c.length()) { c.getInt(it) }, o.getLong("start"), o.getInt("top"), o.getInt("bottom"))
++            }
++        }
++
++        internal val index get() = number
++    }
++
++    private val folder by lazy { File(ApplicationLoader.getFilesDirFixed(), "own").apply { mkdirs() } }
++    private val list get() = File(folder, "list.json")
++
++    @Volatile
++    var items: List<Item> = read()
++        private set
++
++    /** Whether the colour file of a theme was made on the phone. */
++    @JvmStatic
++    fun isOwn(asset: String?) = asset != null && asset.startsWith(PREFIX)
++
++    private fun read(): List<Item> = try {
++        if (!list.exists()) emptyList() else {
++            val a = JSONArray(list.readText())
++            (0 until a.length()).map { Item.load(a.getJSONObject(it)) }.filter { it.picture.exists() && (!it.video || it.film.exists()) }
++        }
++    } catch (e: Exception) {
++        FileLog.e(e)
++        emptyList()
++    }
++
++    private fun write(new: List<Item>) {
++        items = new
++        val draft = File(folder, "list.new")
++        draft.writeText(JSONArray(new.map { it.save() }).toString())
++        if (!draft.renameTo(list)) {
++            list.delete()
++            draft.renameTo(list)
++        }
++    }
++
++    /** Gives a theme another main colour, or makes it light or dark. */
++    fun recolor(item: Item, accent: Int, dark: Boolean): Item {
++        val new = item.recolored(accent, dark)
++        SlidePalette.write("$PREFIX${item.id}.attheme", new.look())
++        write(items.map { if (it.id == item.id) new else it })
++        return new
++    }
++
++    internal fun remove(item: Item) {
++        write(items.filter { it.id != item.id })
++        item.picture.delete()
++        item.film.delete()
++        File(ApplicationLoader.getFilesDirFixed(), "$PREFIX${item.id}.attheme").delete()
++    }
++
++    /** Files left by an import that was cut short. */
++    fun sweep() {
++        val used = items.map { it.id }.toSet()
++        folder.listFiles()?.forEach { if (it.name != "list.json" && it.name.substringBefore('.') !in used) it.delete() }
++    }
++
++    class Result(val item: Item?, val shortened: Boolean = false)
++
++    /** Makes a theme of a photo or a video. Slow, call off the main thread. */
++    fun add(path: String, video: Boolean, progress: (Float) -> Unit, canceled: () -> Boolean): Result {
++        val id = System.currentTimeMillis().toString(36)
++        val jpg = File(folder, "$id.jpg"); val mp4 = File(folder, "$id.mp4")
++        try {
++            var shortened = false
++            var start = 0L
++            val picture: Bitmap
++            if (video) {
++                shortened = importVideo(path, mp4, progress, canceled)
++                if (canceled()) throw InterruptedException()
++                val (frame, at) = poster(mp4)
++                picture = frame
++                start = at
++            } else {
++                picture = readPhoto(path)
++            }
++            jpg.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 92, it) }
++            val colors = SlidePalette.pick(picture)
++            val dark = SlidePalette.isDark(picture)
++            val small = Bitmap.createScaledBitmap(picture, 1, 2, true)
++            val number = (items.filter { it.video == video }.maxOfOrNull { it.index } ?: 0) + 1
++            val item = Item(id, video, number, dark, colors[0], colors, start, small.getPixel(0, 0), small.getPixel(0, 1))
++            SlidePalette.write("$PREFIX$id.attheme", item.look())
++            if (canceled()) throw InterruptedException()
++            write(listOf(item) + items)
++            return Result(item, shortened)
++        } catch (e: Throwable) {
++            if (e !is InterruptedException) FileLog.e(e)
++            jpg.delete()
++            mp4.delete()
++            File(ApplicationLoader.getFilesDirFixed(), "$PREFIX$id.attheme").delete()
++            return Result(null)
++        }
++    }
++
++    /** Upright, and no larger than a screen can show. */
++    private fun readPhoto(path: String): Bitmap {
++        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
++        BitmapFactory.decodeFile(path, o)
++        val w = o.outWidth; val h = o.outHeight
++        require(w > 0 && h > 0) { "not a picture" }
++        val k = min(1f, min(3200f / max(w, h), sqrt(4_500_000f / w / h)))
++        o.inJustDecodeBounds = false
++        o.inSampleSize = Integer.highestOneBit(max(1, (1 / k).toInt()))
++        val raw = BitmapFactory.decodeFile(path, o) ?: throw IllegalStateException("cannot read the photo")
++        val turn = AndroidUtilities.getImageOrientation(path)
++        val m = Matrix()
++        val s = min(1f, w * k / raw.width)
++        m.setScale(if (turn.second == 1) -s else s, if (turn.second == 2) -s else s)
++        m.postRotate(turn.first.toFloat())
++        return Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
++    }
++
++    /**
++     * Makes the video light enough to run behind a chat: no sound, no larger than needed, at most a minute.
++     * True if it was cut.
++     */
++    private fun importVideo(path: String, to: File, progress: (Float) -> Unit, canceled: () -> Boolean): Boolean {
++        val p = IntArray(AnimatedFileInfo.PARAM_NUM_COUNT)
++        AnimatedFileNative.getVideoInfo(path, p, 0)
++        val w = p[AnimatedFileInfo.PARAM_NUM_WIDTH]; val h = p[AnimatedFileInfo.PARAM_NUM_HEIGHT]
++        val length = p[AnimatedFileInfo.PARAM_NUM_DURATION]
++        require(w > 0 && h > 0) { "not a video" }
++        val strong = SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_HIGH
++        val size = VideoSize.of(w, h, p[AnimatedFileInfo.PARAM_NUM_ROTATION], p[AnimatedFileInfo.PARAM_NUM_FRAMERATE], strong)
++        val long = length > MAX_SECONDS * 1000 + 500
++        val duration = min(length, MAX_SECONDS * 1000) * 1000L
++        val source = p[AnimatedFileInfo.PARAM_NUM_BITRATE]
++        val info = VideoEditedInfo().apply { muted = true }
++        val params = MediaCodecVideoConvertor.ConvertVideoParams.of(
++            path, to, 0, p[AnimatedFileInfo.PARAM_NUM_ROTATION], false, w, h, size.width, size.height, size.fps, size.bitrate, if (source > 0) source else size.bitrate,
++            -1, if (long) duration else -1, -1, true, duration,
++            object : MediaController.VideoConvertorListener {
++                override fun checkConversionCanceled() = canceled()
++                override fun didWriteData(availableSize: Long, value: Float) = progress(value)
++            }, info
++        )
++        val failed = MediaCodecVideoConvertor().convertVideo(params)
++        if (canceled()) return long
++        if (!failed && plays(to)) return long
++        // this phone cannot convert it; if the file is modest it will do as it is
++        to.delete()
++        if (w * h <= 1920 * 1088 && File(path).length() < 80L shl 20) {
++            File(path).copyTo(to, true)
++            if (plays(to)) return false
++        }
++        throw IllegalStateException("cannot prepare the video")
++    }
++
++    private fun plays(file: File): Boolean {
++        val film = Film.open(file) ?: return false
++        try {
++            return film.next(null) >= 0
++        } finally {
++            film.close()
++        }
++    }
++
++    /** A frame from the first third, where there is something to see, and its time. */
++    private fun poster(file: File): Pair<Bitmap, Long> {
++        val film = Film.open(file) ?: throw IllegalStateException("cannot open the video")
++        try {
++            val b = Bitmap.createBitmap(film.width, film.height, Bitmap.Config.ARGB_8888)
++            val want = (film.length / 3).toLong()
++            if (want > 0) film.seek(want)
++            var at = film.next(b)
++            if (at < 0) {
++                film.seek(0)
++                at = film.next(b)
++            }
++            check(at >= 0) { "no frames" }
++            b.setHasAlpha(false)
++            if (film.turn == 0) return b to at.toLong()
++            return Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { setRotate(film.turn.toFloat()) }, true) to at.toLong()
++        } finally {
++            film.close()
++        }
++    }
++}
++
++/** The size and pace a video is converted to. */
++class VideoSize private constructor(val width: Int, val height: Int, val fps: Int, val bitrate: Int) {
++    companion object {
++        /** [w] and [h] are as stored, [turn] is how it is to be turned; the result is upright. */
++        fun of(w: Int, h: Int, turn: Int, fps: Int, strong: Boolean): VideoSize {
++            val across = turn % 180 != 0
++            val sw = if (across) h else w; val sh = if (across) w else h
++            val area = if (strong) 864f * 1920 else 720f * 1600
++            val k = min(1f, min(1920f / max(sw, sh), sqrt(area / sw / sh)))
++            // encoders are at ease only with whole blocks
++            val width = max(16, (sw * k / 16).roundToInt() * 16)
++            val height = max(16, (sh * k / 16).roundToInt() * 16)
++            val rate = (if (fps in 1..240) fps else 30).coerceAtMost(if (strong) 60 else 30)
++            return VideoSize(width, height, rate, (width * height * rate * .09f).toInt().coerceIn(1_000_000, 12_000_000))
++        }
++    }
++}
++
++/** Frames of a file, read with the decoder that plays Telegram's own GIFs. */
++class Film private constructor(private val decoder: AnimatedFileNative) : FrameSource {
++
++    override val width = decoder.width
++    override val height = decoder.height
++    override val turn = decoder.rotation
++    override val length = decoder.getDuration(TimeUnit.MILLISECONDS).toDouble()
++    override val fps = decoder.fps.toFloat()
++
++    override fun next(into: Bitmap?): Double =
++        if (decoder.getVideoFrame(into, false, 0f, 0f, false) == 1) decoder.getProgress(TimeUnit.MILLISECONDS).toDouble() else -1.0
++
++    override fun seek(ms: Long) = decoder.seekToMs(ms, ms > 0)
++
++    override fun close() = decoder.recycle()
++
++    companion object {
++        fun open(file: File): Film? =
++            AnimatedFileNative.createDecoderFrom(file.absolutePath, IntArray(8), 0, 0, null, false)?.takeIf { it.width > 0 && it.height > 0 }?.let(::Film)
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideOwnImport.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideOwnImport.kt
+new file mode 100644
+index 00000000..8a96aa88
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideOwnImport.kt
+@@ -0,0 +1,128 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes
++
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.MediaController
++import org.telegram.messenger.R
++import org.telegram.messenger.Utilities
++import org.telegram.ui.ActionBar.AlertDialog
++import org.telegram.ui.ActionBar.BaseFragment
++import org.telegram.ui.Components.BulletinFactory
++import org.telegram.ui.Components.ChatAttachAlert
++
++/** Choosing a photo or a video in Telegram's own gallery (the system's would close the second side) and making a theme of it. */
++internal class SlideOwnImport(private val fragment: BaseFragment) {
++
++    private var gallery: ChatAttachAlert? = null
++    private var progress: AlertDialog? = null
++
++    @Volatile
++    private var job = 0
++
++    fun sweep() = Utilities.globalQueue.postRunnable(SlideOwn::sweep)
++
++    fun pick(onAdded: (SlideThemes.Spec) -> Unit) {
++        val activity = fragment.parentActivity ?: return
++        close()
++        val alert = ChatAttachAlert(activity, fragment, false, false, false, fragment.resourceProvider)
++        gallery = alert
++        alert.drawNavigationBar = true
++        alert.setupPhotoPicker(getString(R.string.SlideOwnChoose))
++        alert.setMaxSelectedPhotos(1, false)
++        alert.setDelegate(object : ChatAttachAlert.ChatAttachViewDelegate {
++            override fun selectItemOnClicking() = true
++
++            override fun didPressedButton(button: Int, arg: Boolean, notify: Boolean, scheduleDate: Int, scheduleRepeatPeriod: Int, effectId: Long, invertMedia: Boolean, forceDocument: Boolean, payStars: Long) {
++                val entry = alert.photoLayout.selectedPhotos.values.firstOrNull() as? MediaController.PhotoEntry ?: return
++                val path = (if (entry.isVideo) null else entry.imagePath) ?: entry.path ?: return
++                alert.dismiss()
++                add(path, entry.isVideo, onAdded)
++            }
++        })
++        alert.init()
++        alert.photoLayout.setIncludeVideosInGallery(true)
++        alert.photoLayout.loadGalleryPhotos()
++        alert.show()
++    }
++
++    private fun add(path: String, video: Boolean, onAdded: (SlideThemes.Spec) -> Unit) {
++        val activity = fragment.parentActivity ?: return
++        val my = ++job
++        val dialog = AlertDialog(activity, if (video) AlertDialog.ALERT_TYPE_LOADING else AlertDialog.ALERT_TYPE_SPINNER, fragment.resourceProvider)
++        progress = dialog
++        if (video) {
++            dialog.setTitle(getString(R.string.SlideOwnPreparing))
++            dialog.setMessage(getString(R.string.SlideOwnPreparingInfo))
++            dialog.setNegativeButton(getString(R.string.Cancel)) { _, _ -> job++ }
++            dialog.setCanceledOnTouchOutside(false)
++            dialog.setCancelable(false)
++            dialog.show()
++        } else {
++            dialog.showDelayed(200)
++        }
++        Thread({
++            var shown = -1
++            val result = SlideOwn.add(path, video, { value ->
++                val percent = (value * 100).toInt().coerceIn(0, 100)
++                if (percent != shown) {
++                    shown = percent
++                    AndroidUtilities.runOnUIThread { if (job == my) dialog.setProgress(percent) }
++                }
++            }, { job != my })
++            AndroidUtilities.runOnUIThread { finish(my, dialog, result, onAdded) }
++        }, "slideImport").start()
++    }
++
++    private fun finish(my: Int, dialog: AlertDialog, result: SlideOwn.Result, onAdded: (SlideThemes.Spec) -> Unit) {
++        try {
++            dialog.dismiss()
++        } catch (_: Exception) {
++        }
++        if (progress === dialog) progress = null
++        val spec = result.item?.let(SlideThemes::put)
++        if (job != my || fragment.isFinished) return
++        if (spec == null) {
++            BulletinFactory.of(fragment).createErrorBulletin(getString(R.string.SlideOwnFailed)).show()
++            return
++        }
++        onAdded(spec)
++        if (result.shortened) {
++            AndroidUtilities.runOnUIThread({ BulletinFactory.global()?.createSimpleBulletin(R.raw.info, getString(R.string.SlideOwnShortened))?.show() }, 500)
++        }
++    }
++
++    fun onPermission() {
++        gallery?.photoLayout?.checkStorage()
++    }
++
++    fun onResume() {
++        gallery?.onResume()
++    }
++
++    fun onPause() {
++        gallery?.onPause()
++    }
++
++    private fun close() {
++        gallery?.let {
++            it.dismissInternal()
++            it.onDestroy()
++        }
++        gallery = null
++    }
++
++    fun destroy() {
++        close()
++        // an import goes on only while someone waits for it
++        job++
++        try {
++            progress?.dismiss()
++        } catch (_: Exception) {
++        }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlidePalette.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlidePalette.kt
+new file mode 100644
+index 00000000..e5a5442d
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlidePalette.kt
+@@ -0,0 +1,251 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes
++
++import android.graphics.Bitmap
++import android.util.SparseIntArray
++import org.telegram.messenger.ApplicationLoader
++import org.telegram.ui.ActionBar.Theme
++import org.telegram.ui.ActionBar.ThemeColors
++import java.io.File
++import kotlin.math.abs
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.pow
++import kotlin.math.roundToInt
++
++/**
++ * Colours for a theme made of the owner's photo or video. The same rules as in Tools/slide_themes.py, which makes the
++ * colours of the other themes: every blue of Telegram's own theme becomes the new colour with its brightness kept, so
++ * whatever was readable stays readable.
++ */
++object SlidePalette {
++
++    class Look(
++        val dark: Boolean,
++        val surface: Int,
++        /** Backgrounds behind the cards. */
++        val gray: Int,
++        val level: Double,
++        val raise: Double,
++        val accent: Int,
++        val bubble: Int,
++        val bubble2: Int
++    ) {
++        /** Behind messages of others. */
++        val inside: Int get() = if (dark) shade(surface, raise) else WHITE
++    }
++
++    /** A colour of the base theme. [kept] ones mean something and are not touched. */
++    class Entry(val name: String, val value: Int, val kept: Boolean, val listed: Boolean)
++
++    fun look(accent: Int, dark: Boolean): Look {
++        val (h, _, s) = hls(accent)
++        val next = (h + .045) % 1.0
++        // a dark orange or yellow that is not vivid looks like mud
++        val most = if (h > .03 && h < .19) .92 else .66
++        val bubble = bright(h, min(most, s), if (dark) .10 else .15)
++        val bubble2 = bright(next, min(most, s), if (dark) .19 else .215)
++        return if (dark) {
++            val tint = min(.42, s * .55)
++            Look(true, color(h, .115, tint), color(h, .08, tint), .88, .05, accent, bubble, bubble2)
++        } else {
++            Look(false, color(h, .985, s * .7), color(h, .945, s * .7), 1.0, 0.0, accent, bubble, bubble2)
++        }
++    }
++
++    /** Writes the colour file of a theme of the owner. */
++    fun write(asset: String, look: Look) {
++        val colors = build(base(look.dark), look)
++        val file = File(ApplicationLoader.getFilesDirFixed(), asset)
++        val draft = File(file.path + ".new")
++        draft.writeText(colors.toSortedMap().entries.joinToString("") { "${it.key}=${it.value}\n" })
++        if (!draft.renameTo(file)) {
++            file.delete()
++            draft.renameTo(file)
++        }
++    }
++
++    private fun base(dark: Boolean): List<Entry> {
++        val file: SparseIntArray = Theme.getThemeFileValues(null, if (dark) "darkblue.attheme" else "day.attheme", null)
++        val usual = Theme.getDefaultColors()
++        val fallbacks = Theme.getFallbackKeys()
++        val out = ArrayList<Entry>()
++        for (key in usual.indices) {
++            val name = ThemeColors.getStringName(key) ?: continue
++            val listed = file.indexOfKey(key) >= 0
++            if (!listed && fallbacks.indexOfKey(key) >= 0) continue
++            out.add(Entry(name, if (listed) file.get(key) else usual[key], Theme.isKeptByAccent(key), listed))
++        }
++        return out
++    }
++
++    private val skip = Regex("^(chat_wallpaper|wallpaperFileOffset|chat_service|avatar_|color_|premium|stories_|stars|gift|table|statisticChartLine)")
++
++    fun build(base: List<Entry>, look: Look): Map<String, Int> {
++        val out = HashMap<String, Int>()
++        for (e in base) {
++            if (skip.containsMatchIn(e.name)) continue
++            val new = if (e.kept) e.value else recolor(e.value, e.name, look)
++            if (e.listed || new != e.value) out[e.name] = new
++        }
++        val s = look.surface
++        val up = if (look.dark) shade(s, .035) else WHITE
++        val inside = look.inside
++        val service = if (look.dark) {
++            shade(s, -.02) and 0xFFFFFF or (0x8C shl 24)
++        } else {
++            val a = hls(look.accent)
++            color(a[0], .36, a[2] * .45) and 0xFFFFFF or (0x80 shl 24)
++        }
++        for (k in arrayOf("windowBackgroundWhite", "actionBarDefault", "actionBarDefaultArchived", "actionBarActionModeDefault", "chats_menuBackground", "chat_emojiPanelBackground", "chat_wallpaper")) out[k] = s
++        for (k in arrayOf("windowBackgroundGray", "windowBackgroundGrayShadow", "dialogBackgroundGray", "graySection")) out[k] = look.gray
++        for (k in arrayOf("dialogBackground", "actionBarDefaultSubmenuBackground", "chat_messagePanelBackground", "chat_topPanelBackground")) out[k] = up
++        for (k in arrayOf("chat_serviceText", "chat_serviceLink", "chat_serviceIcon")) out[k] = WHITE
++        val pressed = if (look.dark) .05 else -.06
++        out["chat_inBubble"] = inside
++        out["chat_inBubbleSelected"] = shade(inside, pressed)
++        out["chat_outBubble"] = look.bubble
++        out["chat_outBubbleGradient"] = look.bubble2
++        out["chat_outBubbleSelected"] = shade(look.bubble, pressed)
++        out["chat_serviceBackground"] = service
++        out["chat_serviceBackgroundSelected"] = service and 0xFFFFFF or (0xB0 shl 24)
++        return out
++    }
++
++    private fun recolor(value: Int, name: String, look: Look): Int {
++        val (h, l, s) = hls(value)
++        val r = (value shr 16 and 255) / 255.0; val g = (value shr 8 and 255) / 255.0; val b = (value and 255) / 255.0
++        val chroma = max(r, max(g, b)) - min(r, min(g, b))
++        val degrees = h * 360
++        if (chroma > .06 && degrees !in 180.0..245.0) return value
++        if (chroma <= .06 && (l > .97 || l < .02 || !look.dark)) return value
++        val mine = name.startsWith("chat_out")
++        val accent = hls(if (mine && chroma > .2) look.bubble else look.accent)
++        val surface = hls(look.surface)
++        val strong = ramp(.17, .32, chroma)
++        var y = brightness(r, g, b)
++        val new = if (mine && y > .3 && chroma > .06) {
++            bright(accent[0], accent[2] * .45, y)
++        } else if (strong > .5) {
++            // keep how vivid the original was compared with a full accent
++            bright(accent[0], min(1.0, accent[2] * min(1.0, s / .62 + .25)), y)
++        } else {
++            val deep = look.dark && l < .32
++            if (deep) y *= look.level
++            val vivid = min(.9, (if (deep) surface[2] else accent[2] * .28) * (if (s > .1) 1.0 else .6))
++            bright(if (look.dark) surface[0] else accent[0], vivid, y)
++        }
++        return new and 0xFFFFFF or (value and (0xFF shl 24))
++    }
++
++    /**
++     * Colours to choose from: the main ones of the picture, the strongest first, then a few that suit anything. The last
++     * one is grey.
++     */
++    fun pick(picture: Bitmap): IntArray {
++        val small = Bitmap.createScaledBitmap(picture, 48, 48, true)
++        val px = IntArray(48 * 48)
++        small.getPixels(px, 0, 48, 0, 0, 48, 48)
++        val weight = DoubleArray(BINS); val vivid = DoubleArray(BINS)
++        for (c in px) {
++            val (h, l, s) = hls(c)
++            val w = s * (1 - abs(2 * l - 1))
++            val i = (h * BINS).toInt().coerceIn(0, BINS - 1)
++            weight[i] += w
++            vivid[i] += w * s
++        }
++        val smooth = DoubleArray(BINS) { weight[it] + .5 * (weight[(it + 1) % BINS] + weight[(it + BINS - 1) % BINS]) }
++        val found = ArrayList<Double>()
++        val colors = ArrayList<Int>()
++        fun far(h: Double) = found.all { val d = abs(it - h); min(d, 1 - d) > .075 }
++        val total = weight.sum() / px.size
++        val order = smooth.indices.sortedByDescending { smooth[it] }
++        for (i in order) {
++            if (colors.size >= 3 || total < .035 || smooth[i] < smooth[order[0]] * .09) break
++            val h = (i + .5) / BINS
++            if (!far(h)) continue
++            found.add(h)
++            colors.add(bright(h, (vivid[i] / max(1e-6, weight[i])).coerceIn(.42, .86), .30))
++        }
++        val gray = bright(0.0, 0.0, .30)
++        if (colors.isEmpty()) colors.add(gray)
++        for (h in doubleArrayOf(.735, .58, .465, .94, .075)) {
++            if (colors.size >= 5) break
++            if (far(h)) {
++                found.add(h)
++                colors.add(bright(h, .68, .30))
++            }
++        }
++        if (gray !in colors) colors.add(gray)
++        return colors.toIntArray()
++    }
++
++    fun isDark(picture: Bitmap): Boolean {
++        val small = Bitmap.createScaledBitmap(picture, 24, 24, true)
++        val px = IntArray(24 * 24)
++        small.getPixels(px, 0, 24, 0, 0, 24, 24)
++        return px.sumOf { (.299 * (it shr 16 and 255) + .587 * (it shr 8 and 255) + .114 * (it and 255)) / 255 } / px.size < .56
++    }
++
++    private const val WHITE = -1
++    private const val BINS = 24
++
++    private fun shade(color: Int, k: Double): Int {
++        val (h, l, s) = hls(color)
++        return color(h, (l + k).coerceIn(0.0, 1.0), s)
++    }
++
++    private fun linear(v: Double) = if (v <= .04045) v / 12.92 else ((v + .055) / 1.055).pow(2.4)
++
++    /** As the eye sees it, 0..1. */
++    private fun brightness(r: Double, g: Double, b: Double) = .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b)
++
++    /** The colour of this tone that is exactly as bright as asked. */
++    private fun bright(h: Double, s: Double, target: Double): Int {
++        var lo = 0.0; var hi = 1.0
++        repeat(24) {
++            val m = (lo + hi) / 2
++            val (r, g, b) = rgb(h, m, s)
++            if (brightness(r, g, b) < target) lo = m else hi = m
++        }
++        return color(h, (lo + hi) / 2, s)
++    }
++
++    private fun ramp(a: Double, b: Double, v: Double): Double {
++        val k = ((v - a) / (b - a)).coerceIn(0.0, 1.0)
++        return k * k * (3 - 2 * k)
++    }
++
++    private fun hls(c: Int): DoubleArray {
++        val r = (c shr 16 and 255) / 255.0; val g = (c shr 8 and 255) / 255.0; val b = (c and 255) / 255.0
++        val hi = max(r, max(g, b)); val lo = min(r, min(g, b))
++        val l = (hi + lo) / 2
++        if (hi == lo) return doubleArrayOf(0.0, l, 0.0)
++        val d = hi - lo
++        val s = if (l <= .5) d / (hi + lo) else d / (2.0 - hi - lo)
++        val rc = (hi - r) / d; val gc = (hi - g) / d; val bc = (hi - b) / d
++        val h = if (r == hi) bc - gc else if (g == hi) 2.0 + rc - bc else 4.0 + gc - rc
++        return doubleArrayOf(((h / 6.0) % 1.0 + 1.0) % 1.0, l, s)
++    }
++
++    private fun rgb(h: Double, l: Double, s: Double): DoubleArray {
++        if (s == 0.0) return doubleArrayOf(l, l, l)
++        val m2 = if (l <= .5) l * (1.0 + s) else l + s - l * s
++        val m1 = 2.0 * l - m2
++        fun v(hue: Double): Double {
++            val k = (hue % 1.0 + 1.0) % 1.0
++            return if (k < 1 / 6.0) m1 + (m2 - m1) * k * 6.0 else if (k < .5) m2 else if (k < 2 / 3.0) m1 + (m2 - m1) * (2 / 3.0 - k) * 6.0 else m1
++        }
++        return doubleArrayOf(v(h + 1 / 3.0), v(h), v(h - 1 / 3.0))
++    }
++
++    private fun color(h: Double, l: Double, s: Double): Int {
++        val (r, g, b) = rgb(h, l, s)
++        fun f(v: Double) = (v * 255).roundToInt().coerceIn(0, 255)
++        return (0xFF shl 24) or (f(r) shl 16) or (f(g) shl 8) or f(b)
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlidePreview.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlidePreview.kt
+new file mode 100644
+index 00000000..ad3dc7cd
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlidePreview.kt
+@@ -0,0 +1,191 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes
++
++import android.annotation.SuppressLint
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.LinearGradient
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.RectF
++import android.graphics.Shader
++import android.view.MotionEvent
++import android.view.View
++import com.slidegram.themes.scene.PictureScene
++import com.slidegram.themes.scene.SlideScene
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dp
++import org.telegram.messenger.AndroidUtilities.dpf2
++import org.telegram.ui.ActionBar.Theme
++import kotlin.math.abs
++import kotlin.math.hypot
++import kotlin.math.max
++
++/** Messages of a theme with bars instead of text. */
++internal class SlideBubbles {
++
++    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val out = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val rect = RectF()
++
++    /** The colours of outgoing messages run across this area. */
++    fun area(spec: SlideThemes.Spec, l: Float, t: Float, r: Float, b: Float) {
++        out.shader = LinearGradient(l, t, r, b, spec.bubble, spec.bubble2, Shader.TileMode.CLAMP)
++    }
++
++    fun draw(canvas: Canvas, spec: SlideThemes.Spec, x: Float, y: Float, w: Float, h: Float, mine: Boolean, lines: Int = 2) {
++        fill.color = spec.surface
++        rect.set(x, y, x + w, y + h)
++        canvas.drawRoundRect(rect, dpf2(10f), dpf2(10f), if (mine) out else fill)
++        fill.color = when {
++            !mine -> if (spec.dark) 0xE6FFFFFF.toInt() else 0xFF5B6470.toInt()
++            spec.id == "ink" -> 0xFF3A3A3C.toInt()
++            else -> 0xE6FFFFFF.toInt()
++        }
++        fill.alpha = 150
++        val r = dpf2(1.75f)
++        for (i in 0 until lines) {
++            val cy = if (lines == 1) y + h / 2 else y + h * (.36f + .30f * i)
++            rect.set(x + dpf2(9f), cy - r, x + w * (if (i == lines - 1 && lines > 1) .56f else .82f), cy + r)
++            canvas.drawRoundRect(rect, r, r, fill)
++        }
++        fill.alpha = 255
++    }
++}
++
++/**
++ * The theme as it will be on this screen, alive. The owner's photo or video can be dragged and stretched with two
++ * fingers here to choose the part that is shown.
++ */
++@SuppressLint("ViewConstructor")
++internal class SlidePreview(context: Context, spec: SlideThemes.Spec) : View(context) {
++
++    var spec = spec
++        set(value) {
++            field = value
++            requestLayout()
++            invalidate()
++        }
++
++    private val bubbles = SlideBubbles()
++    private var layer: SceneLayer? = null
++    private var layerScene: SlideScene? = null
++    private val clip = Path()
++    private val phone = RectF()
++    private val picture = RectF()
++    private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dpf2(1f) }
++
++    private var lastX = 0f
++    private var lastY = 0f
++    private var lastSpan = 0f
++    private var pointers = 0
++    private var held = false
++
++    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
++        val width = MeasureSpec.getSize(widthMeasureSpec)
++        val screen = AndroidUtilities.displaySize
++        val ratio = (max(screen.x, screen.y).toFloat() / minOf(screen.x, screen.y).coerceAtLeast(1)).coerceIn(1.6f, 2.2f)
++        val w = minOf(width * .52f, dpf2(210f))
++        val h = w * ratio
++        phone.set((width - w) / 2, dpf2(16f), (width + w) / 2, dpf2(16f) + h)
++        clip.rewind()
++        clip.addRoundRect(phone, dpf2(22f), dpf2(22f), Path.Direction.CW)
++        bubbles.area(spec, phone.left, phone.centerY(), phone.right, phone.bottom)
++        setMeasuredDimension(width, (phone.bottom + dpf2(16f)).toInt())
++    }
++
++    override fun onDraw(canvas: Canvas) {
++        val scene = spec.scene()
++        val w = phone.width(); val h = phone.height()
++        canvas.save()
++        canvas.clipPath(clip)
++        canvas.translate(phone.left, phone.top)
++        if (layerScene !== scene) {
++            layerScene = scene
++            layer = SceneLayer(scene)
++        }
++        layer?.draw(canvas, w, h)
++        canvas.translate(-phone.left, -phone.top)
++
++        val m = dpf2(9f)
++        val l = phone.left + m; val r = phone.right - m
++        var y = phone.bottom - m
++        fun message(share: Float, tall: Float, mine: Boolean, lines: Int) {
++            y -= dpf2(tall)
++            val bw = w * share
++            bubbles.draw(canvas, spec, if (mine) r - bw else l, y, bw, dpf2(tall), mine, lines)
++            y -= dpf2(5f)
++        }
++        message(.56f, 27f, true, 2)
++        message(.62f, 27f, false, 2)
++        message(.44f, 19f, false, 1)
++        message(.60f, 27f, true, 2)
++        canvas.restore()
++
++        border.color = Theme.getColor(Theme.key_divider)
++        canvas.drawPath(clip, border)
++        SlideThemes.scheduleFrame(this, scene)
++    }
++
++    @SuppressLint("ClickableViewAccessibility")
++    override fun onTouchEvent(e: MotionEvent): Boolean {
++        val scene = spec.scene() as? PictureScene ?: return super.onTouchEvent(e)
++        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
++            held = scene.isReady && phone.contains(e.x, e.y)
++        }
++        if (!held) return super.onTouchEvent(e)
++        parent?.requestDisallowInterceptTouchEvent(true)
++        val lifted = if (e.actionMasked == MotionEvent.ACTION_POINTER_UP) e.actionIndex else -1
++        var x = 0f; var y = 0f; var n = 0
++        for (i in 0 until e.pointerCount) if (i != lifted) {
++            x += e.getX(i); y += e.getY(i); n++
++        }
++        x /= max(1, n); y /= max(1, n)
++        // not Android's own detector: it wants fingers further apart than this small picture lets them be
++        var span = 0f
++        for (i in 0 until e.pointerCount) if (i != lifted) span += hypot(e.getX(i) - x, e.getY(i) - y) / max(1, n)
++        when (e.actionMasked) {
++            MotionEvent.ACTION_MOVE -> if (n == pointers) {
++                drag(scene, x - lastX, y - lastY)
++                if (n > 1 && lastSpan > 0f && span > 0f) zoom(scene, span / lastSpan, x - phone.left, y - phone.top)
++            }
++            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
++                held = false
++                parent?.requestDisallowInterceptTouchEvent(false)
++            }
++        }
++        lastX = x; lastY = y; lastSpan = span; pointers = n
++        return true
++    }
++
++    private fun drag(scene: PictureScene, dx: Float, dy: Float) {
++        if (dx == 0f && dy == 0f) return
++        scene.frame(phone.width(), phone.height(), picture)
++        place(scene, picture.left + dx, picture.top + dy)
++    }
++
++    private fun zoom(scene: PictureScene, by: Float, x: Float, y: Float) {
++        scene.frame(phone.width(), phone.height(), picture)
++        val old = scene.tune.zoom
++        val new = (old * by).coerceIn(1f, PictureScene.MAX_ZOOM)
++        if (new == old) return
++        scene.tune.zoom = new
++        val k = new / old
++        // what is between the fingers stays between them
++        val left = x - (x - picture.left) * k; val top = y - (y - picture.top) * k
++        scene.frame(phone.width(), phone.height(), picture)
++        place(scene, left, top)
++    }
++
++    private fun place(scene: PictureScene, left: Float, top: Float) {
++        val overX = phone.width() - picture.width(); val overY = phone.height() - picture.height()
++        if (abs(overX) > 1) scene.tune.focusX = (left / overX).coerceIn(0f, 1f)
++        if (abs(overY) > 1) scene.tune.focusY = (top / overY).coerceIn(0f, 1f)
++        scene.tune.touch()
++        invalidate()
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemeActivity.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemeActivity.kt
+new file mode 100644
+index 00000000..e37d58a3
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemeActivity.kt
+@@ -0,0 +1,261 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes
++
++import android.annotation.SuppressLint
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.Paint
++import android.view.MotionEvent
++import android.view.View
++import android.view.accessibility.AccessibilityNodeInfo
++import com.exteragram.messenger.preferences.BasePreferencesActivity
++import com.slidegram.themes.scene.SceneTune
++import org.telegram.messenger.AndroidUtilities.dp
++import org.telegram.messenger.AndroidUtilities.dpf2
++import org.telegram.messenger.LocaleController
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import org.telegram.ui.ActionBar.AlertDialog
++import org.telegram.ui.ActionBar.Theme
++import org.telegram.ui.Components.UItem
++import org.telegram.ui.Components.UniversalAdapter
++import java.text.DecimalFormat
++import java.text.DecimalFormatSymbols
++import kotlin.math.abs
++import kotlin.math.roundToInt
++
++/** The settings of one theme: how it looks on this screen, and under it only what makes sense for this very theme. */
++class SlideThemeActivity(private var spec: SlideThemes.Spec) : BasePreferencesActivity() {
++
++    private enum class Item { GENTLE, APPLY, RESET, DELETE }
++
++    private val tune: SceneTune get() = spec.tune
++    private var preview: SlidePreview? = null
++    private var dots: Dots? = null
++    private var openedAt = 0
++
++    override fun getTitle(): String = spec.title()
++
++    override fun onFragmentCreate(): Boolean {
++        openedAt = tune.version
++        return super.onFragmentCreate()
++    }
++
++    override fun createView(context: Context): View {
++        preview = SlidePreview(context, spec)
++        dots = spec.own?.let { Dots(context, it.colors, ::paint).apply { chosen = it.accent } }
++        return super.createView(context)
++    }
++
++    override fun onPause() {
++        super.onPause()
++        save()
++    }
++
++    override fun onFragmentDestroy() {
++        super.onFragmentDestroy()
++        save()
++    }
++
++    private fun save() {
++        if (tune.version == openedAt || SlideThemes.find(spec.name) == null) return
++        openedAt = tune.version
++        SlideTunes.save(spec.id)
++        // the chats behind still have the old picture, and the colours of glass panels are taken from it
++        if (SlideThemes.current()?.id == spec.id) Theme.reloadWallpaper(true) else SlideThemes.redraw()
++    }
++
++    private val isCurrent get() = SlideThemes.current()?.id == spec.id
++
++    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
++        val own = spec.own
++        items.add(UItem.asFullyCustom(preview).setId(101))
++        items.add(UItem.asShadow(if (own != null) getString(R.string.SlideTuneFrameInfo) else null))
++        if (!isCurrent) {
++            items.add(UItem.asButton(Item.APPLY.ordinal + 1, R.drawable.msg_theme, getString(R.string.SlideTuneApply)).accent())
++            items.add(UItem.asShadow(null))
++        }
++
++        if (own != null) {
++            items.add(UItem.asHeader(getString(R.string.SlideTuneMovement)))
++            items.add(uCheck(Item.GENTLE, getString(if (own.video) R.string.SlideTuneSeam else R.string.SlideTuneDrift), tune.gentle, searchable = false))
++        }
++        if (spec.animated && (own == null || own.video || tune.gentle)) {
++            items.add(UItem.asHeader(getString(R.string.SlideTuneSpeed)))
++            var row: UItem? = null
++            row = UItem.asSlideView(201, SPEEDS.map(::speedName).toTypedArray(), SPEEDS.indices.minBy { abs(SPEEDS[it] - tune.speed) }) {
++                row?.intValue = it
++                change { speed = SPEEDS[it] }
++            }
++            items.add(row)
++        }
++        if (spec.animated) items.add(UItem.asShadow(null))
++
++        spec.amount?.let { a ->
++            items.add(UItem.asHeader(getString(a.title)))
++            items.add(percent(202, a.min, tune.amount, a.max) { amount = it })
++            items.add(UItem.asShadow(null))
++        }
++
++        items.add(UItem.asHeader(getString(R.string.SlideTuneMute)))
++        items.add(percent(203, 0, tune.mute, 85) { mute = it })
++        if (own != null) {
++            items.add(UItem.asHeader(getString(R.string.SlideTuneBlur)))
++            items.add(percent(204, 0, tune.blur, 100) { blur = it })
++        }
++        items.add(UItem.asShadow(null))
++
++        if (own != null) {
++            items.add(UItem.asHeader(getString(R.string.SlideTuneColor)))
++            items.add(UItem.asFullyCustom(dots).setId(102))
++            items.add(UItem.asSlideView(205, arrayOf(getString(R.string.SlideTuneLight), getString(R.string.SlideTuneDark)), if (own.dark) 1 else 0) {
++                recolor(own.accent, it == 1)
++            })
++            items.add(UItem.asShadow(getString(R.string.SlideTuneColorInfo)))
++        }
++
++        items.add(UItem.asButton(Item.RESET.ordinal + 1, R.drawable.msg_reset, getString(R.string.SlideTuneReset)))
++        if (own != null) items.add(UItem.asButton(Item.DELETE.ordinal + 1, R.drawable.msg_delete, getString(R.string.SlideTuneDelete)).red())
++        items.add(UItem.asShadow(null))
++    }
++
++    private fun percent(id: Int, min: Int, value: Float, max: Int, set: SceneTune.(Float) -> Unit): UItem =
++        UItem.asIntSlideView(0, min, (value * 100).roundToInt().coerceIn(min, max), max, { if (it == 0) getString(R.string.SlideTuneNone) else "$it%" }) {
++            change { set(it / 100f) }
++        }.also { it.id = id }
++
++    /** The list is not touched: a finger may be on a slider. */
++    private fun change(what: SceneTune.() -> Unit) {
++        tune.what()
++        tune.touch()
++        preview?.invalidate()
++    }
++
++    private fun speedName(v: Float) = DecimalFormat("#.##", DecimalFormatSymbols.getInstance(LocaleController.getInstance().currentLocale)).format(v) + "×"
++
++    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
++        when (item.id) {
++            Item.GENTLE.ordinal + 1 -> toggleBooleanSettingAndRefresh(item) { on -> change { gentle = on } }
++            Item.APPLY.ordinal + 1 -> {
++                save()
++                SlideThemeSwitch.apply(this, spec, view) { listView.adapter?.update(true) }
++            }
++            Item.RESET.ordinal + 1 -> {
++                tune.reset()
++                preview?.invalidate()
++                listView.adapter?.update(false)
++            }
++            Item.DELETE.ordinal + 1 -> askDelete()
++        }
++    }
++
++    private fun paint(color: Int) {
++        spec.own?.let { recolor(color, it.dark) }
++    }
++
++    private fun recolor(accent: Int, dark: Boolean) {
++        val item = spec.own ?: return
++        if (item.accent == accent && item.dark == dark) return
++        val current = isCurrent
++        spec = SlideThemes.put(SlideOwn.recolor(item, accent, dark))
++        preview?.spec = spec
++        dots?.chosen = accent
++        if (current) SlideThemeSwitch.show(this, spec, dots) { listView.adapter?.update(true) } else listView.adapter?.update(true)
++    }
++
++    private fun askDelete() {
++        val dialog = AlertDialog.Builder(context, resourceProvider)
++            .setTitle(spec.title())
++            .setMessage(getString(if (spec.own?.video == true) R.string.SlideTuneDeleteVideoAsk else R.string.SlideTuneDeletePhotoAsk))
++            .setPositiveButton(getString(R.string.Delete)) { _, _ -> delete() }
++            .setNegativeButton(getString(R.string.Cancel), null)
++            .create()
++        showDialog(dialog)
++        (dialog.getButton(AlertDialog.BUTTON_POSITIVE) as? android.widget.TextView)?.setTextColor(getThemedColor(Theme.key_text_RedBold))
++    }
++
++    private fun delete() {
++        val gone = spec
++        val used = isCurrent || Theme.getCurrentNightTheme()?.name == gone.name || Theme.getCurrentTheme()?.name == gone.name
++        if (used) SlideThemeSwitch.leave(this, gone, preview)
++        SlideThemes.remove(gone)
++        finishFragment()
++    }
++
++    /** A row of colours. */
++    @SuppressLint("ViewConstructor")
++    private class Dots(context: Context, private val colors: IntArray, private val onPick: (Int) -> Unit) : View(context) {
++
++        var chosen = 0
++            set(value) {
++                field = value
++                invalidate()
++            }
++
++        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
++        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dpf2(2.2f) }
++        private var pressed = -1
++
++        init {
++            contentDescription = getString(R.string.SlideTuneColor)
++        }
++
++        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(60f))
++
++        private fun step() = minOf(dpf2(54f), (width - dpf2(22f) * 2 - dpf2(36f)) / (colors.size - 1).coerceAtLeast(1))
++
++        private fun centre(i: Int) = dpf2(22f) + dpf2(18f) + step() * i
++
++        override fun onDraw(canvas: Canvas) {
++            val y = height / 2f
++            for (i in colors.indices) {
++                fill.color = colors[i]
++                val on = colors[i] == chosen
++                canvas.drawCircle(centre(i), y, dpf2(if (on) 13f else 17f), fill)
++                if (on) {
++                    ring.color = colors[i]
++                    canvas.drawCircle(centre(i), y, dpf2(17f), ring)
++                }
++            }
++        }
++
++        private fun at(x: Float) = colors.indices.minBy { abs(centre(it) - x) }.takeIf { abs(centre(it) - x) < step() / 2 + dpf2(2f) } ?: -1
++
++        @SuppressLint("ClickableViewAccessibility")
++        override fun onTouchEvent(e: MotionEvent): Boolean {
++            when (e.actionMasked) {
++                MotionEvent.ACTION_DOWN -> pressed = at(e.x)
++                MotionEvent.ACTION_UP -> if (pressed >= 0 && at(e.x) == pressed) {
++                    playSoundEffect(android.view.SoundEffectConstants.CLICK)
++                    onPick(colors[pressed])
++                }
++            }
++            return true
++        }
++
++        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
++            super.onInitializeAccessibilityNodeInfo(info)
++            info.className = "android.widget.SeekBar"
++            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
++            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
++        }
++
++        override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean {
++            val by = when (action) {
++                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> 1
++                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> -1
++                else -> return super.performAccessibilityAction(action, arguments)
++            }
++            onPick(colors[(colors.indexOf(chosen) + by).coerceIn(colors.indices)])
++            return true
++        }
++    }
++
++    private companion object {
++        val SPEEDS = floatArrayOf(.25f, .5f, .75f, 1f, 1.5f, 2f)
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemeSwitch.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemeSwitch.kt
+new file mode 100644
+index 00000000..513b7186
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemeSwitch.kt
+@@ -0,0 +1,54 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes
++
++import android.content.Context
++import android.view.View
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.ApplicationLoader
++import org.telegram.ui.ActionBar.BaseFragment
++import org.telegram.ui.ActionBar.EmojiThemes
++import org.telegram.ui.ActionBar.Theme
++
++/** Puts themes on, from whichever screen it is asked. */
++internal object SlideThemeSwitch {
++
++    fun apply(fragment: BaseFragment, spec: SlideThemes.Spec, from: View?, done: () -> Unit) {
++        val active = Theme.getActiveTheme()
++        if (active?.name == spec.name) return
++        if (active != null && SlideThemes.find(active.name) == null) SlideThemes.rememberPrevious(active.key)
++        show(fragment, spec, from, done)
++    }
++
++    /** Also when the theme is on already, but its colours have changed. */
++    fun show(fragment: BaseFragment, spec: SlideThemes.Spec, from: View?, done: () -> Unit) {
++        val theme = Theme.getTheme(spec.name) ?: return
++        // a wallpaper picked by hand for this theme earlier would hide the scene
++        theme.setOverrideWallpaper(null)
++        to(fragment, theme, from, done)
++    }
++
++    fun to(fragment: BaseFragment, theme: Theme.ThemeInfo, from: View?, done: () -> Unit) {
++        remember(theme)
++        Theme.switchThemeWithReveal(theme, false, -1, from)
++        EmojiThemes.saveCustomTheme(theme, theme.currentAccentId)
++        Theme.turnOffAutoNight(fragment)
++        AndroidUtilities.runOnUIThread({ if (!fragment.isFinished) done() }, 60)
++    }
++
++    private fun remember(theme: Theme.ThemeInfo) {
++        ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Context.MODE_PRIVATE).edit()
++            .putString(if (theme.isDark) "lastDarkTheme" else "lastDayTheme", theme.key)
++            .apply()
++    }
++
++    /** Before a theme is deleted: puts the one from before ours in its place wherever it is used. */
++    fun leave(fragment: BaseFragment, gone: SlideThemes.Spec, from: View?) {
++        val other = SlideThemes.previous() ?: return
++        if (Theme.getCurrentNightTheme()?.name == gone.name) Theme.getTheme("Dark Blue")?.let(Theme::setCurrentNightTheme)
++        to(fragment, other, from) {}
++    }
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt
 new file mode 100644
-index 00000000..6fb07e56
+index 00000000..1489b90d
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,280 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -9798,13 +11022,13 @@ index 00000000..6fb07e56
 +
 +import android.graphics.Bitmap
 +import android.graphics.Canvas
++import android.graphics.Color
 +import android.graphics.LinearGradient
 +import android.graphics.Paint
 +import android.graphics.Rect
 +import android.graphics.Shader
 +import android.graphics.drawable.BitmapDrawable
 +import android.graphics.drawable.Drawable
-+import android.os.SystemClock
 +import android.view.View
 +import android.view.animation.AnimationUtils
 +import androidx.annotation.StringRes
@@ -9814,6 +11038,7 @@ index 00000000..6fb07e56
 +import com.slidegram.themes.scene.GradientScene
 +import com.slidegram.themes.scene.GradientScene.Spot
 +import com.slidegram.themes.scene.InkScene
++import com.slidegram.themes.scene.SceneTune
 +import com.slidegram.themes.scene.SlideScene
 +import com.slidegram.themes.scene.SpaceScene
 +import com.slidegram.themes.scene.SunsetScene
@@ -9826,7 +11051,6 @@ index 00000000..6fb07e56
 +import org.telegram.messenger.R
 +import org.telegram.ui.ActionBar.Theme
 +import java.util.concurrent.Executors
-+import kotlin.math.max
 +
 +/**
 + * The themes of Slidegram. Each is an ordinary Telegram theme (colours in assets/slide_*.attheme, built by
@@ -9839,19 +11063,29 @@ index 00000000..6fb07e56
 +    private const val KEY_LIST = "slide_themes_list"
 +    private const val KEY_PREVIOUS = "slide_themes_previous"
 +
++    /** What a theme has a lot or a little of, in percent. */
++    class Amount(@StringRes val title: Int, val min: Int, val max: Int)
++
 +    class Spec(
 +        val id: String,
-+        @JvmField @StringRes val title: Int,
++        @StringRes private val title: Int,
 +        @JvmField val dark: Boolean,
 +        val animated: Boolean,
 +        val surface: Int,
 +        val accent: Int,
 +        val bubble: Int,
 +        val bubble2: Int,
++        val amount: Amount? = null,
++        /** The owner's photo or video behind this theme. */
++        val own: SlideOwn.Item? = null,
 +        private val create: () -> SlideScene
 +    ) {
 +        @JvmField val name = NAME_PREFIX + id
 +        @JvmField val asset = "slide_$id.attheme"
++
++        fun title(): String = own?.title() ?: getString(title)
++
++        val tune: SceneTune get() = SlideTunes.of(id)
 +
 +        private var cached: SlideScene? = null
 +        private var wallpaper: SlideSceneDrawable? = null
@@ -9860,6 +11094,9 @@ index 00000000..6fb07e56
 +        @Synchronized
 +        fun scene(): SlideScene = cached ?: create().also {
 +            cached = it
++            it.tune = tune
++            // dark themes fade to something darker than their panels, or the bubbles would melt into it
++            it.muteColor = if (dark) SlideScene.mix(surface, Color.BLACK, .6f) else surface
 +            baker.execute {
 +                try {
 +                    it.prepare()
@@ -9877,20 +11114,25 @@ index 00000000..6fb07e56
 +            cached = null
 +            wallpaper = null
 +        }
++
++        /** The same photo or video under other colours: what is loaded, or playing, stays. */
++        @Synchronized
++        internal fun inherit(old: Spec) {
++            cached = old.cached?.also { it.muteColor = if (dark) SlideScene.mix(surface, Color.BLACK, .6f) else surface }
++        }
 +    }
 +
 +    private val baker = Executors.newFixedThreadPool(2) { Thread(it, "slideScenes").apply { priority = Thread.NORM_PRIORITY - 1 } }
 +
-+    @JvmField
-+    val all: List<Spec> = listOf(
-+        Spec("ink", R.string.SlideThemeInk, true, true, 0xFF1C1C1E.toInt(), 0xFFF2F2F0.toInt(), 0xFFF2F2F0.toInt(), 0xFFF2F2F0.toInt()) { InkScene(true) },
-+        Spec("paper", R.string.SlideThemePaper, false, true, 0xFFEFEFEE.toInt(), 0xFF111113.toInt(), 0xFF111113.toInt(), 0xFF111113.toInt()) { InkScene(false) },
-+        Spec("space", R.string.SlideThemeSpace, true, true, 0xFF2A2551.toInt(), 0xFFA78BFA.toInt(), 0xFF5B3BD6.toInt(), 0xFFA646CF.toInt()) { SpaceScene() },
-+        Spec("blossom", R.string.SlideThemeBlossom, false, true, 0xFFFFFFFF.toInt(), 0xFFE2557F.toInt(), 0xFFDF4F80.toInt(), 0xFFF0829F.toInt()) { BlossomScene() },
-+        Spec("water", R.string.SlideThemeWater, true, true, 0xFF123F5B.toInt(), 0xFF38BFE0.toInt(), 0xFF0B6FA8.toInt(), 0xFF149DAE.toInt()) { WaterScene() },
-+        Spec("aurora", R.string.SlideThemeAurora, true, true, 0xFF113C43.toInt(), 0xFF35D6A0.toInt(), 0xFF0B6E72.toInt(), 0xFF1B9A78.toInt()) { AuroraScene() },
-+        Spec("sunset", R.string.SlideThemeSunset, true, true, 0xFF3C2457.toInt(), 0xFFFF8E66.toInt(), 0xFFA93A7C.toInt(), 0xFFE5694F.toInt()) { SunsetScene() },
-+        Spec("clouds", R.string.SlideThemeClouds, false, true, 0xFFFFFFFF.toInt(), 0xFF2F86E6.toInt(), 0xFF2F7FE6.toInt(), 0xFF58AEF6.toInt()) { CloudsScene() },
++    private val builtIn: List<Spec> = listOf(
++        Spec("ink", R.string.SlideThemeInk, true, true, 0xFF1C1C1E.toInt(), 0xFFF2F2F0.toInt(), 0xFFF2F2F0.toInt(), 0xFFF2F2F0.toInt(), Amount(R.string.SlideTuneDrops, 60, 150)) { InkScene(true) },
++        Spec("paper", R.string.SlideThemePaper, false, true, 0xFFEFEFEE.toInt(), 0xFF111113.toInt(), 0xFF111113.toInt(), 0xFF111113.toInt(), Amount(R.string.SlideTuneDrops, 60, 150)) { InkScene(false) },
++        Spec("space", R.string.SlideThemeSpace, true, true, 0xFF2A2551.toInt(), 0xFFA78BFA.toInt(), 0xFF5B3BD6.toInt(), 0xFFA646CF.toInt(), Amount(R.string.SlideTuneMeteors, 0, 300)) { SpaceScene() },
++        Spec("blossom", R.string.SlideThemeBlossom, false, true, 0xFFFFFFFF.toInt(), 0xFFE2557F.toInt(), 0xFFDF4F80.toInt(), 0xFFF0829F.toInt(), Amount(R.string.SlideTunePetals, 0, 250)) { BlossomScene() },
++        Spec("water", R.string.SlideThemeWater, true, true, 0xFF123F5B.toInt(), 0xFF38BFE0.toInt(), 0xFF0B6FA8.toInt(), 0xFF149DAE.toInt(), Amount(R.string.SlideTuneBubbles, 0, 250)) { WaterScene() },
++        Spec("aurora", R.string.SlideThemeAurora, true, true, 0xFF113C43.toInt(), 0xFF35D6A0.toInt(), 0xFF0B6E72.toInt(), 0xFF1B9A78.toInt(), Amount(R.string.SlideTuneAurora, 20, 100)) { AuroraScene() },
++        Spec("sunset", R.string.SlideThemeSunset, true, true, 0xFF3C2457.toInt(), 0xFFFF8E66.toInt(), 0xFFA93A7C.toInt(), 0xFFE5694F.toInt(), Amount(R.string.SlideTuneGlints, 0, 180)) { SunsetScene() },
++        Spec("clouds", R.string.SlideThemeClouds, false, true, 0xFFFFFFFF.toInt(), 0xFF2F86E6.toInt(), 0xFF2F7FE6.toInt(), 0xFF58AEF6.toInt(), Amount(R.string.SlideTuneClouds, 10, 100)) { CloudsScene() },
 +        Spec("violet", R.string.SlideThemeViolet, true, false, 0xFF30255A.toInt(), 0xFFA47AF0.toInt(), 0xFF6A42D0.toInt(), 0xFF9A6CF0.toInt()) {
 +            GradientScene(0xFF1C1238.toInt(), 0xFF120C26.toInt(), Spot(.9f, .12f, .62f, 0xFF7A4BE0.toInt(), .8f), Spot(.05f, .5f, .5f, 0xFF43269C.toInt(), .8f), Spot(.8f, .92f, .6f, 0xFFB061E8.toInt(), .55f))
 +        },
@@ -9905,10 +11147,39 @@ index 00000000..6fb07e56
 +        },
 +    )
 +
-+    private val byName = all.associateBy { it.name }
++    /** Themes made of the owner's photos and videos, newest first. */
++    @Volatile
++    var own: List<Spec> = SlideOwn.items.map { it.spec() }
++        private set
++
++    @JvmStatic
++    val all: List<Spec> get() = builtIn + own
++
++    @Volatile
++    private var byName = all.associateBy { it.name }
 +
 +    @JvmStatic
 +    fun find(name: String?): Spec? = if (name != null && name.startsWith(NAME_PREFIX)) byName[name] else null
++
++    /** Puts a theme of the owner in place, instead of the earlier one when its colours have changed. */
++    fun put(item: SlideOwn.Item): Spec {
++        val spec = item.spec()
++        val old = own.find { it.id == spec.id }
++        old?.let(spec::inherit)
++        own = if (old == null) listOf(spec) + own else own.map { if (it === old) spec else it }
++        byName = all.associateBy { it.name }
++        Theme.putSlideTheme(spec)
++        return spec
++    }
++
++    fun remove(spec: Spec) {
++        own = own.filter { it.id != spec.id }
++        byName = all.associateBy { it.name }
++        Theme.removeSlideTheme(spec.name)
++        spec.release()
++        SlideTunes.forget(spec.id)
++        spec.own?.let(SlideOwn::remove)
++    }
 +
 +    @JvmStatic
 +    fun current(): Spec? = find(Theme.getActiveTheme()?.name)
@@ -9918,7 +11189,7 @@ index 00000000..6fb07e56
 +    fun wallpaperFor(theme: Theme.ThemeInfo?): Drawable? = find(theme?.name)?.wallpaper()
 +
 +    @JvmStatic
-+    fun titleFor(name: String?): String? = find(name)?.let { getString(it.title) }
++    fun titleFor(name: String?): String? = find(name)?.title()
 +
 +    @JvmStatic
 +    var animate: Boolean
@@ -9937,7 +11208,7 @@ index 00000000..6fb07e56
 +        }
 +
 +    /** Views that stand still do not ask for frames, so a change of settings has to wake them. */
-+    private fun redraw() = NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper)
++    fun redraw() = NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper)
 +
 +    fun rememberPrevious(key: String) = MessagesController.getGlobalMainSettings().edit().putString(KEY_PREVIOUS, key).apply()
 +
@@ -9949,8 +11220,6 @@ index 00000000..6fb07e56
 +        all.forEach { if (it.name !in used) it.release() }
 +    }
 +
-+    private val started = SystemClock.uptimeMillis()
-+
 +    /**
 +     * Not tied to Telegram's own "chat background animation": that one is off by default on phones of the middle class,
 +     * and these backgrounds have a switch of their own and adapt to the phone. Real power saving does stop them.
@@ -9961,7 +11230,7 @@ index 00000000..6fb07e56
 +    fun timeFor(scene: SlideScene): Float =
 +        if (scene.animated && moving) {
 +            // the time of the frame, not of the moment the code got to it: otherwise the steps come out uneven
-+            scene.stillTime + max(0L, AnimationUtils.currentAnimationTimeMillis() - started) % 14_400_000L / 1000f
++            scene.timeAt(AnimationUtils.currentAnimationTimeMillis())
 +        } else {
 +            scene.stillTime
 +        }
@@ -9971,7 +11240,7 @@ index 00000000..6fb07e56
 +     * [small] is for pictures where half of the frames will do.
 +     */
 +    fun scheduleFrame(view: View, scene: SlideScene, small: Boolean = false) {
-+        if (!scene.isReady || scene.animated && moving) SceneClock.request(view, if (small) scene.rate / 2 else scene.rate)
++        if (!scene.isReady || scene.busy || scene.animated && moving) SceneClock.request(view, if (small) scene.rate / 2 else scene.rate)
 +    }
 +}
 +
@@ -9981,13 +11250,13 @@ index 00000000..6fb07e56
 + */
 +class SlideSceneDrawable private constructor(val scene: SlideScene, private val still: Bitmap) : BitmapDrawable(null, still) {
 +
-+    @Volatile
-+    private var stillReady = false
++    private var stillRevision = -1
 +    private val layer = SceneLayer(scene)
 +
 +    private fun updateStill() {
-+        if (stillReady || !scene.isReady) return
-+        stillReady = true
++        val revision = scene.revision
++        if (stillRevision == revision || !scene.isReady) return
++        stillRevision = revision
 +        scene.draw(Canvas(still), still.width.toFloat(), still.height.toFloat(), scene.stillTime)
 +    }
 +
@@ -10026,10 +11295,10 @@ index 00000000..6fb07e56
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt
 new file mode 100644
-index 00000000..2f543f45
+index 00000000..cd99baea
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,325 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -10040,23 +11309,26 @@ index 00000000..2f543f45
 +import android.annotation.SuppressLint
 +import android.content.Context
 +import android.graphics.Canvas
-+import android.graphics.LinearGradient
 +import android.graphics.Paint
 +import android.graphics.Path
++import android.graphics.PorterDuff
++import android.graphics.PorterDuffColorFilter
 +import android.graphics.RectF
-+import android.graphics.Shader
 +import android.text.TextPaint
 +import android.text.TextUtils
++import android.view.MotionEvent
++import android.view.SoundEffectConstants
 +import android.view.View
 +import android.view.ViewGroup
++import android.view.accessibility.AccessibilityNodeInfo
 +import com.exteragram.messenger.preferences.BasePreferencesActivity
 +import com.slidegram.themes.scene.SlideScene
++import com.slidegram.themes.scene.VideoScene
 +import org.telegram.messenger.AndroidUtilities
 +import org.telegram.messenger.AndroidUtilities.dp
 +import org.telegram.messenger.AndroidUtilities.dpf2
 +import org.telegram.messenger.LocaleController.getString
 +import org.telegram.messenger.R
-+import org.telegram.ui.ActionBar.EmojiThemes
 +import org.telegram.ui.ActionBar.Theme
 +import org.telegram.ui.Components.ScaleStateListAnimator
 +import org.telegram.ui.Components.UItem
@@ -10065,25 +11337,54 @@ index 00000000..2f543f45
 +/** Settings > Themes: every theme as a small living picture; a tap applies it. */
 +class SlideThemesActivity : BasePreferencesActivity() {
 +
-+    private enum class Item { ANIMATE, IN_LIST, RESET }
++    private enum class Item { ANIMATE, IN_LIST, RESET, ADD }
 +
++    private val adding = SlideOwnImport(this)
++    private var ownGrid: Grid? = null
 +    private var animatedGrid: Grid? = null
 +    private var calmGrid: Grid? = null
 +
 +    override fun getTitle(): String = getString(R.string.SlideThemes)
 +
 +    override fun createView(context: Context): View {
-+        animatedGrid = Grid(context, SlideThemes.all.filter { it.animated }, ::apply)
-+        calmGrid = Grid(context, SlideThemes.all.filter { !it.animated }, ::apply)
++        ownGrid = Grid(context, SlideThemes.own, ::choose, ::open)
++        animatedGrid = Grid(context, SlideThemes.all.filter { it.own == null && it.animated }, ::choose, ::open)
++        calmGrid = Grid(context, SlideThemes.all.filter { it.own == null && !it.animated }, ::choose, ::open)
 +        return super.createView(context)
 +    }
 +
++    override fun onFragmentCreate(): Boolean {
++        adding.sweep()
++        return super.onFragmentCreate()
++    }
++
++    /** A theme may have been added, repainted or deleted on its own screen. */
++    override fun onResume() {
++        super.onResume()
++        adding.onResume()
++        if (ownGrid?.show(SlideThemes.own) == true) listView.adapter?.update(false)
++        invalidateCards()
++    }
++
++    override fun onPause() {
++        super.onPause()
++        adding.onPause()
++    }
++
++    @Deprecated("Deprecated in Java")
++    override fun onRequestPermissionsResultFragment(requestCode: Int, permissions: Array<out String>?, grantResults: IntArray?) = adding.onPermission()
++
 +    override fun onFragmentDestroy() {
 +        super.onFragmentDestroy()
++        adding.destroy()
 +        SlideThemes.trim()
 +    }
 +
 +    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
++        items.add(UItem.asHeader(getString(R.string.SlideThemesOwn)))
++        if (SlideThemes.own.isNotEmpty()) items.add(UItem.asFullyCustom(ownGrid).setId(103))
++        items.add(UItem.asButton(Item.ADD.ordinal + 1, R.drawable.msg_photos, getString(R.string.SlideOwnAdd)).accent())
++        items.add(UItem.asShadow(null))
 +        items.add(UItem.asHeader(getString(R.string.SlideThemesAnimated)))
 +        items.add(UItem.asFullyCustom(animatedGrid).setId(101))
 +        items.add(UItem.asShadow(null))
@@ -10106,52 +11407,61 @@ index 00000000..2f543f45
 +                invalidateCards()
 +            }
 +            Item.IN_LIST.ordinal + 1 -> toggleBooleanSettingAndRefresh(item) { SlideThemes.showInList = it }
-+            Item.RESET.ordinal + 1 -> SlideThemes.previous()?.let { switchTo(it, view) }
++            Item.RESET.ordinal + 1 -> SlideThemes.previous()?.let { SlideThemeSwitch.to(this, it, view, ::refresh) }
++            Item.ADD.ordinal + 1 -> adding.pick(::open)
 +        }
 +    }
 +
-+    private fun apply(spec: SlideThemes.Spec, from: View) {
-+        val theme = Theme.getTheme(spec.name) ?: return
-+        val active = Theme.getActiveTheme()
-+        if (theme == active) return
-+        if (active != null && SlideThemes.find(active.name) == null) SlideThemes.rememberPrevious(active.key)
-+        // a wallpaper picked by hand for this theme earlier would hide the scene
-+        theme.setOverrideWallpaper(null)
-+        switchTo(theme, from)
++    /** A tap puts a theme on; on the one that is on already it opens its settings. */
++    private fun choose(spec: SlideThemes.Spec, from: View) {
++        if (SlideThemes.current()?.id == spec.id) open(spec) else SlideThemeSwitch.apply(this, spec, from, ::refresh)
 +    }
 +
-+    private fun switchTo(theme: Theme.ThemeInfo, from: View) {
-+        context.getSharedPreferences("themeconfig", Context.MODE_PRIVATE).edit()
-+            .putString(if (theme.isDark) "lastDarkTheme" else "lastDayTheme", theme.key)
-+            .apply()
-+        Theme.switchThemeWithReveal(theme, false, -1, from)
-+        EmojiThemes.saveCustomTheme(theme, theme.currentAccentId)
-+        Theme.turnOffAutoNight(this)
-+        AndroidUtilities.runOnUIThread({
-+            if (isFinished) return@runOnUIThread
-+            invalidateCards()
-+            listView.adapter?.update(true)
-+        }, 60)
++    private fun open(spec: SlideThemes.Spec) {
++        presentFragment(SlideThemeActivity(spec))
++    }
++
++    private fun refresh() {
++        invalidateCards()
++        listView.adapter?.update(true)
 +    }
 +
 +    private fun invalidateCards() {
-+        for (grid in arrayOf(animatedGrid, calmGrid)) {
++        for (grid in arrayOf(ownGrid, animatedGrid, calmGrid)) {
 +            grid ?: continue
 +            for (i in 0 until grid.childCount) grid.getChildAt(i).invalidate()
 +        }
 +    }
 +
 +    @SuppressLint("ViewConstructor")
-+    private class Grid(context: Context, specs: List<SlideThemes.Spec>, onSelect: (SlideThemes.Spec, View) -> Unit) : ViewGroup(context) {
++    private class Grid(
++        context: Context,
++        specs: List<SlideThemes.Spec>,
++        private val onSelect: (SlideThemes.Spec, View) -> Unit,
++        private val onTune: (SlideThemes.Spec) -> Unit
++    ) : ViewGroup(context) {
++
++        private var shown: List<SlideThemes.Spec> = emptyList()
 +
 +        init {
++            clipChildren = false
++            show(specs)
++        }
++
++        /** True if the cards had to be made anew. */
++        fun show(specs: List<SlideThemes.Spec>): Boolean {
++            if (specs == shown) return false
++            shown = specs
++            removeAllViews()
 +            for (spec in specs) {
-+                val card = Card(context, spec)
++                val card = Card(context, spec) { onTune(spec) }
 +                card.setOnClickListener { onSelect(spec, card) }
++                card.setOnLongClickListener { onTune(spec); true }
 +                ScaleStateListAnimator.apply(card, .03f, 1.4f)
 +                addView(card)
 +            }
-+            clipChildren = false
++            requestLayout()
++            return true
 +        }
 +
 +        private fun columns(width: Int) = maxOf(2, width / dp(210f))
@@ -10179,55 +11489,94 @@ index 00000000..2f543f45
 +        }
 +    }
 +
++    /** The living theme, its name, and a button with its settings. */
 +    @SuppressLint("ViewConstructor")
-+    private class Card(context: Context, private val spec: SlideThemes.Spec) : View(context) {
++    private class Card(context: Context, private val spec: SlideThemes.Spec, private val onTune: () -> Unit) : View(context) {
 +
-+        private val title = getString(spec.title)
++        private val title = spec.title()
 +        private var layer: SceneLayer? = null
 +        private var layerScene: SlideScene? = null
 +        private val clip = Path()
 +        private val rect = RectF()
++        private val bubbles = SlideBubbles()
 +        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
 +        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-+        private val out = Paint(Paint.ANTI_ALIAS_FLAG)
-+        private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-+            textAlign = Paint.Align.CENTER
-+            textSize = dpf2(14f)
-+        }
++        private val icon = context.getDrawable(R.drawable.msg_customize)?.mutate()
++        private var iconColor = 0
++        private var downX = 0f
++        private var downY = 0f
++        private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dpf2(14f) }
 +
 +        init {
 +            contentDescription = title
 +            isFocusable = true
++            accessibilityDelegate = object : AccessibilityDelegate() {
++                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
++                    super.onInitializeAccessibilityNodeInfo(host, info)
++                    info.className = "android.widget.RadioButton"
++                    info.isCheckable = true
++                    info.isChecked = isOn()
++                    info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, getString(R.string.Settings)))
++                }
++            }
 +        }
++
++        private fun isOn() = Theme.getActiveTheme()?.name == spec.name
 +
 +        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
 +            val bottom = (h - dp(34f)).toFloat()
 +            clip.rewind()
 +            clip.addRoundRect(0f, 0f, w.toFloat(), bottom, dpf2(18f), dpf2(18f), Path.Direction.CW)
-+            out.shader = LinearGradient(0f, bottom * .7f, w.toFloat(), bottom, spec.bubble, spec.bubble2, Shader.TileMode.CLAMP)
++            bubbles.area(spec, 0f, bottom * .7f, w.toFloat(), bottom)
++        }
++
++        @SuppressLint("ClickableViewAccessibility")
++        override fun onTouchEvent(e: MotionEvent): Boolean {
++            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
++                downX = e.x
++                downY = e.y
++            }
++            return super.onTouchEvent(e)
++        }
++
++        override fun performClick(): Boolean {
++            val tuning = downY > height - dp(38f) && downX > width - dp(48f)
++            downX = 0f
++            downY = 0f
++            if (!tuning) return super.performClick()
++            playSoundEffect(SoundEffectConstants.CLICK)
++            onTune()
++            return true
 +        }
 +
 +        override fun onDraw(canvas: Canvas) {
 +            val w = width.toFloat()
 +            val h = (height - dp(34f)).toFloat()
 +            val scene = spec.scene()
++            val selected = isOn()
 +            canvas.save()
 +            canvas.clipPath(clip)
 +            // the scene is composed for a tall screen: draw it at that shape and show the middle
 +            val tall = w * 1.9f
 +            canvas.translate(0f, (h - tall) * .42f)
-+            if (layerScene !== scene) {
-+                layerScene = scene
-+                layer = SceneLayer(scene)
++            // several videos at once would be too much work, so only the one in use plays here
++            val still = scene is VideoScene && !selected
++            if (still) {
++                (scene as VideoScene).drawPoster(canvas, w, tall)
++            } else {
++                if (layerScene !== scene) {
++                    layerScene = scene
++                    layer = SceneLayer(scene)
++                }
++                layer?.draw(canvas, w, tall)
 +            }
-+            layer?.draw(canvas, w, tall)
 +            canvas.restore()
++            if (still) drawPlay(canvas, dpf2(20f), dpf2(20f))
 +
 +            val m = dpf2(10f)
-+            bubble(canvas, m, h - dpf2(72f), w * .60f, dpf2(26f), null, if (spec.dark) 0xE6FFFFFF.toInt() else 0xFF5B6470.toInt())
-+            bubble(canvas, w - m - w * .54f, h - dpf2(38f), w * .54f, dpf2(26f), out, if (spec.id == "ink") 0xFF3A3A3C.toInt() else 0xE6FFFFFF.toInt())
++            bubbles.draw(canvas, spec, m, h - dpf2(72f), w * .60f, dpf2(26f), false)
++            bubbles.draw(canvas, spec, w - m - w * .54f, h - dpf2(38f), w * .54f, dpf2(26f), true)
 +
-+            val selected = Theme.getActiveTheme()?.name == spec.name
 +            if (selected) {
 +                ring.color = Theme.getColor(Theme.key_featuredStickers_addButton)
 +                ring.strokeWidth = dpf2(2.5f)
@@ -10244,33 +11593,106 @@ index 00000000..2f543f45
 +            }
 +            text.color = Theme.getColor(if (selected) Theme.key_windowBackgroundWhiteBlueText else Theme.key_windowBackgroundWhiteBlackText)
 +            text.typeface = if (selected) AndroidUtilities.bold() else null
-+            canvas.drawText(TextUtils.ellipsize(title, text, w, TextUtils.TruncateAt.END).toString(), w / 2, h + dpf2(21f), text)
++            canvas.drawText(TextUtils.ellipsize(title, text, w - dpf2(38f), TextUtils.TruncateAt.END).toString(), dpf2(4f), h + dpf2(22f), text)
++            icon?.let {
++                val color = Theme.getColor(if (selected) Theme.key_windowBackgroundWhiteBlueText else Theme.key_windowBackgroundWhiteGrayIcon)
++                if (color != iconColor) {
++                    iconColor = color
++                    it.colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
++                }
++                val s = dp(20f)
++                val x = (w - dpf2(4f)).toInt() - s; val y = (h + dpf2(7f)).toInt()
++                it.setBounds(x, y, x + s, y + s)
++                it.draw(canvas)
++            }
 +
-+            SlideThemes.scheduleFrame(this, scene, small = true)
++            if (!still || !scene.isReady || scene.busy) SlideThemes.scheduleFrame(this, scene, small = true)
 +        }
 +
-+        /** A message with two lines of text drawn as bars. */
-+        private fun bubble(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, paint: Paint?, ink: Int) {
-+            fill.color = spec.surface
-+            rect.set(x, y, x + w, y + h)
-+            canvas.drawRoundRect(rect, dpf2(10f), dpf2(10f), paint ?: fill)
-+            fill.color = ink
-+            fill.alpha = 150
-+            val r = dpf2(1.75f)
-+            rect.set(x + dpf2(9f), y + h * .36f - r, x + w * .82f, y + h * .36f + r)
-+            canvas.drawRoundRect(rect, r, r, fill)
-+            rect.set(x + dpf2(9f), y + h * .66f - r, x + w * .56f, y + h * .66f + r)
-+            canvas.drawRoundRect(rect, r, r, fill)
-+            fill.alpha = 255
++        private fun drawPlay(canvas: Canvas, x: Float, y: Float) {
++            fill.color = 0x73000000
++            canvas.drawCircle(x, y, dpf2(11f), fill)
++            fill.color = 0xFFFFFFFF.toInt()
++            play.rewind()
++            play.moveTo(x - dpf2(3.2f), y - dpf2(4.6f))
++            play.lineTo(x + dpf2(4.8f), y)
++            play.lineTo(x - dpf2(3.2f), y + dpf2(4.6f))
++            play.close()
++            canvas.drawPath(play, fill)
 +        }
++
++        private val play = Path()
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideTunes.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideTunes.kt
+new file mode 100644
+index 00000000..536ed479
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideTunes.kt
+@@ -0,0 +1,57 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes
++
++import com.slidegram.themes.scene.SceneTune
++import org.json.JSONObject
++import org.telegram.messenger.MessagesController
++
++/** Every theme's own settings, kept between launches. */
++object SlideTunes {
++
++    private const val KEY = "slide_tune_"
++    private val loaded = HashMap<String, SceneTune>()
++
++    @Synchronized
++    fun of(id: String): SceneTune = loaded.getOrPut(id) {
++        SceneTune().also { tune ->
++            val saved = MessagesController.getGlobalMainSettings().getString(KEY + id, null) ?: return@also
++            try {
++                val o = JSONObject(saved)
++                fun get(key: String, usual: Float, min: Float, max: Float) =
++                    o.optDouble(key, usual.toDouble()).toFloat().let { if (it.isNaN()) usual else it.coerceIn(min, max) }
++                tune.speed = get("speed", 1f, .1f, 4f)
++                tune.mute = get("mute", 0f, 0f, 1f)
++                tune.amount = get("amount", 1f, 0f, 4f)
++                tune.blur = get("blur", 0f, 0f, 1f)
++                tune.gentle = o.optBoolean("gentle", true)
++                tune.focusX = get("x", .5f, 0f, 1f)
++                tune.focusY = get("y", .5f, 0f, 1f)
++                tune.zoom = get("zoom", 1f, 1f, 3f)
++            } catch (_: Exception) {
++            }
++        }
++    }
++
++    fun save(id: String) {
++        val tune = of(id)
++        if (tune.isPlain) {
++            MessagesController.getGlobalMainSettings().edit().remove(KEY + id).apply()
++            return
++        }
++        val o = JSONObject()
++        o.put("speed", tune.speed.toDouble()).put("mute", tune.mute.toDouble()).put("amount", tune.amount.toDouble())
++        o.put("blur", tune.blur.toDouble()).put("gentle", tune.gentle)
++        o.put("x", tune.focusX.toDouble()).put("y", tune.focusY.toDouble()).put("zoom", tune.zoom.toDouble())
++        MessagesController.getGlobalMainSettings().edit().putString(KEY + id, o.toString()).apply()
++    }
++
++    @Synchronized
++    fun forget(id: String) {
++        loaded.remove(id)
++        MessagesController.getGlobalMainSettings().edit().remove(KEY + id).apply()
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/AuroraScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/AuroraScene.kt
 new file mode 100644
-index 00000000..69bd3a05
+index 00000000..0aac7aba
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/AuroraScene.kt
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,173 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -10280,6 +11702,8 @@ index 00000000..69bd3a05
 +
 +import android.graphics.Bitmap
 +import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.LightingColorFilter
 +import android.graphics.Paint
 +import android.graphics.Path
 +import kotlin.math.abs
@@ -10410,9 +11834,10 @@ index 00000000..69bd3a05
 +            drawSprite(canvas, star, w * rnd(i, 5), y, (3f + 6.5f * depth.pow(6f)) * u * 1.4f, twinkle * (.4f + .6f * depth) * smooth(.74f, .4f, y / h))
 +        }
 +        withMode(SCREEN) {
-+            band(canvas, curtain2, w, h, t, .30f, .30f, 37f, .55f, .55f)
-+            band(canvas, curtain, w, h, t + 30f, .43f, .36f, 29f, .15f, .95f)
-+            band(canvas, curtain2, w, h, t + 71f, .53f, .27f, 43f, .8f, .5f)
++            val a = tune.amount
++            band(canvas, curtain2, w, h, t, .30f, .30f, 37f, .55f, a)
++            band(canvas, curtain, w, h, t + 30f, .43f, .36f, 29f, .15f, a)
++            band(canvas, curtain2, w, h, t + 71f, .53f, .27f, 43f, .8f, a)
 +        }
 +        val lh = w * .66f
 +        drawStretched(canvas, land, 0f, h - lh, w, h)
@@ -10420,8 +11845,10 @@ index 00000000..69bd3a05
 +
 +    /** One curtain, bent by moving the columns of a mesh. */
 +    private fun band(canvas: Canvas, bitmap: Bitmap, w: Float, h: Float, t: Float, level: Float, tall: Float, period: Float, phase: Float, power: Float) {
-+        val breath = .72f + .28f * wave(t, period * .37f, phase)
-+        paint.alpha = (255 * power * breath).toInt().coerceIn(0, 255)
++        val breath = .88f + .12f * wave(t, period * .37f, phase)
++        // a bent picture is drawn as if the paint had no transparency, so the light is dimmed by a filter
++        val light = (255 * power * breath).toInt().coerceIn(0, 255)
++        paint.colorFilter = LightingColorFilter(Color.rgb(light, light, light), 0)
 +        val left = -.35f * w + .12f * w * wave(t, period * 1.7f, phase)
 +        val width = 1.7f * w
 +        for (i in 0..cols) {
@@ -10436,15 +11863,15 @@ index 00000000..69bd3a05
 +            mesh[(cols + 1 + i) * 2 + 1] = low
 +        }
 +        canvas.drawBitmapMesh(bitmap, cols, 1, mesh, 0, null, 0, paint)
-+        paint.alpha = 255
++        paint.colorFilter = null
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/BlossomScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/BlossomScene.kt
 new file mode 100644
-index 00000000..dabb0e80
+index 00000000..8058c914
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/BlossomScene.kt
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,210 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -10622,7 +12049,8 @@ index 00000000..dabb0e80
 +            val y = h * (.18f + .82f * rnd(i, 5)) + 22 * u * wave(t, 23f + 8 * rnd(i, 6), rnd(i, 7))
 +            drawSprite(canvas, bokeh[i and 1], x, y, size, (.24f + .2f * wave(t, 7f + 5 * rnd(i, 8), rnd(i, 9))) * .8f)
 +        }
-+        for (i in 0 until 30) if (rnd(i, 20) < .62f) falling(canvas, w, h, u, t, i)
++        val petals = (30 * tune.amount).toInt()
++        for (i in 0 until petals) if (rnd(i, 20) < .62f) falling(canvas, w, h, u, t, i)
 +
 +        val gust = wave(t, 9f) * .6f + wave(t, 5.3f, .3f) * .4f
 +        canvas.save()
@@ -10634,7 +12062,7 @@ index 00000000..dabb0e80
 +        drawStretched(canvas, twig, -6 * u, h * .90f - 190 * u, 182 * u, h * .90f + 29 * u)
 +        canvas.restore()
 +
-+        for (i in 0 until 30) if (rnd(i, 20) >= .62f) falling(canvas, w, h, u, t, i)
++        for (i in 0 until petals) if (rnd(i, 20) >= .62f) falling(canvas, w, h, u, t, i)
 +    }
 +
 +    private fun falling(canvas: Canvas, w: Float, h: Float, u: Float, t: Float, i: Int) {
@@ -10656,10 +12084,10 @@ index 00000000..dabb0e80
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/CloudsScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/CloudsScene.kt
 new file mode 100644
-index 00000000..6d370651
+index 00000000..ebd1db65
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/CloudsScene.kt
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,192 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -10772,6 +12200,7 @@ index 00000000..6d370651
 +        }
 +        for (i in 0 until 11) {
 +            if (i == 9) flight(canvas, w, h, u, t)
++            if (rnd(i, 43) > tune.amount) continue
 +            val near = i / 10f
 +            val size = w * (.42f + .72f * near) * (.85f + .3f * rnd(i, 40))
 +            val span = w + size * 1.1f
@@ -10853,10 +12282,10 @@ index 00000000..6d370651
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/InkScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/InkScene.kt
 new file mode 100644
-index 00000000..789bd945
+index 00000000..b5bd0f45
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/InkScene.kt
-@@ -0,0 +1,296 @@
+@@ -0,0 +1,328 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -10871,6 +12300,7 @@ index 00000000..789bd945
 +import android.graphics.RuntimeShader
 +import android.os.Build
 +import androidx.annotation.RequiresApi
++import java.util.concurrent.Executors
 +import kotlin.math.abs
 +import kotlin.math.atan2
 +import kotlin.math.cos
@@ -10903,7 +12333,21 @@ index 00000000..789bd945
 +    override val detail = .78f
 +    override val stillTime = if (dark) 61.4f else 118.3f
 +
++    @Volatile
 +    private lateinit var still: Bitmap
++
++    /** For what size of drops [still] was last asked and is made. */
++    @Volatile
++    private var asked = 1f
++
++    @Volatile
++    private var made = 1f
++
++    @Volatile
++    private var done = 0
++
++    override val revision get() = tune.version + done
++    override val busy get() = isReady && !animated && made != tune.amount
 +    private val fill = Paint()
 +    private var shader: Any? = null
 +
@@ -10919,7 +12363,9 @@ index 00000000..789bd945
 +    private val spin = FloatArray(COUNT * 4)
 +
 +    override fun bake() {
++        asked = tune.amount
 +        still = snapshot(432, 936, stillTime)
++        made = asked
 +        if (Build.VERSION.SDK_INT >= 33) shader = RuntimeShader(CODE)
 +    }
 +
@@ -10927,7 +12373,21 @@ index 00000000..789bd945
 +        if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated) {
 +            renderLive(canvas, w, h, t)
 +        } else {
++            remake(tune.amount)
 +            drawStretched(canvas, still, 0f, 0f, w, h)
++        }
++    }
++
++    /** The still picture takes a while to compute, so it follows the slider a moment later. */
++    private fun remake(want: Float) {
++        if (want == asked) return
++        asked = want
++        worker.execute {
++            if (want != asked) return@execute
++            // a scene of its own: the arrays of this one may be in use
++            still = InkScene(dark).also { it.tune = tune }.snapshot(432, 936, stillTime)
++            made = want
++            done++
 +        }
 +    }
 +
@@ -10974,7 +12434,7 @@ index 00000000..789bd945
 +            drop[a] = -.06f + 1.12f * u
 +            drop[a + 1] = (-.04f + 1.08f * v) * aspect
 +            // ink runs fast at first and then creeps; nothing fades to grey in the end, it only grows thin
-+            drop[a + 2] = size * (.74f * (1 - exp(-age * .8f)) + .26f * (1 - exp(-age * .10f))) * (if (solid) max(.02f, life) else 1f)
++            drop[a + 2] = size * tune.amount * (.74f * (1 - exp(-age * .8f)) + .26f * (1 - exp(-age * .10f))) * (if (solid) max(.02f, life) else 1f)
 +            drop[a + 3] = when (kind) { 0 -> 19f; 2 -> 9f; 3 -> 27f; 4 -> 5f; 5 -> 15f; 7 -> 11f; else -> 1f } + floor(4 * rnd(n, 4))
 +
 +            val grow = if (i == 0) part * part * (3 - 2 * part) else 1f
@@ -11072,6 +12532,7 @@ index 00000000..789bd945
 +
 +    companion object {
 +        const val COUNT = 16
++        private val worker by lazy { Executors.newSingleThreadExecutor { Thread(it, "slideInk").apply { priority = Thread.NORM_PRIORITY - 1; isDaemon = true } } }
 +        private const val PERIOD = 2.4f
 +        private const val WHIRL = .21f
 +        /** Where (1 - x / REACH)⁴, the shape of a whirl, comes closest to a bell curve. */
@@ -11153,12 +12614,246 @@ index 00000000..789bd945
 +        """
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/PhotoScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/PhotoScene.kt
+new file mode 100644
+index 00000000..694d99ef
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/PhotoScene.kt
+@@ -0,0 +1,28 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes.scene
++
++import android.graphics.Canvas
++import java.io.File
++
++/** The owner's photo. It may drift slowly, never far enough to show its edge. */
++class PhotoScene(file: File, top: Int, bottom: Int) : PictureScene(file, top, bottom) {
++
++    override val animated get() = tune.gentle
++    override val rate = 60
++
++    override fun render(canvas: Canvas, w: Float, h: Float, t: Float) {
++        frame(w, h, place)
++        if (tune.gentle) {
++            val z = 1.10f + .035f * wave(t, 47f)
++            // less than half of what the extra size leaves at each side, so the edge stays out of sight
++            val x = w / 2 + (z - 1) * w * .40f * wave(t, 61f, .1f)
++            val y = h / 2 + (z - 1) * h * .40f * wave(t, 73f, .3f)
++            place.set(x + (place.left - w / 2) * z, y + (place.top - h / 2) * z, x + (place.right - w / 2) * z, y + (place.bottom - h / 2) * z)
++        }
++        drawPicture(canvas, still())
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/PictureScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/PictureScene.kt
+new file mode 100644
+index 00000000..b6cdc366
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/PictureScene.kt
+@@ -0,0 +1,143 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes.scene
++
++import android.graphics.Bitmap
++import android.graphics.BitmapFactory
++import android.graphics.Canvas
++import android.graphics.RectF
++import org.telegram.messenger.Utilities
++import java.io.File
++import java.io.IOException
++import java.util.concurrent.Executors
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.pow
++import kotlin.math.roundToInt
++
++/** A photo or a video of the owner: fills the screen, and the part that is shown can be chosen. */
++abstract class PictureScene(private val file: File, override val placeholderTop: Int, override val placeholderBottom: Int) : SlideScene() {
++
++    override val stillTime = 0f
++    override val flat = true
++
++    protected val place = RectF()
++
++    private lateinit var picture: Bitmap
++
++    @Volatile
++    private var soft: Bitmap? = null
++
++    /** How much [soft] is blurred, and how much was last asked for. */
++    @Volatile
++    private var softness = 0f
++
++    @Volatile
++    private var asked = 0f
++
++    @Volatile
++    private var done = 0
++
++    override val revision get() = tune.version + done
++    override val busy get() = isReady && tune.blur != softness
++
++    override fun bake() {
++        picture = BitmapFactory.decodeFile(file.path) ?: throw IOException("cannot read $file")
++        asked = tune.blur
++        soften(asked)
++    }
++
++    /** The whole picture, blurred as chosen. A new blur appears a moment later. */
++    protected fun still(): Bitmap {
++        val want = tune.blur
++        if (want != asked) {
++            asked = want
++            worker.execute { soften(want) }
++        }
++        return soft ?: picture
++    }
++
++    private fun soften(want: Float) {
++        // the slider has already moved on
++        if (want != tune.blur) {
++            asked = -1f
++            return
++        }
++        try {
++            soft = if (want > 0f) Soft.of(picture, want) else null
++        } catch (_: OutOfMemoryError) {
++        }
++        softness = want
++        done++
++    }
++
++    /** Fills [out] with where the whole picture goes so that the view is covered. */
++    fun frame(w: Float, h: Float, out: RectF) {
++        val sw = picture.width; val sh = picture.height
++        val s = max(w / sw, h / sh) * tune.zoom.coerceIn(1f, MAX_ZOOM)
++        val x = (w - sw * s) * tune.focusX.coerceIn(0f, 1f)
++        val y = (h - sh * s) * tune.focusY.coerceIn(0f, 1f)
++        out.set(x, y, x + sw * s, y + sh * s)
++    }
++
++    protected fun drawPicture(canvas: Canvas, bitmap: Bitmap, turn: Int = 0, a: Float = 1f) {
++        paint.alpha = (a * 255).toInt().coerceIn(0, 255)
++        if (turn == 0) {
++            canvas.drawBitmap(bitmap, null, place, paint)
++        } else {
++            val cx = place.centerX(); val cy = place.centerY()
++            val across = turn % 180 != 0
++            val hw = (if (across) place.height() else place.width()) / 2
++            val hh = (if (across) place.width() else place.height()) / 2
++            canvas.save()
++            canvas.rotate(turn.toFloat(), cx, cy)
++            rect.set(cx - hw, cy - hh, cx + hw, cy + hh)
++            canvas.drawBitmap(bitmap, null, rect, paint)
++            canvas.restore()
++        }
++        paint.alpha = 255
++    }
++
++    companion object {
++        const val MAX_ZOOM = 3f
++
++        private val worker by lazy { Executors.newSingleThreadExecutor { Thread(it, "slideSoft").apply { priority = Thread.NORM_PRIORITY - 1; isDaemon = true } } }
++    }
++}
++
++/**
++ * Blur that costs less the stronger it is: the picture is made small first, and what is left to blur is a few
++ * thousand dots.
++ */
++object Soft {
++
++    /** The size a picture of [w] by [h] has to have before [blur], which is the same share of it at any size. */
++    fun size(w: Int, h: Int, strength: Float): Pair<Int, Int> {
++        if (strength <= 0f) return w to h
++        val side = min(w, h)
++        val k = min(1f, min(432f, 3f / spread(strength)) / side)
++        return max(2, (w * k).roundToInt()) to max(2, (h * k).roundToInt())
++    }
++
++    fun blur(bitmap: Bitmap, strength: Float) {
++        if (strength <= 0f) return
++        Utilities.stackBlurBitmap(bitmap, max(1, (min(bitmap.width, bitmap.height) * spread(strength) * 2f).roundToInt()))
++    }
++
++    fun of(bitmap: Bitmap, strength: Float): Bitmap {
++        if (strength <= 0f) return bitmap
++        val (w, h) = size(bitmap.width, bitmap.height, strength)
++        // by halves: shrinking in one go would skip most of the dots and leave noise
++        var from = bitmap
++        while (from.width > w * 2 && from.height > h * 2) from = Bitmap.createScaledBitmap(from, from.width / 2, from.height / 2, true)
++        val scaled = Bitmap.createScaledBitmap(from, w, h, true)
++        val out = if (scaled === bitmap || !scaled.isMutable) scaled.copy(Bitmap.Config.ARGB_8888, true) else scaled
++        blur(out, strength)
++        return out
++    }
++
++    private fun spread(strength: Float) = .0022f + .03f * strength.coerceIn(0f, 1f).pow(1.6f)
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/SceneTune.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SceneTune.kt
+new file mode 100644
+index 00000000..8ec89e5f
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SceneTune.kt
+@@ -0,0 +1,45 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes.scene
++
++/** What can be adjusted in a theme. A scene reads it on every frame, so a slider is felt at once. */
++class SceneTune {
++
++    @Volatile var speed = 1f
++
++    /** How far the picture is faded towards the colour of the theme, 0..1. */
++    @Volatile var mute = 0f
++
++    /** The one thing a scene has a lot or a little of: petals, bubbles, falling stars. */
++    @Volatile var amount = 1f
++
++    @Volatile var blur = 0f
++
++    /** A photo drifts slowly; a video passes from its end to its beginning without a jump. */
++    @Volatile var gentle = true
++
++    /** Which part of a photo or video is shown: 0 is its left or top edge, 1 the right or bottom one. */
++    @Volatile var focusX = .5f
++    @Volatile var focusY = .5f
++    @Volatile var zoom = 1f
++
++    /** Grows with every change, so that kept pictures know they are out of date. */
++    @Volatile var version = 0
++        private set
++
++    fun touch() {
++        version++
++    }
++
++    fun reset() {
++        speed = 1f; mute = 0f; amount = 1f; blur = 0f; gentle = true
++        focusX = .5f; focusY = .5f; zoom = 1f
++        touch()
++    }
++
++    val isPlain: Boolean
++        get() = speed == 1f && mute == 0f && amount == 1f && blur == 0f && gentle && focusX == .5f && focusY == .5f && zoom == 1f
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/SlideScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SlideScene.kt
 new file mode 100644
-index 00000000..13852dd9
+index 00000000..6bf57326
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SlideScene.kt
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,311 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -11183,8 +12878,8 @@ index 00000000..13852dd9
 +import kotlin.math.sqrt
 +
 +/**
-+ * A picture that is a pure function of time and size: nothing is stored between frames, so one scene can be drawn
-+ * by several views at once (the chat, the chat list behind it, a preview card) without them disturbing each other.
++ * A picture that depends on nothing but the time, the size and the owner's settings, so one scene can be drawn by
++ * several views at once (the chat, the chat list behind it, a preview card) without them disturbing each other.
 + *
 + * Everything expensive is baked once into small bitmaps by [prepare]; a frame only moves those around.
 + */
@@ -11204,6 +12899,36 @@ index 00000000..13852dd9
 +
 +    /** A moment at which the still picture looks good. */
 +    open val stillTime: Float = 3f
++
++    /** Only a ready picture moved about: cheap to draw, and it would lose from being painted smaller. */
++    open val flat: Boolean = false
++
++    /** What the owner of the phone has chosen for this theme. */
++    @JvmField
++    var tune = SceneTune()
++
++    /** The colour that [SceneTune.mute] fades the scene to. */
++    @JvmField
++    var muteColor = 0
++
++    /** Changes whenever a picture kept from before is no longer right. */
++    open val revision: Int get() = tune.version
++
++    /** Something is being prepared, and the view has to be painted again soon even if nothing moves. */
++    open val busy: Boolean get() = false
++
++    private var clock = 0.0
++    private var clockAt = -1L
++
++    /**
++     * The time of the scene at this frame. It is counted up rather than taken from the clock of the phone, so a change
++     * of speed does not make the picture jump, and a scene that was out of sight goes on from where it was.
++     */
++    fun timeAt(frame: Long): Float {
++        if (clockAt in 0 until frame) clock = (clock + (frame - clockAt).coerceAtMost(250L) / 1000.0 * tune.speed) % 14_400.0
++        clockAt = frame
++        return stillTime + clock.toFloat()
++    }
 +
 +    @Volatile
 +    var isReady = false
@@ -11232,6 +12957,12 @@ index 00000000..13852dd9
 +            return
 +        }
 +        synchronized(paint) { render(canvas, w, h, t) }
++        fade(canvas)
++    }
++
++    protected fun fade(canvas: Canvas) {
++        val mute = tune.mute
++        if (mute > 0f) canvas.drawColor(muteColor and 0xFFFFFF or ((mute * 255).toInt().coerceIn(0, 255) shl 24))
 +    }
 +
 +    protected fun drawStretched(canvas: Canvas, bitmap: Bitmap, l: Float, t: Float, r: Float, b: Float, a: Float = 1f) {
@@ -11436,10 +13167,10 @@ index 00000000..13852dd9
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/SpaceScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SpaceScene.kt
 new file mode 100644
-index 00000000..942413cc
+index 00000000..cad0cb8c
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SpaceScene.kt
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,178 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -11587,8 +13318,11 @@ index 00000000..942413cc
 +        }
 +        val pr = w * .56f
 +        drawSprite(canvas, planet, w * .80f + 3 * u * wave(t, 23f), h * .255f + 5 * u * wave(t, 17f, .3f), pr, 1f, 1.6f * wave(t, 31f))
-+        meteor(canvas, w, h, u, t, 7f, 0)
-+        meteor(canvas, w, h, u, t + 4.1f, 11f, 50)
++        val often = tune.amount
++        if (often > .05f) {
++            meteor(canvas, w, h, u, t, 7f / often, 0)
++            meteor(canvas, w, h, u, t + 4.1f, 11f / often, 50)
++        }
 +    }
 +
 +    private val streakFlare: Bitmap by lazy {
@@ -11617,7 +13351,7 @@ index 00000000..942413cc
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/SunsetScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SunsetScene.kt
 new file mode 100644
-index 00000000..8337a176
+index 00000000..089238fa
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/SunsetScene.kt
 @@ -0,0 +1,146 @@
@@ -11709,7 +13443,7 @@ index 00000000..8337a176
 +
 +        // the sun's path: each glint flickers in place, wider and slower the closer it is
 +        withMode(ADD) {
-+            for (i in 0 until 95) {
++            for (i in 0 until (95 * tune.amount).toInt()) {
 +                val k = rnd(i, 10).pow(1.5f)
 +                val y = h * (HORIZON + .004f + (1 - HORIZON) * k)
 +                val spread = w * (.035f + .20f * k)
@@ -11719,7 +13453,7 @@ index 00000000..8337a176
 +                val a = smooth(-.25f, 1f, flick) * (1f - .78f * k)
 +                drawSprite(canvas, glint, w * SUN_X + off + 5 * u * wave(t, 4f, rnd(i, 16)), y, size, a * .85f, 0f, .55f + .5f * k)
 +            }
-+            for (i in 0 until 46) {
++            for (i in 0 until (46 * tune.amount).toInt()) {
 +                val k = rnd(i, 20)
 +                val y = h * (HORIZON + .01f + (1 - HORIZON) * k)
 +                val x = fract(rnd(i, 21) + t * .004f * (1 + k)) * w * 1.3f - w * .15f
@@ -11767,9 +13501,350 @@ index 00000000..8337a176
 +        const val SUN_R = .062f
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/VideoReel.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/VideoReel.kt
+new file mode 100644
+index 00000000..cbaf85a0
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/VideoReel.kt
+@@ -0,0 +1,278 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes.scene
++
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Paint
++import android.os.Process
++import android.os.SystemClock
++import kotlin.math.abs
++import kotlin.math.ceil
++import kotlin.math.max
++import kotlin.math.min
++
++/** Frames of a video, one after another. Used by one thread. */
++interface FrameSource {
++    /** The size of a stored frame; [turn] is how many degrees clockwise it has to be turned to be seen upright. */
++    val width: Int
++    val height: Int
++    val turn: Int
++
++    /** Milliseconds. */
++    val length: Double
++    val fps: Float
++
++    /** Decodes the next frame, scaled into [into] when it is given. Returns its time in milliseconds, -1 at the end. */
++    fun next(into: Bitmap?): Double
++
++    /** After this the frame that follows the one at [ms] comes next; after zero, the very first. */
++    fun seek(ms: Long)
++
++    fun close()
++}
++
++/**
++ * Plays a video as an endless tape. A thread of its own keeps a few frames ahead; whoever draws moves the tape with
++ * [advance] and takes what is under the head with [show]. Once nobody draws, the thread stops and the memory is freed,
++ * and the video goes on from the same place when it is seen again.
++ */
++class VideoReel(private val start: Long, private val tune: () -> SceneTune, private val open: () -> FrameSource?) {
++
++    private class Frame(val bitmap: Bitmap) {
++        /** Its place on the tape and in the file, milliseconds. */
++        var at = 0.0
++        var time = 0.0
++        var turn = 0
++        var freeAt = 0L
++    }
++
++    private val lock = Object()
++
++    /** The first one is being shown. */
++    private val ready = ArrayDeque<Frame>()
++    private val spent = ArrayDeque<Frame>()
++    private var worker: Thread? = null
++    private var head = -1.0
++    private var mix = 0f
++    private var askedAt = 0L
++
++    @Volatile
++    private var fps = 30f
++
++    @Volatile
++    var broken = false
++        private set
++
++    /** How many new frames a second come at this speed. */
++    fun pace(speed: Float): Float = fps * speed / every(speed)
++
++    /** Above sixty a second only every n-th frame is worth preparing. */
++    private fun every(speed: Float) = max(1, ceil(fps * speed / 61f).toInt())
++
++    fun advance(ms: Double) {
++        synchronized(lock) {
++            askedAt = SystemClock.uptimeMillis()
++            if (worker == null && !broken) {
++                worker = Thread(::work, "slideReel").also { it.isDaemon = true; it.start() }
++            }
++            if (ready.isEmpty()) return
++            // if the decoder falls behind, the video slows down instead of jumping
++            head = min(max(head, ready.first().at) + ms, ready.last().at)
++            val gap = if (ready.size > 1) ready[1].at - ready[0].at else 0.0
++            val sparse = pace(tune().speed) < SPARSE
++            // drawn exactly as often as frames come: take the nearest one and pull the head to it, or tiny errors in
++            // time would show some frames twice and skip others
++            val even = !sparse && gap > 0 && abs(ms - gap) < gap * .15
++            val early = if (even) gap / 2 else 0.0
++            while (ready.size > 1 && ready[1].at - early <= head) {
++                spent.addLast(ready.removeFirst().also { it.freeAt = askedAt + HOLD })
++            }
++            if (even) head += (ready.first().at - head) * .1
++            mix = if (sparse && ready.size > 1) ((head - ready[0].at) / (ready[1].at - ready[0].at)).toFloat().coerceIn(0f, 1f) else 0f
++            lock.notifyAll()
++        }
++    }
++
++    /** Hands over one frame, or two of which the second lies over the first. False when there is none yet. */
++    fun show(draw: (bitmap: Bitmap, turn: Int, alpha: Float) -> Unit): Boolean {
++        synchronized(lock) {
++            val a = ready.firstOrNull() ?: return false
++            draw(a.bitmap, a.turn, 1f)
++            if (mix > .004f && ready.size > 1) draw(ready[1].bitmap, ready[1].turn, mix)
++            return true
++        }
++    }
++
++    private fun work() {
++        try {
++            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
++        } catch (_: Throwable) {
++        }
++        var tape: Tape? = null
++        try {
++            val shown = synchronized(lock) { ready.lastOrNull() }
++            tape = Tape(open() ?: throw IllegalStateException("cannot open the video"), open)
++            fps = tape.fps
++            if (shown == null) tape.begin(0.0, start) else tape.begin(shown.at - shown.time, shown.time.toLong())
++            while (true) {
++                if (!waitForRoom()) return
++                val tune = tune()
++                val (w, h) = Soft.size(tape.width, tape.height, tune.blur)
++                val frame = take(w, h)
++                repeat(every(tune.speed) - 1) { tape.skip(tune.gentle) }
++                if (!tape.next(frame.bitmap, tune.gentle)) throw IllegalStateException("no frames")
++                Soft.blur(frame.bitmap, tune.blur)
++                frame.at = tape.at
++                frame.time = tape.time
++                frame.turn = tape.turn
++                synchronized(lock) { ready.addLast(frame) }
++            }
++        } catch (_: Throwable) {
++            broken = true
++        } finally {
++            tape?.close()
++            synchronized(lock) { if (worker === Thread.currentThread()) worker = null }
++        }
++    }
++
++    /** False when nobody has looked for a while: then only the frame on the screen is kept. */
++    private fun waitForRoom(): Boolean {
++        synchronized(lock) {
++            while (ready.size > AHEAD) {
++                if (SystemClock.uptimeMillis() - askedAt > IDLE) {
++                    while (ready.size > 1) ready.removeLast()
++                    spent.clear()
++                    mix = 0f
++                    worker = null
++                    return false
++                }
++                lock.wait(250)
++            }
++            return true
++        }
++    }
++
++    private fun take(w: Int, h: Int): Frame {
++        synchronized(lock) {
++            val now = SystemClock.uptimeMillis()
++            val it = spent.iterator()
++            while (it.hasNext()) {
++                val f = it.next()
++                // the screen may still be reading a frame that has just been replaced
++                if (now < f.freeAt) break
++                it.remove()
++                if (f.bitmap.width == w && f.bitmap.height == h) return f
++            }
++        }
++        return Frame(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setHasAlpha(false) })
++    }
++
++    /** The video as one endless line of frames. At the seam its beginning, read by a second decoder, comes through its end. */
++    private class Tape(private var main: FrameSource, private val open: () -> FrameSource?) {
++
++        val width = main.width
++        val height = main.height
++        val turn = main.turn
++        val fps = main.fps.takeIf { it in 1f..240f } ?: 30f
++        private val gap = 1000.0 / fps
++
++        private var length = max(main.length, gap)
++        private var other: FrameSource? = null
++        private var fading = false
++        private var otherTime = -1.0
++        private var over: Bitmap? = null
++        private val paint = Paint()
++
++        /** Where on the tape the current pass of the file begins. */
++        private var base = 0.0
++        private var count = 0
++
++        var at = 0.0
++            private set
++        var time = 0.0
++            private set
++
++        fun begin(base: Double, from: Long) {
++            this.base = base
++            if (from > 0) main.seek(from)
++        }
++
++        fun skip(gentle: Boolean) = step(null, gentle)
++
++        fun next(into: Bitmap, gentle: Boolean) = step(into, gentle)
++
++        private fun step(into: Bitmap?, gentle: Boolean): Boolean {
++            var tries = 0
++            while (true) {
++                val now = main.next(into)
++                if (now < 0) {
++                    if (++tries > 2) return false
++                    if (fading) swap() else rewind()
++                    continue
++                }
++                count++
++                time = now
++                at = base + now
++                if (fading || gentle && length > SEAM * 3 && now >= length - SEAM) fade(into, now - (length - SEAM))
++                return true
++            }
++        }
++
++        private fun rewind() {
++            if (count > 2) length = time + gap
++            base += time + gap
++            count = 0
++            main.seek(0)
++        }
++
++        private fun fade(into: Bitmap?, passed: Double) {
++            val second = other ?: open()?.also { other = it } ?: return
++            if (!fading) {
++                fading = true
++                otherTime = -1.0
++                second.seek(0)
++            }
++            val scratch = over?.takeIf { into == null || it.width == into.width && it.height == into.height }
++                ?: Bitmap.createBitmap(into?.width ?: width, into?.height ?: height, Bitmap.Config.ARGB_8888).also { over = it }
++            var guard = 0
++            while (otherTime < passed - gap / 2 && guard++ < 64) {
++                val t = second.next(scratch)
++                if (t < 0) break
++                otherTime = t
++            }
++            into ?: return
++            paint.alpha = (SlideScene.smooth(0f, 1f, (passed / SEAM).toFloat()) * 255).toInt()
++            Canvas(into).drawBitmap(scratch, 0f, 0f, paint)
++        }
++
++        /** The end is reached and the beginning is already on the screen: the decoders change places. */
++        private fun swap() {
++            fading = false
++            val next = other
++            if (next == null || otherTime < 0) return rewind()
++            base += length - SEAM
++            other = main
++            main = next
++            time = otherTime
++            count = 0
++        }
++
++        fun close() {
++            main.close()
++            other?.close()
++        }
++    }
++
++    companion object {
++        /** Fewer new frames a second than this look like separate pictures, so they are mixed. */
++        const val SPARSE = 23.5f
++        const val SEAM = 700.0
++        private const val AHEAD = 3
++        private const val HOLD = 50L
++        private const val IDLE = 3000L
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/VideoScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/VideoScene.kt
+new file mode 100644
+index 00000000..141bfdf5
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/VideoScene.kt
+@@ -0,0 +1,51 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes.scene
++
++import android.graphics.Canvas
++import com.slidegram.smooth.SlideSmooth
++import java.io.File
++import kotlin.math.abs
++import kotlin.math.roundToInt
++
++/** The owner's video: silent and endless. Until its first frame is ready, and while nothing may move, it is a picture. */
++class VideoScene(poster: File, start: Long, top: Int, bottom: Int, open: () -> FrameSource?) : PictureScene(poster, top, bottom) {
++
++    private val reel = VideoReel(start, tune = { tune }, open = open)
++    private var last = 0f
++
++    override val animated get() = !reel.broken
++
++    /** As often as new frames come, when the screen can show them evenly; slowed down, frames flow into each other. */
++    override val rate: Int
++        get() {
++            val fps = reel.pace(tune.speed)
++            if (fps < VideoReel.SPARSE) return 60
++            val steps = 1000f / fps / SlideSmooth.refreshTime
++            return if (abs(steps - steps.roundToInt()) < .08f * steps) fps.roundToInt() else 60
++        }
++
++    override fun render(canvas: Canvas, w: Float, h: Float, t: Float) {
++        // the still picture is asked for at any moment and must not disturb the one that is playing
++        if (t != stillTime) {
++            val step = (t - last) * 1000.0
++            last = t
++            if (step > 0) reel.advance(step.coerceAtMost(500.0))
++        }
++        frame(w, h, place)
++        if (!reel.show { bitmap, turn, a -> drawPicture(canvas, bitmap, turn, a) }) drawPicture(canvas, still())
++    }
++
++    /** One picture instead of the video, for places where many are shown together. */
++    fun drawPoster(canvas: Canvas, w: Float, h: Float) {
++        if (!isReady) return canvas.drawColor(mix(placeholderTop, placeholderBottom, .5f))
++        synchronized(paint) {
++            frame(w, h, place)
++            drawPicture(canvas, still())
++        }
++        fade(canvas)
++    }
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/WaterScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/WaterScene.kt
 new file mode 100644
-index 00000000..458a7bff
+index 00000000..45e86d3f
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/WaterScene.kt
 @@ -0,0 +1,214 @@
@@ -11910,7 +13985,7 @@ index 00000000..458a7bff
 +        school(canvas, w, h, u, t, 17f, 47f, .67f, 6, 8f, true)
 +        weed(canvas, w, h, u, t)
 +
-+        for (i in 0 until 24) {
++        for (i in 0 until (24 * tune.amount).toInt()) {
 +            val r = rnd(i, 40)
 +            val size = (6 + 22 * r * r * r + 4 * r) * u
 +            val k = fract(rnd(i, 41) + t * (.035f + .03f * r))
@@ -12538,7 +14613,7 @@ index 55d2cdda..a26761f8 100644
                      if (BuildVars.LOGS_ENABLED) {
                          FileLog.d("java received " + resp + (error != null ? " error = " + error : "") + " messageId = 0x" + Long.toHexString(requestMsgId));
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
-index 1d14d4e1..b2eaf8e1 100644
+index 1d14d4e1..642a37c2 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
 @@ -1549,6 +1549,10 @@ public class Theme {
@@ -12563,23 +14638,48 @@ index 1d14d4e1..b2eaf8e1 100644
              if (isDark == UNKNOWN) {
                  String[] wallpaperLink = new String[1];
                  SparseIntArray colors = getThemeFileValues(new File(pathToFile), null, wallpaperLink);
-@@ -4111,6 +4119,15 @@ public class Theme {
+@@ -4111,6 +4119,11 @@ public class Theme {
          themes.add(themeInfo);
          themesDict.put("Night", themeInfo);
  
 +        // reachable by name only: they have a screen of their own and are not listed among Telegram's themes
-+        for (com.slidegram.themes.SlideThemes.Spec slide : com.slidegram.themes.SlideThemes.all) {
-+            themeInfo = new ThemeInfo();
-+            themeInfo.name = slide.name;
-+            themeInfo.assetName = slide.asset;
-+            themeInfo.sortIndex = 9;
-+            themesDict.put(slide.name, themeInfo);
++        for (com.slidegram.themes.SlideThemes.Spec slide : com.slidegram.themes.SlideThemes.getAll()) {
++            putSlideTheme(slide);
 +        }
 +
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
              themeInfo = new ThemeInfo();
              themeInfo.name = "Monet Light";
-@@ -8952,7 +8969,7 @@ public class Theme {
+@@ -5797,6 +5810,18 @@ public class Theme {
+         return null;
+     }
+ 
++    public static void putSlideTheme(com.slidegram.themes.SlideThemes.Spec slide) {
++        final ThemeInfo themeInfo = new ThemeInfo();
++        themeInfo.name = slide.name;
++        themeInfo.assetName = slide.asset;
++        themeInfo.sortIndex = 9;
++        themesDict.put(slide.name, themeInfo);
++    }
++
++    public static void removeSlideTheme(String name) {
++        themesDict.remove(name);
++    }
++
+     public static ThemeInfo getTheme(String key) {
+         return themesDict.get(key);
+     }
+@@ -7457,6 +7482,9 @@ public class Theme {
+ 
+     public static File getAssetFile(String assetName) {
+         File file = new File(ApplicationLoader.getFilesDirFixed(), assetName);
++        if (com.slidegram.themes.SlideOwn.isOwn(assetName)) {
++            return file; // made on the phone, there is nothing to copy
++        }
+         long size;
+         try {
+             InputStream stream = ApplicationLoader.applicationContext.getAssets().open(assetName);
+@@ -8952,7 +8980,7 @@ public class Theme {
              }
          }
          Drawable drawable = wallpaperOverride != null ? wallpaperOverride : currentWallpaper;
@@ -12588,7 +14688,7 @@ index 1d14d4e1..b2eaf8e1 100644
          if (drawServiceGradient) {
              Bitmap newBitmap = null;
              if (drawable instanceof MotionBackgroundDrawable) {
-@@ -9822,6 +9839,14 @@ public class Theme {
+@@ -9822,6 +9850,14 @@ public class Theme {
              settings.isWallpaperMotion = currentTheme.isMotion;
              settings.isPatternWallpaper = currentTheme.patternBgColor != 0;
          }
@@ -12603,6 +14703,17 @@ index 1d14d4e1..b2eaf8e1 100644
          if (!overrideTheme) {
              int backgroundColor = defaultTheme ? 0 : currentColors.get(key_chat_wallpaper);
              int gradientToColor3 = currentColors.get(key_chat_wallpaper_gradient_to3);
+@@ -10389,6 +10425,10 @@ public class Theme {
+         return roundPlayDrawable;
+     }
+ 
++    public static boolean isKeptByAccent(int key) {
++        return themeAccentExclusionKeys.contains(key);
++    }
++
+     public static SparseIntArray getFallbackKeys() {
+         return fallbackKeys;
+     }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java b/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java
 index 9666f5a0..fa9c0b99 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Adapters/DialogsAdapter.java
@@ -16395,7 +18506,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..d8554ae5 100644
+index 9107df3f..87cfde79 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -16407,7 +18518,7 @@ index 9107df3f..d8554ae5 100644
  
      <!-- Главное меню -->
      <string name="Links">Ссылки</string>
-@@ -1414,4 +1414,87 @@
+@@ -1414,4 +1414,120 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -16421,6 +18532,39 @@ index 9107df3f..d8554ae5 100644
 +    <string name="SlideThemesInList">Фон в списке чатов</string>
 +    <string name="SlideThemesInfo">Анимация останавливается при энергосбережении, обычно когда заряда меньше 10%. На слабых телефонах она упрощается сама.</string>
 +    <string name="SlideThemesReset">Вернуть прежнюю тему</string>
++    <string name="SlideThemesOwn">Своё</string>
++    <string name="SlideOwnAdd">Добавить фото или видео</string>
++    <string name="SlideOwnChoose">Фото или видео</string>
++    <string name="SlideOwnPhoto">Моё фото</string>
++    <string name="SlideOwnVideo">Моё видео</string>
++    <string name="SlideOwnPreparing">Готовим видео</string>
++    <string name="SlideOwnPreparingInfo">Убираем звук и уменьшаем размер, чтобы фон не нагружал телефон.</string>
++    <string name="SlideOwnFailed">Не получилось открыть этот файл</string>
++    <string name="SlideOwnShortened">Видео длиннее минуты, взята первая минута</string>
++    <string name="SlideTuneFrameInfo">Перетащите картинку, чтобы выбрать кадр. Двумя пальцами её можно увеличить.</string>
++    <string name="SlideTuneApply">Поставить тему</string>
++    <string name="SlideTuneMovement">Движение</string>
++    <string name="SlideTuneSeam">Плавный переход к началу</string>
++    <string name="SlideTuneDrift">Медленно двигать фото</string>
++    <string name="SlideTuneSpeed">Скорость</string>
++    <string name="SlideTuneMute">Приглушить фон</string>
++    <string name="SlideTuneBlur">Размытие</string>
++    <string name="SlideTuneNone">Нет</string>
++    <string name="SlideTuneColor">Цвет темы</string>
++    <string name="SlideTuneColorInfo">Первые цвета взяты из самой картинки. Ими окрашены сообщения, кнопки и панели.</string>
++    <string name="SlideTuneLight">Светлая</string>
++    <string name="SlideTuneDark">Тёмная</string>
++    <string name="SlideTuneReset">Сбросить настройки темы</string>
++    <string name="SlideTuneDelete">Удалить тему</string>
++    <string name="SlideTuneDeletePhotoAsk">Удалить эту тему? Фото в галерее останется.</string>
++    <string name="SlideTuneDeleteVideoAsk">Удалить эту тему? Видео в галерее останется.</string>
++    <string name="SlideTuneDrops">Размер капель</string>
++    <string name="SlideTuneMeteors">Падающие звёзды</string>
++    <string name="SlideTunePetals">Лепестки</string>
++    <string name="SlideTuneBubbles">Пузырьки</string>
++    <string name="SlideTuneAurora">Яркость сияния</string>
++    <string name="SlideTuneGlints">Блики на воде</string>
++    <string name="SlideTuneClouds">Облачность</string>
 +    <string name="SlideThemeInk">Белая тушь</string>
 +    <string name="SlideThemePaper">Чёрная тушь</string>
 +    <string name="SlideThemeSpace">Космос</string>
@@ -16509,7 +18653,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..0321b0a6 100644
+index 3c57d0cd..f1161250 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -16523,7 +18667,7 @@ index 3c57d0cd..0321b0a6 100644
  
      <!-- Main Menu -->
      <string name="Links">Links</string>
-@@ -1460,4 +1460,87 @@
+@@ -1460,4 +1460,120 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -16537,6 +18681,39 @@ index 3c57d0cd..0321b0a6 100644
 +    <string name="SlideThemesInList">Show in chat list</string>
 +    <string name="SlideThemesInfo">The animation stops while power saving is on, usually below 10% of battery. On slower phones it is simplified automatically.</string>
 +    <string name="SlideThemesReset">Back to the previous theme</string>
++    <string name="SlideThemesOwn">Your own</string>
++    <string name="SlideOwnAdd">Add a photo or video</string>
++    <string name="SlideOwnChoose">Photo or video</string>
++    <string name="SlideOwnPhoto">My photo</string>
++    <string name="SlideOwnVideo">My video</string>
++    <string name="SlideOwnPreparing">Preparing the video</string>
++    <string name="SlideOwnPreparingInfo">Removing the sound and making it smaller, so that the background does not strain the phone.</string>
++    <string name="SlideOwnFailed">Could not open this file</string>
++    <string name="SlideOwnShortened">The video is longer than a minute, so its first minute was taken</string>
++    <string name="SlideTuneFrameInfo">Drag the picture to choose the part that is shown. Pinch to enlarge it.</string>
++    <string name="SlideTuneApply">Use this theme</string>
++    <string name="SlideTuneMovement">Movement</string>
++    <string name="SlideTuneSeam">Smooth return to the start</string>
++    <string name="SlideTuneDrift">Slowly move the photo</string>
++    <string name="SlideTuneSpeed">Speed</string>
++    <string name="SlideTuneMute">Fade the background</string>
++    <string name="SlideTuneBlur">Blur</string>
++    <string name="SlideTuneNone">None</string>
++    <string name="SlideTuneColor">Theme colour</string>
++    <string name="SlideTuneColorInfo">The first colours come from the picture itself. Messages, buttons and panels are painted with them.</string>
++    <string name="SlideTuneLight">Light</string>
++    <string name="SlideTuneDark">Dark</string>
++    <string name="SlideTuneReset">Reset theme settings</string>
++    <string name="SlideTuneDelete">Delete theme</string>
++    <string name="SlideTuneDeletePhotoAsk">Delete this theme? The photo stays in your gallery.</string>
++    <string name="SlideTuneDeleteVideoAsk">Delete this theme? The video stays in your gallery.</string>
++    <string name="SlideTuneDrops">Size of drops</string>
++    <string name="SlideTuneMeteors">Shooting stars</string>
++    <string name="SlideTunePetals">Petals</string>
++    <string name="SlideTuneBubbles">Bubbles</string>
++    <string name="SlideTuneAurora">Brightness of the lights</string>
++    <string name="SlideTuneGlints">Glints on the water</string>
++    <string name="SlideTuneClouds">Cloudiness</string>
 +    <string name="SlideThemeInk">White Ink</string>
 +    <string name="SlideThemePaper">Black Ink</string>
 +    <string name="SlideThemeSpace">Space</string>
