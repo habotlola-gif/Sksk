@@ -6505,6 +6505,217 @@ index 93784628..b2373130 100644
                  if (premiumStar == null) {
                      Drawable star = ContextCompat.getDrawable(getContext(), R.drawable.msg_premium_liststar).mutate();
                      star.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_profile_verifiedBackground), PorterDuff.Mode.MULTIPLY));
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/speech/VoiceRecognitionController.java b/TMessagesProj/src/main/java/com/exteragram/messenger/speech/VoiceRecognitionController.java
+index 86a8516a..6cce031e 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/speech/VoiceRecognitionController.java
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/speech/VoiceRecognitionController.java
+@@ -236,6 +236,12 @@ public class VoiceRecognitionController {
+         }
+     }
+ 
++    /** Slidegram: words of the voice message while it is being recorded. */
++    public org.vosk.Recognizer createLiveRecognizer(String language, float sampleRate) throws java.io.IOException {
++        updateLastRecognitionTime();
++        return ((VoskRecognizer) Objects.requireNonNull(providers.get("vosk"))).createLiveRecognizer(language, sampleRate);
++    }
++
+     public void startRecognition(String key, String language, String filePath, String providerName, RecognitionCallback callback) {
+         executorService.submit(() -> {
+             RecognitionProvider provider;
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/speech/recognizers/VoskRecognizer.java b/TMessagesProj/src/main/java/com/exteragram/messenger/speech/recognizers/VoskRecognizer.java
+index fabddd8f..de2d895c 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/speech/recognizers/VoskRecognizer.java
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/speech/recognizers/VoskRecognizer.java
+@@ -220,9 +220,11 @@ public class VoskRecognizer implements VoiceRecognitionController.RecognitionPro
+                 .findFirst()
+                 .orElseThrow(() -> new IllegalArgumentException("Model not found: " + modelName));
+ 
+-        Model loadedModel = loadedModels.remove(model.getLanguage());
+-        if (loadedModel != null) {
+-            loadedModel.close();
++        synchronized (this) {
++            Model loadedModel = loadedModels.remove(model.getLanguage());
++            if (loadedModel != null) {
++                loadedModel.close();
++            }
+         }
+ 
+         File modelDir = new File(modelsDir, model.getLanguage());
+@@ -247,6 +249,26 @@ public class VoskRecognizer implements VoiceRecognitionController.RecognitionPro
+         }
+     }
+ 
++    private synchronized Model loadModel(String language) throws IOException {
++        Model model = loadedModels.get(language);
++        if (model == null) {
++            FileLog.d("Loading model: " + language);
++            LibVosk.setLogLevel(LogLevel.INFO);
++            model = new Model(modelsDir + "/" + language);
++            loadedModels.put(language, model);
++            FileLog.d("Model loaded: " + language);
++        }
++        return model;
++    }
++
++    /**
++     * Slidegram: for the sound that is being recorded right now, on the same model. The recognizer holds the model by
++     * itself, it may be unloaded meanwhile.
++     */
++    public synchronized Recognizer createLiveRecognizer(String language, float sampleRate) throws IOException {
++        return new Recognizer(loadModel(language), sampleRate);
++    }
++
+     @Override
+     public void recognize(String filePath, String language, VoiceRecognitionController.RecognitionCallback callback) {
+         var availableModel = models.stream()
+@@ -269,14 +291,7 @@ public class VoskRecognizer implements VoiceRecognitionController.RecognitionPro
+         }
+ 
+         try {
+-            if (!loadedModels.containsKey(language)) {
+-                FileLog.d("Loading model: " + language);
+-                LibVosk.setLogLevel(LogLevel.INFO);
+-                Model loaded = new Model(modelsDir + "/" + language);
+-                loadedModels.put(language, loaded);
+-                FileLog.d("Model loaded: " + language);
+-            }
+-            Model model = loadedModels.get(language);
++            Model model = loadModel(language);
+ 
+             var is = FormatConverter.extractAndConvertToPcm(filePath, false);
+             var sampleRate = FormatConverter.getSampleRate(filePath);
+@@ -335,7 +350,7 @@ public class VoskRecognizer implements VoiceRecognitionController.RecognitionPro
+     }
+ 
+     @Override
+-    public void unloadModels() {
++    public synchronized void unloadModels() {
+         loadedModels.values().forEach(Model::close);
+         loadedModels.clear();
+     }
+diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/speech/ui/RecognitionModelDialogs.java b/TMessagesProj/src/main/java/com/exteragram/messenger/speech/ui/RecognitionModelDialogs.java
+index 1993c9dc..415f8f0f 100644
+--- a/TMessagesProj/src/main/java/com/exteragram/messenger/speech/ui/RecognitionModelDialogs.java
++++ b/TMessagesProj/src/main/java/com/exteragram/messenger/speech/ui/RecognitionModelDialogs.java
+@@ -55,60 +55,68 @@ public final class RecognitionModelDialogs {
+         builder.setTitle(getString(R.string.MissingLanguageModel));
+         builder.setSubtitle(AndroidUtilities.replaceTags(LocaleController.formatString(R.string.ModelDownloadInfo, TranslatorUtils.getLanguageTitleSystem(languageCode))));
+         builder.setNegativeButton(getString(R.string.Cancel), null);
+-        builder.setPositiveButton(LocaleController.formatString(R.string.ModelDownload, AndroidUtilities.formatFileSize(model.getSize())), (dialog, which) -> {
+-            fragment.dismissCurrentDialog();
+-            LoadingModelView loadingModelView = new LoadingModelView(fragment.getContext());
+-            AlertDialog.Builder progressBuilder = new AlertDialog.Builder(fragment.getContext());
+-            progressBuilder.setView(loadingModelView);
+-            AlertDialog alert = progressBuilder.create();
+-            alert.setCanceledOnTouchOutside(false);
+-            alert.setCancelable(false);
+-
+-            final boolean[] done = new boolean[]{false};
+-            final float[] progressValue = new float[]{0};
+-            Runnable updateProgress = () -> loadingModelView.setProgress(progressValue[0]);
+-
+-            final long[] start = new long[]{-1};
+-            AndroidUtilities.runOnUIThread(() -> {
+-                if (!done[0]) {
+-                    start[0] = System.currentTimeMillis();
+-                    alert.show();
+-                }
+-            }, 150);
+-
+-            VoiceRecognitionController.getInstance().downloadModel("vosk", languageCode, new VoiceRecognitionController.DownloadModelCallback() {
+-                @Override
+-                public void onProgress(float progress) {
+-                    progressValue[0] = progress;
+-                    AndroidUtilities.cancelRunOnUIThread(updateProgress);
+-                    AndroidUtilities.runOnUIThread(updateProgress);
+-                }
++        builder.setPositiveButton(LocaleController.formatString(R.string.ModelDownload, AndroidUtilities.formatFileSize(model.getSize())), (dialog, which) -> download(fragment, languageCode, onDownloaded));
++        fragment.showDialog(builder.create());
++    }
+ 
+-                @Override
+-                public void onCompleted() {
+-                    AndroidUtilities.runOnUIThread(() -> {
+-                        done[0] = true;
+-                        loadingModelView.setProgress(1F);
+-                        if (start[0] > 0) {
+-                            AndroidUtilities.runOnUIThread(alert::dismiss, Math.max(0, 1000 - (System.currentTimeMillis() - start[0])));
+-                        } else {
+-                            alert.dismiss();
+-                        }
+-                        onDownloaded.run();
+-                        BulletinFactory.of(fragment).createSuccessBulletin(getString(R.string.ModelDownloaded)).show();
+-                    });
+-                }
++    /** Slidegram: the download itself, for callers that have already asked. */
++    public static void download(BaseFragment fragment, String languageCode, Runnable onDownloaded) {
++        if (fragment.getContext() == null) {
++            return;
++        }
++        fragment.dismissCurrentDialog();
++        LoadingModelView loadingModelView = new LoadingModelView(fragment.getContext());
++        AlertDialog.Builder progressBuilder = new AlertDialog.Builder(fragment.getContext());
++        progressBuilder.setView(loadingModelView);
++        AlertDialog alert = progressBuilder.create();
++        alert.setCanceledOnTouchOutside(false);
++        alert.setCancelable(false);
++
++        final boolean[] done = new boolean[]{false};
++        final float[] progressValue = new float[]{0};
++        Runnable updateProgress = () -> loadingModelView.setProgress(progressValue[0]);
++
++        final long[] start = new long[]{-1};
++        AndroidUtilities.runOnUIThread(() -> {
++            if (!done[0]) {
++                start[0] = System.currentTimeMillis();
++                alert.show();
++            }
++        }, 150);
++
++        VoiceRecognitionController.getInstance().downloadModel("vosk", languageCode, new VoiceRecognitionController.DownloadModelCallback() {
++            @Override
++            public void onProgress(float progress) {
++                progressValue[0] = progress;
++                AndroidUtilities.cancelRunOnUIThread(updateProgress);
++                AndroidUtilities.runOnUIThread(updateProgress);
++            }
+ 
+-                @Override
+-                public void onError(Exception e) {
+-                    AndroidUtilities.runOnUIThread(() -> {
++            @Override
++            public void onCompleted() {
++                AndroidUtilities.runOnUIThread(() -> {
++                    done[0] = true;
++                    loadingModelView.setProgress(1F);
++                    if (start[0] > 0) {
++                        AndroidUtilities.runOnUIThread(alert::dismiss, Math.max(0, 1000 - (System.currentTimeMillis() - start[0])));
++                    } else {
+                         alert.dismiss();
+-                        BulletinFactory.of(fragment).createErrorBulletin(getString(R.string.ModelError)).show();
+-                    });
+-                }
+-            });
++                    }
++                    onDownloaded.run();
++                    BulletinFactory.of(fragment).createSuccessBulletin(getString(R.string.ModelDownloaded)).show();
++                });
++            }
++
++            @Override
++            public void onError(Exception e) {
++                AndroidUtilities.runOnUIThread(() -> {
++                    // without a network it fails before the progress is on the screen: it would stay there for good
++                    done[0] = true;
++                    alert.dismiss();
++                    BulletinFactory.of(fragment).createErrorBulletin(getString(R.string.ModelError)).show();
++                });
++            }
+         });
+-        fragment.showDialog(builder.create());
+     }
+ 
+     public static void showDeleteFlow(BaseFragment fragment, List<VoiceRecognitionController.RecognitionModel> downloadedModels, Utilities.Callback<VoiceRecognitionController.RecognitionModel> onDeleted) {
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/translator/TranslationProviders.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/translator/TranslationProviders.kt
 index 38388a03..b6b8bf26 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/translator/TranslationProviders.kt
@@ -13782,10 +13993,10 @@ index 00000000..2e7f934d
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideTap.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideTap.kt
 new file mode 100644
-index 00000000..e9d51393
+index 00000000..3ec414dc
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideTap.kt
-@@ -0,0 +1,247 @@
+@@ -0,0 +1,312 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -13818,7 +14029,8 @@ index 00000000..e9d51393
 +
 +/**
 + * What the message field answers to a touch, inside its own outline and under the text: rings that run from the finger
-+ * and break up, like from a stone thrown into a pond, or a line of light that crosses it once.
++ * and break up, like from a stone thrown into a pond, or a line of light that crosses it once. A recording starts with
++ * a [burst] of the same rings.
 + */
 +class SlideTap @JvmOverloads constructor(private val view: View, private val scale: Float = 1f) {
 +
@@ -13828,6 +14040,7 @@ index 00000000..e9d51393
 +        var y = 0f
 +        var age = 0f
 +        var last = 0L
++        var far = 0f
 +        var spec: SlideThemes.Spec? = null
 +    }
 +
@@ -13844,6 +14057,10 @@ index 00000000..e9d51393
 +    private var light: Shader? = null
 +    private var colored = 0
 +
++    /** Where the rings start, and how far they go from there. */
++    private var edge = 0f
++    private var far = dpf2(REACH) * scale
++
 +    /** A touch of the [bar], in the coordinates of the view that draws it. Only the field itself answers, not the buttons. */
 +    fun touch(x: Float, y: Float, bar: Rect, content: ViewGroup) {
 +        val spec = SlideThemes.current() ?: return
@@ -13852,16 +14069,26 @@ index 00000000..e9d51393
 +        play(spec, x - bar.left, y - bar.top)
 +    }
 +
++    /** Rings and drops that fly off something round, over everything around it. [far] and [delay] are in dp and seconds. */
++    @JvmOverloads
++    fun burst(far: Float, delay: Float = 0f) {
++        val spec = SlideThemes.current() ?: return
++        play(spec, 0f, 0f, far, delay)
++    }
++
 +    /** [x] and [y] are counted from the corner of the bar: it rides up with the keyboard, and the rings with it. */
-+    fun play(spec: SlideThemes.Spec, x: Float, y: Float) {
++    fun play(spec: SlideThemes.Spec, x: Float, y: Float) = play(spec, x, y, 0f, 0f)
++
++    private fun play(spec: SlideThemes.Spec, x: Float, y: Float, far: Float, delay: Float) {
 +        if (spec.tune.tap == NONE || LiteMode.isPowerSaverApplied()) return
 +        if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return
 +        val drop = drops[next]
 +        next = (next + 1) % drops.size
-+        drop.kind = spec.tune.tap
++        drop.kind = if (far > 0f) BURST else spec.tune.tap
++        drop.far = far
 +        drop.spec = spec
 +        drop.x = x; drop.y = y
-+        drop.age = 0f; drop.last = 0L
++        drop.age = -delay; drop.last = 0L
 +        view.invalidate()
 +    }
 +
@@ -13886,13 +14113,7 @@ index 00000000..e9d51393
 +        val now = AnimationUtils.currentAnimationTimeMillis()
 +        for (drop in drops) {
 +            val spec = drop.spec ?: continue
-+            // counted from the first frame, and a long one does not swallow the start: the keyboard opens right now
-+            if (drop.last != 0L) drop.age += (now - drop.last).coerceIn(0, 50) / 1000f
-+            drop.last = now
-+            if (drop.age >= if (drop.kind == GLINT) GLINT_TIME else LIFE + GAP * (STRENGTH.size - 1)) {
-+                drop.spec = null
-+                continue
-+            }
++            if (!live(drop, now)) continue
 +            alive = true
 +            color(spec)
 +            canvas.save()
@@ -13902,6 +14123,34 @@ index 00000000..e9d51393
 +            canvas.restore()
 +        }
 +        if (alive) view.postInvalidateOnAnimation()
++    }
++
++    /** The [burst] around a circle that is [radius] wide right now. It goes under the circle. */
++    fun drawBurst(canvas: Canvas, x: Float, y: Float, radius: Float) {
++        var alive = false
++        val now = AnimationUtils.currentAnimationTimeMillis()
++        for (drop in drops) {
++            val spec = drop.spec ?: continue
++            if (!live(drop, now)) continue
++            alive = true
++            if (drop.age <= 0f) continue
++            color(spec)
++            edge = radius
++            far = dpf2(drop.far) * scale
++            rings(canvas, x, y, drop.age, spec.dark, 1f)
++            edge = 0f
++            far = dpf2(REACH) * scale
++        }
++        if (alive) view.postInvalidateOnAnimation()
++    }
++
++    private fun live(drop: Drop, now: Long): Boolean {
++        // counted from the first frame, and a long one does not swallow the start: the keyboard opens right now
++        if (drop.last != 0L) drop.age += (now - drop.last).coerceIn(0, 50) / 1000f
++        drop.last = now
++        if (drop.age < if (drop.kind == GLINT) GLINT_TIME else LIFE + GAP * (STRENGTH.size - 1)) return true
++        drop.spec = null
++        return false
 +    }
 +
 +    private fun color(spec: SlideThemes.Spec) {
@@ -13949,6 +14198,10 @@ index 00000000..e9d51393
 +                }
 +            }
 +        }
++        if (edge > 0f) {
++            sparks(canvas, x, y, age / LIFE, alpha)
++            return
++        }
 +        spray(canvas, x, y, age / LIFE, alpha)
 +        // where the stone fell
 +        val splash = 1f - age / .25f
@@ -13959,7 +14212,7 @@ index 00000000..e9d51393
 +    }
 +
 +    /** How far the first ring has come. */
-+    private fun reach(u: Float) = dpf2(REACH) * scale * (1f - (1f - u).pow(1.6f))
++    private fun reach(u: Float) = edge + far * (1f - (1f - u).pow(if (edge > 0f) 2.2f else 1.6f))
 +
 +    private fun smooth(v: Float) = v.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
 +
@@ -13978,6 +14231,27 @@ index 00000000..e9d51393
 +            band.alpha = ((1f - v) * .7f * alpha * 255).toInt().coerceIn(0, 255)
 +            canvas.drawCircle(x + side * way * cos(angle), y + way * sin(angle), dpf2(.7f + 1.1f * random(i, 5)) * scale * (1f - v * .5f), band)
 +        }
++    }
++
++    /** Drops of a burst: all around, fast at first, each with a short tail. */
++    private fun sparks(canvas: Canvas, x: Float, y: Float, u: Float, alpha: Float) {
++        even.color = colored
++        even.strokeCap = Paint.Cap.ROUND
++        for (i in 0 until SPARKS) {
++            val v = (u - .06f * random(i, 6)) / (.5f + .4f * random(i, 3))
++            if (v <= 0f || v >= 1f) continue
++            val angle = (i + random(i, 1) * .9f) / SPARKS * 2 * Math.PI.toFloat()
++            val way = far * (.3f + .5f * random(i, 4))
++            val head = edge + way * (1f - (1f - v).pow(2.6f))
++            val tail = edge + way * (1f - (1f - (v - .07f).coerceAtLeast(0f)).pow(2.6f))
++            even.alpha = ((1f - v).pow(.8f) * .85f * alpha * 255).toInt().coerceIn(0, 255)
++            even.strokeWidth = dpf2(1.6f + 2.4f * random(i, 5)) * scale * (1f - v * .6f)
++            val dx = cos(angle)
++            val dy = sin(angle)
++            // a dot is drawn too: a line without length has its round ends
++            canvas.drawLine(x + dx * tail, y + dy * tail, x + dx * head + .01f, y + dy * head, even)
++        }
++        even.strokeCap = Paint.Cap.BUTT
 +    }
 +
 +    private fun random(i: Int, k: Int): Float = (sin(i * 12.9898 + k * 78.233) * 43758.5453).let { (it - floor(it)).toFloat() }
@@ -14021,6 +14295,7 @@ index 00000000..e9d51393
 +        const val NONE = 0
 +        const val RINGS = 1
 +        const val GLINT = 2
++        private const val BURST = 3
 +
 +        private const val LIFE = 1.15f
 +        private const val GAP = .13f
@@ -14028,6 +14303,7 @@ index 00000000..e9d51393
 +        private const val REACH = 260f
 +        private const val PIECES = 150
 +        private const val DROPS = 22
++        private const val SPARKS = 34
 +        private val SOFT_WIDTH = floatArrayOf(1f, 2f, 3.2f, 4.6f, 6.2f)
 +        private val SOFT_ALPHA = floatArrayOf(.42f, .2f, .12f, .07f, .04f)
 +        private val STRENGTH = floatArrayOf(1f, .62f, .38f)
@@ -17428,6 +17704,646 @@ index 00000000..45e86d3f
 +        }
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/voice/SlideSpeech.kt b/TMessagesProj/src/main/java/com/slidegram/voice/SlideSpeech.kt
+new file mode 100644
+index 00000000..b817a86a
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/voice/SlideSpeech.kt
+@@ -0,0 +1,292 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.voice
++
++import android.os.Handler
++import android.os.HandlerThread
++import android.os.Process
++import androidx.core.content.edit
++import com.exteragram.messenger.recognitionLanguage
++import com.exteragram.messenger.speech.VoiceRecognitionController
++import com.exteragram.messenger.speech.VoiceRecognitionController.RecognitionModel
++import com.exteragram.messenger.speech.ui.RecognitionModelDialogs
++import com.exteragram.messenger.translator.TranslatorUtils
++import org.json.JSONObject
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.FileLog
++import org.telegram.messenger.LocaleController
++import org.telegram.messenger.LocaleController.formatString
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.R
++import org.telegram.ui.ActionBar.AlertDialog
++import org.telegram.ui.ActionBar.BaseFragment
++import org.vosk.Recognizer
++import java.nio.ByteBuffer
++import java.util.Locale
++import java.util.concurrent.atomic.AtomicInteger
++
++/**
++ * Hears the voice message while it is being recorded and tells what is said in it. Everything happens on the phone, with
++ * the small Vosk model that the app also uses for received messages. The recorder only lends its sound: whatever goes
++ * wrong here, the message is recorded as usual.
++ */
++object SlideSpeech {
++
++    interface Listener {
++        /** [said] is settled, [guess] is the phrase being spoken and may still change. On the main thread. */
++        fun onSpeech(said: String, guess: String)
++
++        /** Nothing more will come, the model could not be used. */
++        fun onSpeechFailed()
++    }
++
++    private const val PROVIDER = "vosk"
++
++    /** What both recorders write. */
++    private const val RATE = 48_000
++
++    /** The words are looked at five times a second. */
++    private const val BLOCK = RATE / 5
++
++    /** Half a minute of sound can wait while the model loads. */
++    private const val WAITING = 150
++
++    private val prefs get() = MessagesController.getGlobalMainSettings()
++
++    var on: Boolean
++        get() = prefs.getBoolean("slide_speech", true)
++        set(value) = prefs.edit { putBoolean("slide_speech", value) }
++
++    var language: String
++        get() = prefs.getString("slide_speech_language", null)?.takeIf { model(it) != null } ?: suggested()
++        set(value) = prefs.edit { putString("slide_speech_language", value) }
++
++    private var offered: Boolean
++        get() = prefs.getBoolean("slide_speech_offered", false)
++        set(value) = prefs.edit { putBoolean("slide_speech_offered", value) }
++
++    /** The language of the app, if there is a model for it. */
++    private fun suggested(): String {
++        recognitionLanguage.takeIf { model(it) != null }?.let { return it }
++        val app = LocaleController.getInstance().currentLocale?.language ?: Locale.getDefault().language
++        return app.takeIf { model(it) != null } ?: "en"
++    }
++
++    val models: List<RecognitionModel> get() = VoiceRecognitionController.getInstance().listAvailableModels(PROVIDER)
++
++    fun model(language: String): RecognitionModel? = models.firstOrNull { it.language == language }
++
++    fun downloaded(language: String) = VoiceRecognitionController.getInstance().listDownloadedModels(PROVIDER).any { it.language == language }
++
++    @JvmStatic
++    fun isReady() = on && downloaded(language)
++
++    // the sound
++
++    private class Session(val language: String, val listener: Listener) {
++        /** Belongs to the worker. */
++        var recognizer: Recognizer? = null
++        val said = StringBuilder()
++        var guess = ""
++        var skipped = 0
++
++        @Volatile var closed = false
++        @Volatile var paused = false
++        val waiting = AtomicInteger()
++
++        /** Filled by the thread of the recorder. */
++        var block = ShortArray(BLOCK)
++        var filled = 0
++    }
++
++    @Volatile
++    private var session: Session? = null
++
++    private val worker by lazy {
++        // a little below the screen and the recorder, but not among the background threads: those get the slow cores
++        Handler(HandlerThread("slideSpeech", Process.THREAD_PRIORITY_DEFAULT + 2 * Process.THREAD_PRIORITY_LESS_FAVORABLE).apply { start() }.looper)
++    }
++
++    @JvmStatic
++    fun begin(listener: Listener) {
++        end()
++        val now = Session(language, listener)
++        session = now
++        worker.post { attempt(now) { open(now) } }
++    }
++
++    /** The recorder has read [bytes] of sound into [sound]. The buffer stays as it was. */
++    @JvmStatic
++    fun hear(sound: ByteBuffer, bytes: Int) {
++        val now = session ?: return
++        if (now.paused) return
++        try {
++            synchronized(now) {
++                for (i in 0 until bytes / 2) {
++                    now.block[now.filled++] = sound.getShort(i * 2)
++                    if (now.filled == BLOCK) pass(now)
++                }
++            }
++        } catch (e: Throwable) {
++            FileLog.e(e)
++            fail(now)
++        }
++    }
++
++    /** The end of the last word is still in the block. */
++    @JvmStatic
++    fun pause(listener: Listener) {
++        val now = session ?: return
++        if (now.paused || now.listener !== listener) return
++        now.paused = true
++        synchronized(now) { if (now.filled > 0) pass(now) }
++        worker.post {
++            attempt(now) {
++                now.recognizer?.let { settle(now, it.finalResult) }
++                tell(now)
++            }
++        }
++    }
++
++    /** False if there is nothing to go on with: the message was started before, in another screen of this chat. */
++    @JvmStatic
++    fun resume(listener: Listener): Boolean {
++        val now = session ?: return false
++        if (now.listener !== listener) return false
++        now.paused = false
++        return true
++    }
++
++    private fun end() {
++        val now = session ?: return
++        session = null
++        close(now)
++    }
++
++    @JvmStatic
++    fun end(listener: Listener) {
++        if (session?.listener === listener) end()
++    }
++
++    private fun pass(now: Session) {
++        val block = now.block
++        val size = now.filled
++        now.block = ShortArray(BLOCK)
++        now.filled = 0
++        if (now.waiting.get() >= WAITING) return
++        now.waiting.incrementAndGet()
++        worker.post { attempt(now) { listen(now, block, size) } }
++    }
++
++    private fun open(now: Session) {
++        now.recognizer = VoiceRecognitionController.getInstance().createLiveRecognizer(now.language, RATE.toFloat())
++    }
++
++    private fun listen(now: Session, block: ShortArray, size: Int) {
++        val behind = now.waiting.decrementAndGet() > 0
++        val recognizer = now.recognizer ?: return
++        if (recognizer.acceptWaveForm(block, size)) {
++            settle(now, recognizer.result)
++        } else {
++            // catching up: most of the words in between would only cost time
++            if (behind && ++now.skipped < 5) return
++            now.skipped = 0
++            val guess = words(now, recognizer.partialResult, "partial")
++            if (guess == now.guess) return
++            now.guess = guess
++        }
++        tell(now)
++    }
++
++    private fun settle(now: Session, result: String?) {
++        val text = words(now, result, "text")
++        if (text.isNotEmpty()) {
++            if (now.said.isNotEmpty() && !solid(now.language)) now.said.append(' ')
++            now.said.append(text)
++        }
++        now.guess = ""
++    }
++
++    private fun words(now: Session, json: String?, key: String): String {
++        if (json.isNullOrEmpty()) return ""
++        val text = JSONObject(json).optString(key).trim()
++        return if (solid(now.language)) text.replace(" ", "") else text
++    }
++
++    /** Written without spaces between the words. */
++    private fun solid(language: String) = language == "zh" || language == "ja"
++
++    private fun tell(now: Session) {
++        var said = now.said.toString()
++        var guess = now.guess
++        // the model knows only small letters
++        if (said.isNotEmpty()) said = capital(said) else guess = capital(guess)
++        if (said.isNotEmpty() && guess.isNotEmpty() && !solid(now.language)) guess = " $guess"
++        AndroidUtilities.runOnUIThread { if (!now.closed) now.listener.onSpeech(said, guess) }
++    }
++
++    private fun capital(text: String) = text.replaceFirstChar { it.titlecase(Locale.getDefault()) }
++
++    private inline fun attempt(now: Session, act: () -> Unit) {
++        if (now.closed) return
++        try {
++            act()
++        } catch (e: Throwable) {
++            FileLog.e(e)
++            fail(now)
++        }
++    }
++
++    private fun fail(now: Session) {
++        if (now.closed) return
++        if (session === now) session = null
++        close(now)
++        AndroidUtilities.runOnUIThread(now.listener::onSpeechFailed)
++    }
++
++    private fun close(now: Session) {
++        now.closed = true
++        worker.post {
++            try {
++                now.recognizer?.close()
++            } catch (e: Throwable) {
++                FileLog.e(e)
++            }
++            now.recognizer = null
++        }
++    }
++
++    // turning it on
++
++    fun download(fragment: BaseFragment, language: String, done: Runnable) {
++        if (model(language) == null) return
++        RecognitionModelDialogs.download(fragment, language, done)
++    }
++
++    /** After the first voice message, once: the text needs a model that is not in the app. */
++    @JvmStatic
++    fun offer(fragment: BaseFragment?) {
++        if (fragment == null || offered || !on) return
++        val language = language
++        if (downloaded(language)) return
++        AndroidUtilities.runOnUIThread({
++            val context = fragment.context
++            if (context == null || fragment.isFinished || fragment.isPaused || fragment.visibleDialog != null) return@runOnUIThread
++            val model = model(language) ?: return@runOnUIThread
++            offered = true
++            val size = AndroidUtilities.formatFileSize(model.size)
++            fragment.showDialog(AlertDialog.Builder(context, fragment.resourceProvider)
++                .setTitle(getString(R.string.SlideSpeechOffer))
++                .setMessage(AndroidUtilities.replaceTags(formatString(R.string.SlideSpeechOfferText, TranslatorUtils.getLanguageTitleSystem(language), size)))
++                .setNegativeButton(getString(R.string.SlideSpeechLater), null)
++                .setPositiveButton(getString(R.string.SlideSpeechDownload)) { _, _ ->
++                    download(fragment, language) { this.language = language }
++                }
++                .create())
++        }, 900)
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/voice/SlideSpeechActivity.kt b/TMessagesProj/src/main/java/com/slidegram/voice/SlideSpeechActivity.kt
+new file mode 100644
+index 00000000..3ca63f7b
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/voice/SlideSpeechActivity.kt
+@@ -0,0 +1,68 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.voice
++
++import android.view.View
++import com.exteragram.messenger.preferences.BasePreferencesActivity
++import com.exteragram.messenger.speech.ui.RecognitionModelDialogs
++import com.exteragram.messenger.translator.TranslatorUtils
++import com.exteragram.messenger.utils.ui.PopupUtils
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.LocaleController.formatString
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import org.telegram.ui.Components.UItem
++import org.telegram.ui.Components.UniversalAdapter
++
++/** Settings > Text while recording. */
++class SlideSpeechActivity : BasePreferencesActivity() {
++
++    private enum class Item { ENABLED, LANGUAGE }
++
++    override fun getTitle(): String = getString(R.string.SlideSpeech)
++
++    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
++        val language = SlideSpeech.language
++        val downloaded = SlideSpeech.downloaded(language)
++        items.add(uCheck(Item.ENABLED, getString(R.string.SlideSpeechSwitch), SlideSpeech.on && downloaded, searchable = false))
++        items.add(UItem.asShadow(getString(R.string.SlideSpeechInfo)))
++        items.add(uButton(Item.LANGUAGE, getString(R.string.SlideSpeechLanguage), value = TranslatorUtils.getLanguageTitleSystem(language), searchable = false))
++        val size = AndroidUtilities.formatFileSize(SlideSpeech.model(language)?.size ?: 0)
++        items.add(UItem.asShadow(if (downloaded) getString(R.string.SlideSpeechReady) else formatString(R.string.SlideSpeechMissing, size)))
++    }
++
++    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
++        when (item.id) {
++            Item.ENABLED.ordinal + 1 -> {
++                val language = SlideSpeech.language
++                if (SlideSpeech.downloaded(language)) {
++                    toggleBooleanSettingAndRefresh(item) { SlideSpeech.on = it }
++                } else {
++                    choose(language)
++                }
++            }
++            Item.LANGUAGE.ordinal + 1 -> pick()
++        }
++    }
++
++    private fun pick() {
++        val models = SlideSpeech.models.sortedBy { TranslatorUtils.getLanguageTitleSystem(it.language) }
++        val names = models.map { RecognitionModelDialogs.getRecognitionLanguageOption(it.language) }.toTypedArray()
++        PopupUtils.showDialog(names, null, getString(R.string.SlideSpeechLanguage), models.indexOfFirst { it.language == SlideSpeech.language }, context) {
++            choose(models[it].language)
++        }
++    }
++
++    private fun choose(language: String) {
++        val done = Runnable {
++            SlideSpeech.language = language
++            SlideSpeech.on = true
++            listView?.adapter?.update(true)
++        }
++        if (SlideSpeech.downloaded(language)) done.run()
++        else SlideSpeech.model(language)?.let { RecognitionModelDialogs.showDownloadDialog(this, language, it, done) }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/voice/SlideSpeechView.kt b/TMessagesProj/src/main/java/com/slidegram/voice/SlideSpeechView.kt
+new file mode 100644
+index 00000000..00b8ee17
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/voice/SlideSpeechView.kt
+@@ -0,0 +1,262 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.voice
++
++import android.animation.ValueAnimator
++import android.annotation.SuppressLint
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.drawable.Drawable
++import android.os.Build
++import android.text.Layout
++import android.text.SpannableString
++import android.text.Spanned
++import android.text.StaticLayout
++import android.text.TextPaint
++import android.text.style.CharacterStyle
++import android.view.View
++import android.view.animation.AnimationUtils
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dp
++import org.telegram.messenger.AndroidUtilities.dpf2
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import org.telegram.ui.ActionBar.Theme
++import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable
++import kotlin.math.abs
++import kotlin.math.ceil
++import kotlin.math.exp
++import kotlin.math.max
++import kotlin.math.min
++
++/**
++ * The bubble above the message field with the words of the voice message that is being recorded: it grows with the first
++ * line, then keeps the last three. The words that may still change are paler.
++ */
++@SuppressLint("ViewConstructor")
++class SlideSpeechView(context: Context, private val resources: Theme.ResourcesProvider?) : View(context), Theme.Colorable, SlideSpeech.Listener {
++
++    /** Multiplies what is under it, so that a new word can come up out of nothing. */
++    private class Pale(var alpha: Float) : CharacterStyle() {
++        override fun updateDrawState(paint: TextPaint) {
++            paint.alpha = (paint.alpha * alpha).toInt()
++        }
++    }
++
++    private val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply { textSize = dpf2(16f) }
++    private var glass: BlurredBackgroundDrawable? = null
++
++    private var text = ""
++    private var layout: StaticLayout? = null
++
++    /** Where the laid out part of a long text starts. It moves by whole lines, so the lines above never jump. */
++    private var from = 0
++    private var fresh: Pale? = null
++    private var hint = true
++
++    private var shown = false
++    private var appear = 0f
++    private var wide = 0f
++    private var high = 0f
++    private var scroll = 0f
++    private var last = 0L
++
++    init {
++        visibility = INVISIBLE
++        updateColors()
++    }
++
++    fun setGlass(drawable: BlurredBackgroundDrawable) {
++        glass = drawable
++        drawable.setPadding(dp(EDGE))
++        drawable.setRadius(dpf2(RADIUS))
++        drawable.callback = this
++    }
++
++    override fun verifyDrawable(who: Drawable) = who === glass || super.verifyDrawable(who)
++
++    override fun updateColors() {
++        paint.color = Theme.getColor(Theme.key_chat_messagePanelText, resources)
++        glass?.updateColors()
++        invalidate()
++    }
++
++    fun show() {
++        text = ""
++        from = 0
++        shown = true
++        appear = 0f
++        last = 0L
++        lay(getString(R.string.SlideSpeechListening), 0, true)
++        wide = targetWidth(); high = targetHeight(); scroll = 0f
++        visibility = VISIBLE
++        invalidate()
++    }
++
++    fun hide() {
++        if (!shown) return
++        shown = false
++        invalidate()
++    }
++
++    /** The recording is on hold: the words stay to be read again, an empty bubble does not. */
++    fun hold() {
++        if (hint) hide()
++    }
++
++    /** On again after a pause. */
++    fun carryOn() {
++        if (!shown) show()
++    }
++
++    override fun onSpeech(said: String, guess: String) {
++        if (!shown || said.isEmpty() && guess.isEmpty()) return
++        val now = said + guess
++        if (now == text && !hint) return
++        val same = if (hint) 0 else now.commonPrefixWith(text).length
++        text = now
++        if (from > now.length) from = 0
++        lay(now, said.length, false, same)
++        contentDescription = now
++        invalidate()
++    }
++
++    override fun onSpeechFailed() = hide()
++
++    private fun lay(now: String, settled: Int, hint: Boolean, same: Int = 0) {
++        this.hint = hint
++        val width = textWidth()
++        if (width <= 0) {
++            layout = null
++            return
++        }
++        var made = make(now, settled, hint, same, width)
++        if (made.lineCount > MOST) {
++            // three lines are seen, some more are kept for the way there
++            val line = made.lineCount - KEEP
++            scroll -= made.getLineTop(line)
++            from += made.getLineStart(line)
++            made = make(now, settled, hint, same, width)
++        }
++        layout = made
++    }
++
++    private fun make(now: String, settled: Int, hint: Boolean, same: Int, width: Int): StaticLayout {
++        val part = SpannableString(now.substring(from))
++        fun pale(start: Int, span: Pale) {
++            val a = max(0, start - from)
++            if (a < part.length) part.setSpan(span, a, part.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
++        }
++        if (hint) {
++            pale(0, Pale(.55f))
++            fresh = null
++        } else {
++            pale(settled, Pale(.62f))
++            fresh = if (animated()) Pale(0f).also { pale(same, it) } else null
++        }
++        return StaticLayout(part, paint, width, Layout.Alignment.ALIGN_NORMAL, 1f, dpf2(1f), false)
++    }
++
++    private fun textWidth() = measuredWidth - dp(EDGE) * 2 - dp(SIDE) * 2
++
++    private fun targetWidth(): Float {
++        val now = layout ?: return 0f
++        if (now.lineCount > 1 || from > 0) return (measuredWidth - dp(EDGE) * 2).toFloat()
++        return min(measuredWidth - dp(EDGE) * 2f, ceil(now.getLineWidth(0)) + dpf2(SIDE) * 2)
++    }
++
++    private fun textHeight(): Int {
++        val now = layout ?: return 0
++        return now.getLineBottom(min(now.lineCount, LINES) - 1)
++    }
++
++    private fun targetHeight() = textHeight() + dpf2(TOP) * 2
++
++    private fun animated() = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
++
++    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
++        val line = paint.fontMetricsInt.let { it.descent - it.ascent } + dp(1f)
++        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), line * LINES + dp(TOP) * 2 + dp(EDGE) * 2 + dp(4f))
++    }
++
++    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
++        if (w == oldw || !shown) return
++        from = 0
++        scroll = 0f
++        if (hint) lay(getString(R.string.SlideSpeechListening), 0, true) else lay(text, text.length, false, text.length)
++        if (wide == 0f) { wide = targetWidth(); high = targetHeight() }
++    }
++
++    override fun onDraw(canvas: Canvas) {
++        val now = AnimationUtils.currentAnimationTimeMillis()
++        val step = if (last == 0L) 0f else (now - last).coerceIn(0, 50) / 1000f
++        last = now
++        val still = !animated()
++        appear = when {
++            still -> if (shown) 1f else 0f
++            shown -> min(1f, appear + step / .22f)
++            else -> max(0f, appear - step / .16f)
++        }
++        if (appear == 0f && !shown) {
++            // after the frame: a view must not leave while it is being drawn
++            AndroidUtilities.runOnUIThread { if (!shown) visibility = INVISIBLE }
++            return
++        }
++        val near = if (still) 1f else 1f - exp(-step * 14f)
++        val toScroll = layout?.let { max(0, it.height - textHeight()).toFloat() } ?: 0f
++        wide = to(wide, targetWidth(), near)
++        high = to(high, targetHeight(), near)
++        scroll = to(scroll, toScroll, near)
++        fresh?.let {
++            it.alpha = min(1f, it.alpha + step / .2f)
++            if (it.alpha == 1f) fresh = null
++        }
++
++        val ease = appear * (2 - appear)
++        canvas.save()
++        canvas.translate(0f, dpf2(10f) * (1 - ease))
++        val edge = dp(EDGE)
++        val bottom = height - edge
++        glass?.let {
++            it.setBounds(0, (bottom - high).toInt() - edge, wide.toInt() + edge * 2, height)
++            it.alpha = (ease * 255).toInt()
++            it.draw(canvas)
++        }
++        layout?.let {
++            val top = bottom - high + dpf2(TOP)
++            // the line above the last three is out of sight
++            canvas.clipRect(edge.toFloat(), top, edge + wide - dpf2(4f), bottom.toFloat())
++            canvas.translate(edge + dpf2(SIDE), top - scroll)
++            val color = paint.color
++            paint.alpha = (paint.alpha * ease).toInt()
++            it.draw(canvas)
++            paint.color = color
++        }
++        canvas.restore()
++
++        val moving = appear != (if (shown) 1f else 0f) || fresh != null || wide != targetWidth() || high != targetHeight() || scroll != toScroll
++        if (moving) postInvalidateOnAnimation() else last = 0L
++    }
++
++    private fun to(value: Float, target: Float, near: Float): Float {
++        val next = value + (target - value) * near
++        return if (abs(target - next) < .5f) target else next
++    }
++
++    companion object {
++        /** Room for the shadow of the glass, as around the message field. */
++        private const val EDGE = 7f
++        private const val RADIUS = 20f
++        private const val SIDE = 14f
++        private const val TOP = 9f
++        private const val LINES = 3
++        private const val KEEP = 4
++        private const val MOST = 10
++
++        /** The lock and the record button are on the right. */
++        const val RIGHT = 62
++    }
++}
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
 index 583313b1..4e2bf94c 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
@@ -17643,10 +18559,19 @@ index 5c68368a..2c678712 100644
                      try {
                          if (ApplicationLoader.applicationContext.getExternalMediaDirs().length > 0) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
-index bd77bf32..fea62a49 100644
+index bd77bf32..163ea7ad 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
 +++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
-@@ -6225,6 +6225,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+@@ -1268,6 +1268,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+                     } catch (Exception e) {
+                         FileLog.e(e);
+                     }
++                    // Slidegram: the words above the message field
++                    com.slidegram.voice.SlideSpeech.hear(buffer, len);
+                     buffer.position(0);
+                     final double amplitude = Math.sqrt(sum / len / 2);
+                     final ByteBuffer finalBuffer = buffer;
+@@ -6225,6 +6227,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
      }
  
      public static void saveFilesFromMessages(Context context, AccountInstance accountInstance, ArrayList<MessageObject> messageObjects, final MessagesStorage.IntCallback onSaved) {
@@ -17656,7 +18581,7 @@ index bd77bf32..fea62a49 100644
          if (messageObjects == null || messageObjects.isEmpty()) {
              return;
          }
-@@ -6240,6 +6243,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+@@ -6240,6 +6245,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
      }
  
      public static void saveFile(String fullPath, Context context, final int type, final String name, final String mime, final Utilities.Callback<Uri> onSaved, boolean showProgress) {
@@ -17666,7 +18591,7 @@ index bd77bf32..fea62a49 100644
          if (fullPath == null || context == null) {
              return;
          }
-@@ -6413,6 +6419,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+@@ -6413,6 +6421,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
      }
  
      public static void saveFile(String fullPath, String liveVideoPath, Context context, final Utilities.Callback<Uri> onSaved) {
@@ -17676,7 +18601,7 @@ index bd77bf32..fea62a49 100644
          if (TextUtils.isEmpty(fullPath) || TextUtils.isEmpty(liveVideoPath) || context == null) {
              return;
          }
-@@ -6585,6 +6594,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+@@ -6585,6 +6596,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
      }
  
      private static Uri saveFileInternal(int type, File sourceFile, String filename) {
@@ -18682,7 +19607,7 @@ index 1e11cd3d..64469907 100644
                                      intent.setDataAndType(Uri.fromFile(f), "video/mp4");
                                  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-index 0ba93f84..cae94235 100644
+index 0ba93f84..1d916946 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 @@ -1497,6 +1497,7 @@ public class ChatActivity extends BaseFragment implements
@@ -18703,7 +19628,15 @@ index 0ba93f84..cae94235 100644
  
      private final static int bot_help = 30;
      private final static int bot_settings = 31;
-@@ -3252,6 +3256,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -2816,6 +2820,7 @@ public class ChatActivity extends BaseFragment implements
+         @Override
+         public void onAudioVideoInterfaceUpdated() {
+             updatePagedownButtonVisibility(true);
++            checkUi_botMenuPosition();
+         }
+ 
+         @Override
+@@ -3252,6 +3257,7 @@ public class ChatActivity extends BaseFragment implements
              .add(NotificationCenter.didLoadSendAsPeers)
              .add(NotificationCenter.closeChatActivity)
              .add(NotificationCenter.messagesDeleted)
@@ -18711,7 +19644,7 @@ index 0ba93f84..cae94235 100644
              .add(NotificationCenter.historyCleared)
              .add(NotificationCenter.messageReceivedByServer)
              .add(NotificationCenter.messageReceivedByAck)
-@@ -4373,6 +4378,15 @@ public class ChatActivity extends BaseFragment implements
+@@ -4373,6 +4379,15 @@ public class ChatActivity extends BaseFragment implements
                      } else {
                          getNotificationCenter().postNotificationName(NotificationCenter.openBoostForUsersDialog, dialog_id);
                      }
@@ -18727,7 +19660,7 @@ index 0ba93f84..cae94235 100644
                  } else if (id == to_beginning) {
                      scrollToMessageId(1, 0, false, 0, true, 0);
                  } else if (id == show_pinned) {
-@@ -4854,6 +4868,13 @@ public class ChatActivity extends BaseFragment implements
+@@ -4854,6 +4869,13 @@ public class ChatActivity extends BaseFragment implements
              }
              translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
              updateTranslateItemVisibility();
@@ -18741,7 +19674,7 @@ index 0ba93f84..cae94235 100644
              headerItem.lazilyAddSubItem(to_beginning, R.drawable.msg_to_beginning, LocaleController.getString(R.string.ToBeginning));
  
              boolean allowShowPinned = currentChat != null ? (ChatObject.canUserDoAction(currentChat, ChatObject.ACTION_PIN) || ChatObject.isChannel(currentChat)) : (currentEncryptedChat == null ? (currentUser != null) : false);
-@@ -13307,7 +13328,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -13307,7 +13329,7 @@ public class ChatActivity extends BaseFragment implements
                  }
                  if (Build.VERSION.SDK_INT >= 24) {
                      try {
@@ -18750,7 +19683,19 @@ index 0ba93f84..cae94235 100644
                          intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } catch (Exception e) {
                          FileLog.e(e);
-@@ -15268,7 +15289,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -14532,6 +14554,11 @@ public class ChatActivity extends BaseFragment implements
+     }
+ 
+     /** The glass of the hints over the chat, e.g. those of its input. */
++    /** Slidegram: the glass of the message field for the bubble above it. */
++    public BlurredBackgroundDrawable createSlideSpeechGlass(View view) {
++        return glassBackgroundDrawableFactory.create(view, blurredBackgroundColorProvider);
++    }
++
+     public BlurredBackgroundDrawableViewFactory getGlassHintFactory() {
+         return glassBackgroundDrawableFactory;
+     }
+@@ -15268,7 +15295,7 @@ public class ChatActivity extends BaseFragment implements
                  File image = AndroidUtilities.generatePicturePath();
                  if (image != null) {
                      if (Build.VERSION.SDK_INT >= 24) {
@@ -18759,7 +19704,7 @@ index 0ba93f84..cae94235 100644
                          takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                          takePictureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } else {
-@@ -15335,7 +15356,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -15335,7 +15362,7 @@ public class ChatActivity extends BaseFragment implements
                  File video = AndroidUtilities.generateVideoPath();
                  if (video != null) {
                      if (Build.VERSION.SDK_INT >= 24) {
@@ -18768,7 +19713,7 @@ index 0ba93f84..cae94235 100644
                          takeVideoIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                          takeVideoIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } else {
-@@ -26146,6 +26167,19 @@ public class ChatActivity extends BaseFragment implements
+@@ -26146,6 +26173,19 @@ public class ChatActivity extends BaseFragment implements
                      }
                  }
              }
@@ -18788,7 +19733,7 @@ index 0ba93f84..cae94235 100644
          } else if (id == NotificationCenter.messagesReadContent) {
              long did = (Long) args[0];
              if (did != dialog_id && (ChatObject.isChannel(currentChat) || did != 0)) {
-@@ -36427,6 +36461,11 @@ public class ChatActivity extends BaseFragment implements
+@@ -36427,6 +36467,11 @@ public class ChatActivity extends BaseFragment implements
                  }
                  break;
              }
@@ -18800,7 +19745,7 @@ index 0ba93f84..cae94235 100644
              case OPTION_REPEAT: {
                  if (checkSlowMode(chatActivityEnterView.getSendButton())) {
                      return;
-@@ -36657,7 +36696,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -36657,7 +36702,7 @@ public class ChatActivity extends BaseFragment implements
                  File f = new File(path);
                  if (Build.VERSION.SDK_INT >= 24) {
                      try {
@@ -18809,7 +19754,7 @@ index 0ba93f84..cae94235 100644
                          intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } catch (Exception ignore) {
                          intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f));
-@@ -45433,7 +45472,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -45433,7 +45478,7 @@ public class ChatActivity extends BaseFragment implements
                      Intent intent = new Intent(Intent.ACTION_VIEW);
                      if (Build.VERSION.SDK_INT >= 24) {
                          intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -18818,7 +19763,7 @@ index 0ba93f84..cae94235 100644
                      } else {
                          intent.setDataAndType(Uri.fromFile(f), "video/mp4");
                      }
-@@ -46961,6 +47000,12 @@ public class ChatActivity extends BaseFragment implements
+@@ -46961,6 +47006,12 @@ public class ChatActivity extends BaseFragment implements
  
          @Override
          public int getColor(int key) {
@@ -18831,7 +19776,7 @@ index 0ba93f84..cae94235 100644
              if (animatingColors != null) {
                  int index = animatingColors.indexOfKey(key);
                  if (index >= 0) {
-@@ -50161,6 +50206,13 @@ public class ChatActivity extends BaseFragment implements
+@@ -50161,6 +50212,13 @@ public class ChatActivity extends BaseFragment implements
                  options.add(OPTION_CLEAR_FROM_CACHE);
                  icons.add(R.drawable.msg_clear);
              }
@@ -18845,6 +19790,17 @@ index 0ba93f84..cae94235 100644
              if (AiController.canUseAI() && ExteraConfig.getShowGenerateButton() && (!TextUtils.isEmpty(ChatUtils.getInstance().getMessageText(selectedObject, selectedObjectGroup)) || AiController.canSendImage(selectedObject)) && selectedObject.messageOwner != null && selectedObject.messageOwner.action == null && selectedObject.isSent()) {
                  items.add(LocaleController.getString(R.string.Generate));
                  options.add(OPTION_GENERATE);
+@@ -50234,6 +50292,10 @@ public class ChatActivity extends BaseFragment implements
+         if (chatActivityEnterView != null && chatActivityEnterView.botCommandsMenuContainer != null) {
+             chatActivityEnterView.botCommandsMenuContainer.setTranslationY(-margin);
+         }
++        if (chatActivityEnterView != null) {
++            // the bubble has room for its shadow, the field too
++            chatActivityEnterView.setSlideSpeechMargin(margin - dp(7));
++        }
+         if (mentionContainer != null) {
+             mentionContainer.setTranslationY(mentionContainer.isReversed() ? dp(5) : -margin);
+         }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
 index 7c016b5d..964ff23d 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
@@ -18858,6 +19814,119 @@ index 7c016b5d..964ff23d 100644
                          intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } catch (Exception ignore) {
                          intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f));
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+index e33d8aa2..fca5c2e4 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+@@ -2093,6 +2093,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+ 
+         private float wavesEnterAnimation = 0f;
+         private boolean showWaves = true;
++        private final com.slidegram.themes.SlideTap slideTap = new com.slidegram.themes.SlideTap(this);
+ 
+         public float drawingCx, drawingCy, drawingCircleRadius;
+ 
+@@ -2435,6 +2436,9 @@ public class ChatActivityEnterView extends FrameLayout implements
+             lastUpdateTime = System.currentTimeMillis();
+             float slideToCancelProgress1 = slideToCancelProgress > 0.7f ? 1f : slideToCancelProgress / 0.7f;
+ 
++            // from where the button was pressed: the rings do not follow the finger
++            slideTap.drawBurst(canvas, cx, cy, dp(38));
++
+             if (LiteMode.isEnabled(LiteMode.FLAGS_CHAT) && progressToSeekbarStep2 != 1 && exitProgress2 < 0.4f && slideToCancelProgress1 > 0 && !canceledByGesture) {
+                 if (showWaves && wavesEnterAnimation != 1f) {
+                     wavesEnterAnimation += 0.04f;
+@@ -4692,6 +4696,58 @@ public class ChatActivityEnterView extends FrameLayout implements
+         sizeNotifierLayout.addView(recordCircle, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+     }
+ 
++    /** Slidegram: what is said in the voice message being recorded, above the field. */
++    private com.slidegram.voice.SlideSpeechView slideSpeech;
++
++    private void slideRecordStarted(boolean fromPause) {
++        if (!fromPause && recordCircle != null) {
++            recordCircle.slideTap.burst(230);
++        }
++        if (parentFragment == null || isInVideoMode() || !com.slidegram.voice.SlideSpeech.isReady()) {
++            return;
++        }
++        if (slideSpeech == null) {
++            slideSpeech = new com.slidegram.voice.SlideSpeechView(getContext(), resourcesProvider);
++            slideSpeech.setGlass(parentFragment.createSlideSpeechGlass(slideSpeech));
++            // under the button and the lock
++            sizeNotifierLayout.addView(slideSpeech, sizeNotifierLayout.indexOfChild(controlsView), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 0, 0, com.slidegram.voice.SlideSpeechView.RIGHT, 0));
++        }
++        if (fromPause && com.slidegram.voice.SlideSpeech.resume(slideSpeech)) {
++            slideSpeech.carryOn();
++        } else {
++            slideSpeech.show();
++            com.slidegram.voice.SlideSpeech.begin(slideSpeech);
++        }
++    }
++
++    private void slideRecordStopped(int recordState) {
++        if (recordState == RECORD_STATE_PREPARING) {
++            if (slideSpeech != null) {
++                com.slidegram.voice.SlideSpeech.pause(slideSpeech);
++                slideSpeech.hold();
++            }
++            return;
++        }
++        slideRecordLeft();
++        if (recordState == RECORD_STATE_SENDING && !isInVideoMode()) {
++            com.slidegram.voice.SlideSpeech.offer(parentFragment);
++        }
++    }
++
++    private void slideRecordLeft() {
++        if (slideSpeech != null) {
++            com.slidegram.voice.SlideSpeech.end(slideSpeech);
++            slideSpeech.hide();
++        }
++    }
++
++    /** Above the field, however high it is. */
++    public void setSlideSpeechMargin(float margin) {
++        if (slideSpeech != null) {
++            slideSpeech.setTranslationY(-margin);
++        }
++    }
++
+     private void createControlsView() {
+         if (controlsView != null) {
+             return;
+@@ -7106,6 +7162,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+     }
+ 
+     public void onDestroy() {
++        slideRecordLeft();
+         if (audioTimelineView != null) {
+             audioTimelineView.destroy();
+         }
+@@ -7622,6 +7679,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+     }
+ 
+     private void hideRecordedAudioPanel(boolean wasSent) {
++        slideRecordLeft();
+         if (recordPannelAnimation != null && recordPannelAnimation.isRunning()) {
+             return;
+         }
+@@ -9560,6 +9618,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+             if (controlsView != null) {
+                 controlsView.setVisibility(VISIBLE);
+             }
++            slideRecordStarted(fromPause);
+             if (recordDot != null) {
+                 recordDot.resetAlpha();
+ 
+@@ -9702,6 +9761,7 @@ public class ChatActivityEnterView extends FrameLayout implements
+             runningAnimationAudio.start();
+             recordTimerView.start(millisecondsRecorded);
+         } else {
++            slideRecordStopped(recordState);
+             if (recordIsCanceled && recordState == RECORD_STATE_PREPARING) {
+                 return;
+             }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/DialogCellTags.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/DialogCellTags.java
 index d95ed149..c6c95ccb 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/DialogCellTags.java
@@ -18928,6 +19997,78 @@ index 9d164699..f1895cf3 100644
                      takeVideoIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                      takeVideoIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                  } else {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView.java
+index b74979b8..aeeaeb49 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView.java
+@@ -735,6 +735,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
+             invalidate();
+         }
+ 
++        slideTap.drawBurst(canvas, rect.centerX(), rect.centerY(), cameraContainer.getMeasuredWidth() / 2f * cameraContainer.getScaleX());
++
+         if (progress != 0) {
+             canvas.save();
+             if (!flipAnimationInProgress) {
+@@ -1086,6 +1088,9 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
+             pipRoundVideoView.showTemporary(!open);
+         }
+         if (open && !opened) {
++            if (!fromPaused) {
++                slideTap.burst(SLIDE_BURST, SLIDE_BURST_DELAY);
++            }
+             cameraContainer.setTranslationX(0);
+             textureOverlayView.setTranslationX(0);
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
+index a62d31ba..c92c40a3 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java
+@@ -477,6 +477,17 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         startAnimation(true, fromPaused);
+     }
+ 
++    @Override
++    protected void onDraw(@NonNull Canvas canvas) {
++        super.onDraw(canvas);
++        slideTap.drawBurst(
++                canvas,
++                cameraContainer.getX() + cameraContainer.getWidth() * 0.5f,
++                cameraContainer.getY() + cameraContainer.getHeight() * 0.5f,
++                cameraContainer.getWidth() * 0.5f * cameraContainer.getScaleX()
++        );
++    }
++
+     @Override
+     public void startAnimation(boolean open, boolean fromPaused) {
+         dispatchAnimationState(open, fromPaused);
+@@ -487,6 +498,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
+         PipRoundVideoView pipRoundVideoView = PipRoundVideoView.getInstance();
+         if (pipRoundVideoView != null) pipRoundVideoView.showTemporary(!open);
+         if (open && !opened) {
++            if (!fromPaused) {
++                slideTap.burst(SLIDE_BURST, SLIDE_BURST_DELAY);
++            }
+             cameraContainer.setTranslationX(0f);
+             animationTranslationY = fromPaused ? 0f : getMeasuredHeight() * 0.5f;
+             updateTranslationY();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraViewBase.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraViewBase.java
+index 67292155..8a6407f6 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraViewBase.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraViewBase.java
+@@ -38,6 +38,12 @@ public abstract class InstantCameraViewBase extends FrameLayout {
+         void onFrame(long durationMs);
+     }
+ 
++    /** Slidegram: rings from the edge of the round picture when it opens, as from the record button. */
++    protected final com.slidegram.themes.SlideTap slideTap = new com.slidegram.themes.SlideTap(this);
++    protected static final float SLIDE_BURST = 210;
++    /** The picture flies to its place first. */
++    protected static final float SLIDE_BURST_DELAY = .1f;
++
+     private AnimationCallback animationCallback;
+     private TrimCallback trimCallback;
+     private RecordingUiFrameCallback recordingUiFrameCallback;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java
 index 489a06af..0cc6cb03 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java
@@ -19512,7 +20653,7 @@ index 8fea0ac5..8620a1b5 100644
          ArrayList<Long> prevRowHashCodes = new ArrayList<>(rowHashCodes);
          totalCount = 0;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
-index 8cc29bd8..ec10fa72 100644
+index 8cc29bd8..da65b465 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
 @@ -1,12 +1,9 @@
@@ -19579,7 +20720,7 @@ index 8cc29bd8..ec10fa72 100644
          } else if (suggestions.contains("VALIDATE_PASSWORD")) {
              items.add(SuggestionCell.Factory.of(
                  getString(R.string.YourPasswordHeader),
-@@ -852,7 +819,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -852,7 +819,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              items.add(UItem.asShadow(null));
          }
  
@@ -19590,10 +20731,11 @@ index 8cc29bd8..ec10fa72 100644
 +        items.add(SettingCell.Factory.of(32, 0xFF8E8E96, 0xFF55555E, R.drawable.settings_ghost, getString(R.string.SlideGhost), getString(R.string.SlideGhostSubtitle)));
 +        items.add(SettingCell.Factory.of(33, 0xFFFFB03A, 0xFFF0713A, R.drawable.settings_clean, getString(R.string.SlideClean), getString(R.string.SlideCleanSubtitle)));
 +        items.add(SettingCell.Factory.of(34, 0xFFB659FF, 0xFF617CFF, R.drawable.settings_premium, getString(R.string.SlidePremium), getString(R.string.SlidePremiumSubtitle)));
++        items.add(SettingCell.Factory.of(35, 0xFF5CC8F5, 0xFF3B82F0, R.drawable.settings_speech, getString(R.string.SlideSpeech), getString(R.string.SlideSpeechSubtitle)));
  
          items.add(UItem.asShadow(null));
  
-@@ -994,6 +966,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -994,6 +967,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              case -1:
                  presentSettingFragment(new MainPreferencesActivity());
                  break;
@@ -19606,6 +20748,9 @@ index 8cc29bd8..ec10fa72 100644
 +            case 34:
 +                presentSettingFragment(new com.slidegram.premium.SlidePremiumActivity());
 +                break;
++            case 35:
++                presentSettingFragment(new com.slidegram.voice.SlideSpeechActivity());
++                break;
 +            case 31:
 +                presentSettingFragment(new com.slidegram.smooth.SlideSmoothActivity());
 +                break;
@@ -19615,7 +20760,7 @@ index 8cc29bd8..ec10fa72 100644
              case 1:
                  presentSettingFragment(new UserInfoActivity());
                  break;
-@@ -1281,7 +1268,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+@@ -1281,7 +1272,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
              emojiStatusDrawable.setColor(Theme.getColor(Theme.key_profile_verifiedBackground, resourcesProvider));
              if (emojiStatusId != null) {
                  emojiStatusDrawable.set(emojiStatusId, false);
@@ -19785,6 +20930,19 @@ index 1437e357..414ee8df 100644
                                  intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                              } catch (Exception ignore) {
                                  intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(finalFile));
+diff --git a/TMessagesProj/src/main/java/org/telegram/utils/recorder/audio/AudioCapture.java b/TMessagesProj/src/main/java/org/telegram/utils/recorder/audio/AudioCapture.java
+index f3d9f937..a5c8a7f6 100644
+--- a/TMessagesProj/src/main/java/org/telegram/utils/recorder/audio/AudioCapture.java
++++ b/TMessagesProj/src/main/java/org/telegram/utils/recorder/audio/AudioCapture.java
+@@ -184,6 +184,8 @@ final class AudioCapture {
+                 int sample = chunk.getShort(offset);
+                 sum += (long) sample * sample;
+             }
++            // Slidegram: the words above the message field, before the encoder takes the chunk
++            com.slidegram.voice.SlideSpeech.hear(chunk, bytesRead);
+             capturedSamples += sampleCount;
+             queuedChunks.incrementAndGet();
+             encoderHandler.post(() -> encodeChunk(chunk));
 diff --git a/TMessagesProj/src/main/res-appicons/mipmap-hdpi/ic_launcher_beta_background.webp b/TMessagesProj/src/main/res-appicons/mipmap-hdpi/ic_launcher_beta_background.webp
 index 4ddd9e90ca6b2f2ab199143b80f4347976fd8079..e4470b43cebf3447a414d210732793845833840b 100644
 GIT binary patch
@@ -22955,6 +24113,32 @@ index 00000000..52d2ae71
 +        android:fillColor="#FFFFFF"
 +        android:pathData="M16.6,8.6L13.5,14.2A1.95,1.95 0,1 1,10.9 11.6Z"/>
 +</vector>
+diff --git a/TMessagesProj/src/main/res/drawable/settings_speech.xml b/TMessagesProj/src/main/res/drawable/settings_speech.xml
+new file mode 100644
+index 00000000..3cca5d94
+--- /dev/null
++++ b/TMessagesProj/src/main/res/drawable/settings_speech.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#FFFFFF"
++        android:pathData="M8.6,3.2A3,3 0,0 1,11.6 6.2V11.4A3,3 0,0 1,5.6 11.4V6.2A3,3 0,0 1,8.6 3.2Z"/>
++    <path
++        android:pathData="M3.1,11.6A5.5,5.5 0,0 0,14.1 11.6M8.6,17.4V20.6"
++        android:strokeColor="#FFFFFF"
++        android:strokeLineCap="round"
++        android:strokeWidth="1.8"/>
++    <path
++        android:pathData="M15.2,5H21M15.2,8.8H19.4M17,19.6H21M17,15.8H21"
++        android:strokeColor="#FFFFFF"
++        android:strokeLineCap="round"
++        android:strokeWidth="1.8"/>
++</vector>
 diff --git a/TMessagesProj/src/main/res/drawable/settings_themes.xml b/TMessagesProj/src/main/res/drawable/settings_themes.xml
 new file mode 100644
 index 00000000..812121ef
@@ -22973,7 +24157,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..1902f5e5 100644
+index 9107df3f..670190d0 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -22994,7 +24178,7 @@ index 9107df3f..1902f5e5 100644
      <string name="BottomNavigationBarMode">Нижняя панель навигации</string>
      <string name="BottomNavigationModeShow">Показывать</string>
      <string name="BottomNavigationModeHide">Скрывать</string>
-@@ -1414,4 +1416,215 @@
+@@ -1414,4 +1416,227 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -23037,7 +24221,7 @@ index 9107df3f..1902f5e5 100644
 +    <string name="SlideTuneTap">Тап по строке сообщения</string>
 +    <string name="SlideTuneTapRings">Круги</string>
 +    <string name="SlideTuneTapGlint">Блик</string>
-+    <string name="SlideTuneTapInfo">Круги расходятся от пальца, как от камня в пруду. Блик один раз пробегает по строке. Попробуйте на строке в картинке выше.</string>
++    <string name="SlideTuneTapInfo">Круги расходятся от пальца, как от камня в пруду. Блик один раз пробегает по строке. Попробуйте на строке в картинке выше.\n\nС любым из них запись голосового и кружка начинается со всплеска.</string>
 +    <string name="SlideTuneDrops">Размер капель</string>
 +    <string name="SlideTuneMeteors">Падающие звёзды</string>
 +    <string name="SlideTunePetals">Лепестки</string>
@@ -23209,6 +24393,18 @@ index 9107df3f..1902f5e5 100644
 +    <string name="SlideMaterialNeon">Неон</string>
 +    <string name="SlideMaterialDensity">Плотность</string>
 +    <string name="SlideMaterialInfo">Сквозь сообщения видны обои чата. Если текст плохо читается, прибавьте плотность.</string>
++    <string name="SlideSpeech">Текст при записи</string>
++    <string name="SlideSpeechSubtitle">Ваши слова над строкой сообщения</string>
++    <string name="SlideSpeechSwitch">Показывать текст, пока я говорю</string>
++    <string name="SlideSpeechInfo">Пока вы записываете голосовое, над строкой сообщения появляются ваши слова. Видите их только вы, они не отправляются. Телефон распознаёт речь сам, без интернета. Модель небольшая, поэтому возможны ошибки.</string>
++    <string name="SlideSpeechLanguage">На каком языке говорите</string>
++    <string name="SlideSpeechReady">Модель для этого языка уже на телефоне.</string>
++    <string name="SlideSpeechMissing">Модель для этого языка нужно один раз скачать, %1$s.</string>
++    <string name="SlideSpeechListening">Слушаю…</string>
++    <string name="SlideSpeechOffer">Показывать текст, пока вы говорите?</string>
++    <string name="SlideSpeechOfferText">Когда вы записываете голосовое, над строкой могут появляться ваши слова. Телефон распознаёт их сам, но для этого нужно один раз скачать модель: **%1$s**, %2$s.\n\nЭто можно сделать и позже: Настройки &gt; Текст при записи.</string>
++    <string name="SlideSpeechDownload">Скачать</string>
++    <string name="SlideSpeechLater">Не сейчас</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/colors.xml b/TMessagesProj/src/main/res/values/colors.xml
 index 7f9cb866..bc9c5cfb 100755
@@ -23224,7 +24420,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..af91e005 100644
+index 3c57d0cd..1d927e83 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -23247,7 +24443,7 @@ index 3c57d0cd..af91e005 100644
      <string name="BottomNavigationBarMode">Bottom Navigation Bar</string>
      <string name="BottomNavigationModeShow">Show</string>
      <string name="BottomNavigationModeHide">Hide</string>
-@@ -1460,4 +1462,215 @@
+@@ -1460,4 +1462,227 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -23290,7 +24486,7 @@ index 3c57d0cd..af91e005 100644
 +    <string name="SlideTuneTap">Tapping the message field</string>
 +    <string name="SlideTuneTapRings">Rings</string>
 +    <string name="SlideTuneTapGlint">Glint</string>
-+    <string name="SlideTuneTapInfo">Rings run from your finger, like from a stone thrown into a pond. A glint crosses the field once. Try it on the field in the picture above.</string>
++    <string name="SlideTuneTapInfo">Rings run from your finger, like from a stone thrown into a pond. A glint crosses the field once. Try it on the field in the picture above.\n\nWith either of them, recording a voice or a video message starts with a burst of rings.</string>
 +    <string name="SlideTuneDrops">Size of drops</string>
 +    <string name="SlideTuneMeteors">Shooting stars</string>
 +    <string name="SlideTunePetals">Petals</string>
@@ -23462,6 +24658,18 @@ index 3c57d0cd..af91e005 100644
 +    <string name="SlideMaterialNeon">Neon</string>
 +    <string name="SlideMaterialDensity">Density</string>
 +    <string name="SlideMaterialInfo">The chat wallpaper is seen through messages. If the text is hard to read, make them denser.</string>
++    <string name="SlideSpeech">Text while recording</string>
++    <string name="SlideSpeechSubtitle">Your words above the message field</string>
++    <string name="SlideSpeechSwitch">Show the text while I speak</string>
++    <string name="SlideSpeechInfo">While you record a voice message, the words you say appear above the message field. Only you see them, they are not sent. The phone recognizes them by itself, without the internet. The model is small, so expect mistakes.</string>
++    <string name="SlideSpeechLanguage">Language you speak</string>
++    <string name="SlideSpeechReady">The model for this language is on the phone.</string>
++    <string name="SlideSpeechMissing">The model for this language has to be downloaded once, %1$s.</string>
++    <string name="SlideSpeechListening">Listening…</string>
++    <string name="SlideSpeechOffer">Show the text while you speak?</string>
++    <string name="SlideSpeechOfferText">While you record a voice message, your words can appear above the message field. The phone recognizes them by itself, but it has to download the model once: **%1$s**, %2$s.\n\nYou can also do it later in Settings &gt; Text while recording.</string>
++    <string name="SlideSpeechDownload">Download</string>
++    <string name="SlideSpeechLater">Not now</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/strings.xml b/TMessagesProj/src/main/res/values/strings.xml
 index 0a4eef0f..637c971f 100644
