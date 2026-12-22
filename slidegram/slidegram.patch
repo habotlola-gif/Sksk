@@ -6229,7 +6229,7 @@ index 00000000..0d0c3c4e
 +HSPLcom/slidegram/**->**(**)**
 +Lcom/slidegram/**;
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt
-index dca16bce..79c45dc7 100644
+index dca16bce..1d4ecf5a 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt
 +++ b/TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt
 @@ -249,6 +249,7 @@ var centerTitle by BooleanPref(false)
@@ -6240,6 +6240,14 @@ index dca16bce..79c45dc7 100644
  var senderMiniAvatars by BooleanPref(true)
  var titleText by IntegerPref(0)
  var tabIcons by EnumPref(TITLES_ONLY)
+@@ -299,6 +300,7 @@ val springSwipeback get() = transitionAnimation != TransitionAnimation.DEFAULT
+ // Blur Preferences
+ var glassOutlineStyle by EnumPref(GlassOutlineStyle.GLARE)
+ var glassMessageMenu by BooleanPref(true)
++var slideFocus by BooleanPref(true)
+ var headerBlurStyle by EnumPref(HeaderBlurStyle.PROGRESSIVE)
+ 
+ // Event icon style
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/appicons/AppIconController.java b/TMessagesProj/src/main/java/com/exteragram/messenger/appicons/AppIconController.java
 index ef737ea3..08462b6d 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/appicons/AppIconController.java
@@ -6442,7 +6450,7 @@ index 3ef2e12c..b32244a3 100644
          items.add(uCheck(OtherItem.CRASHLYTICS, "Crashlytics", useGoogleCrashlytics, icon = R.drawable.msg_report, linkAlias = "crashlytics"))
          items.add(uCheck(OtherItem.ANALYTICS, "Analytics", useGoogleAnalytics, icon = R.drawable.msg_data, linkAlias = "analytics"))
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt
-index d9c6f4df..5395f3c6 100644
+index d9c6f4df..509e667f 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt
 +++ b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/AppearancePreferencesActivity.kt
 @@ -65,6 +65,8 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
@@ -6454,7 +6462,15 @@ index d9c6f4df..5395f3c6 100644
          SENDER_MINI_AVATARS,
          ACTION_BAR_TITLE,
          PILL_STACK,
-@@ -187,6 +189,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -90,6 +92,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+         GLASS_OUTLINE_STYLE,
+         HEADER_BLUR_STYLE,
+         GLASS_MESSAGE_MENU,
++        SLIDE_FOCUS,
+         NEW_CHAT_HEADER_STYLE,
+         NEW_NAVIGATION_BAR_STYLE,
+         NEW_FAB_STYLE,
+@@ -187,6 +190,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
          items.add(uCheck(AppearanceItem.HIDE_STORIES, getString(R.string.HideStories), hideStories, linkAlias = "hideStories"))
          items.add(uCheck(AppearanceItem.HIDE_FLOATING_BUTTON, getString(R.string.HideFloatingButton), hideFloatingButton, linkAlias = "hideFloatingButton"))
          items.add(uCheck(AppearanceItem.HIDE_DIALOGS_SEARCH_BAR, getString(R.string.HideDialogsSearchBar), hideDialogsSearchBar, linkAlias = "hideDialogsSearchBar"))
@@ -6462,7 +6478,7 @@ index d9c6f4df..5395f3c6 100644
          items.add(uCheck(AppearanceItem.SENDER_MINI_AVATARS, getString(R.string.SenderMiniAvatars), senderMiniAvatars, linkAlias = "senderMiniAvatars"))
          items.add(uButton(AppearanceItem.ACTION_BAR_TITLE, getString(R.string.ActionBarTitle), value = titles[titleText], linkAlias = "actionBarTitle"))
          items.add(UItem.asShadow(getString(R.string.ListOfChatsInfo)))
-@@ -198,6 +201,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -198,6 +202,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
          items.add(uCheck(AppearanceItem.HIDE_ALL_CHATS, LocaleController.formatString(R.string.HideAllChats, getString(R.string.FilterAllChats)), hideAllChats, linkAlias = "hideAllChats"))
          items.add(UItem.asShadow(getString(R.string.FoldersInfo)))
  
@@ -6470,7 +6486,15 @@ index d9c6f4df..5395f3c6 100644
          items.add(uButton(AppearanceItem.APP_NAVIGATION_SETTINGS, getString(R.string.AppNavigation), R.drawable.msg_newphone, subtext = getString(R.string.AppNavigationInfo), linkAlias = "appNavigationSettings"))
          items.add(uButton(AppearanceItem.APP_ICON, getString(R.string.AppIcon), R.drawable.menu_edit_appearance, subtext = AppIconController.getSelectedIcon().getTitle(), linkAlias = "appIcon")
              .onBind { view ->
-@@ -275,6 +279,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -234,6 +239,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+         items.add(UItem.asHeader(getString(R.string.BlurOptions)))
+         items.add(uButton(AppearanceItem.GLASS_OUTLINE_STYLE, getString(R.string.GlassOutlineStyle), value = glassOutlineStyles[glassOutlineStyle.ordinal], linkAlias = "glassOutlineStyle"))
+         items.add(uCheck(AppearanceItem.GLASS_MESSAGE_MENU, getString(R.string.GlassMessageMenu), glassMessageMenu, getString(R.string.GlassMessageMenuInfo), linkAlias = "glassMessageMenu"))
++        items.add(uCheck(AppearanceItem.SLIDE_FOCUS, getString(R.string.SlideFocus), slideFocus, getString(R.string.SlideFocusInfo), linkAlias = "slideFocus"))
+         items.addIf(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S, uButton(AppearanceItem.HEADER_BLUR_STYLE, getString(R.string.HeaderBlurStyle), value = getHeaderBlurStyleName(currentHeaderBlurStyle()), linkAlias = "headerBlurStyle"))
+         items.add(UItem.asShadow())
+     }
+@@ -275,6 +281,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
                  toggleBooleanSettingAndRefresh(item) { hideDialogsSearchBar = it }
                  parentLayout.rebuildFragments(0)
              }
@@ -6481,7 +6505,7 @@ index d9c6f4df..5395f3c6 100644
              AppearanceItem.SENDER_MINI_AVATARS ->
                  toggleBooleanSettingAndRefresh(item) { senderMiniAvatars = it }
              AppearanceItem.TAB_TITLE ->
-@@ -291,6 +299,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+@@ -291,6 +301,10 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
                  toggleBooleanSettingAndRefresh(item) { hideAllChats = it }
                  handleHideAllChatsClick()
              }
@@ -6492,6 +6516,14 @@ index d9c6f4df..5395f3c6 100644
              AppearanceItem.APP_NAVIGATION_SETTINGS -> presentFragment(AppNavigationPreferencesActivity())
              AppearanceItem.APP_ICON -> presentFragment(AppIconsActivity())
              AppearanceItem.ICON_PACKS -> presentFragment(IconPacksActivity())
+@@ -334,6 +348,7 @@ class AppearancePreferencesActivity : BasePreferencesActivity() {
+                 toggleBooleanSettingAndRefresh(item) { glassMessageMenu = it }
+                 handleGlassMessageMenuChange()
+             }
++            AppearanceItem.SLIDE_FOCUS -> toggleBooleanSettingAndRefresh(item) { slideFocus = it }
+             else -> {}
+         }
+     }
 diff --git a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/components/ChatListPreviewCell.java b/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/components/ChatListPreviewCell.java
 index 93784628..b2373130 100644
 --- a/TMessagesProj/src/main/java/com/exteragram/messenger/preferences/appearance/components/ChatListPreviewCell.java
@@ -8353,6 +8385,146 @@ index 00000000..7a81a6f2
 +
 +    private companion object {
 +        const val PAUSE = 500L
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/focus/SlideFocus.kt b/TMessagesProj/src/main/java/com/slidegram/focus/SlideFocus.kt
+new file mode 100644
+index 00000000..b28c13a8
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/focus/SlideFocus.kt
+@@ -0,0 +1,134 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.focus
++
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.RectF
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dpf2
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.roundToInt
++
++/**
++ * The pressed message under its menu: everything around it is blurred, it comes a little closer,
++ * and moves only when the menu would cover it otherwise. The chat itself doesn't scroll, only the
++ * drawing moves, so closing the menu brings everything back.
++ */
++class SlideFocus {
++
++    /** The message is, or is still coming back from being, in focus. */
++    var isOn = false
++        private set
++
++    /** The picture of the chat is being taken right now: the pressed message must not get into it. */
++    var isTaking = false
++        private set
++
++    private var fresh = false
++    private val bubble = RectF()
++    private var scale = 1f
++    private var moveX = 0f
++    private var moveY = 0f
++    private var top = 0f
++    private var bottom = 0f
++
++    /** The blurred picture of the whole screen, or null if it could not be made. */
++    fun take(): Bitmap? {
++        var picture: Bitmap? = null
++        isTaking = true
++        try {
++            AndroidUtilities.makeGlobalBlurBitmap({ picture = it }, max(1f, dpf2(PIXEL)), BLUR, null, null)
++        } finally {
++            isTaking = false
++        }
++        return picture
++    }
++
++    /**
++     * [bubble] is the visible part of the message on a screen [width] wide. The message can take the
++     * place from [top] to [bottom].
++     */
++    fun begin(bubble: RectF, width: Float, top: Float, bottom: Float) {
++        isOn = true
++        fresh = true
++        this.bubble.set(bubble)
++        this.top = top
++        this.bottom = bottom
++        scale = 1f
++        moveX = 0f
++        moveY = 0f
++        if (bubble.width() < 1f || bubble.height() < 1f) return
++        val margin = dpf2(MARGIN)
++        scale = max(1f, minOf(CLOSER, (width - margin * 2) / bubble.width(), (bottom - top) / bubble.height()))
++        val half = bubble.width() * scale / 2
++        val x = bubble.centerX()
++        // a bubble that doesn't grow stays where it is, even if it's closer to the edge than the margin
++        if (scale > 1f) moveX = max(0f, margin - (x - half)) + min(0f, width - margin - (x + half))
++    }
++
++    /**
++     * Where to put a menu of the given [height], which would open at [y] and can open from [minY] to
++     * [maxY]. [insetTop] and [insetBottom] are its empty edges. The message moves out of the way when
++     * there's no room for the menu either under or over it.
++     */
++    fun makeRoom(y: Int, minY: Int, maxY: Int, height: Int, insetTop: Float, insetBottom: Float): Int {
++        if (!isOn || maxY < minY || bubble.height() < 1f) return y
++        val half = bubble.height() * scale / 2
++        val from = bubble.centerY() - half
++        val to = bubble.centerY() + half
++        val gap = dpf2(GAP)
++        val under = to + gap - insetTop
++        val over = from - gap - height + insetBottom
++        val up = max(0f, under - maxY)
++        val down = max(0f, minY - over)
++        val canUp = from - up >= top
++        val canDown = to + down <= bottom
++        moveY = 0f
++        return when {
++            up == 0f -> max(under, minY.toFloat())
++            down == 0f -> min(over, maxY.toFloat())
++            canUp && (up <= down || !canDown) -> {
++                moveY = -up
++                maxY.toFloat()
++            }
++            canDown -> {
++                moveY = down
++                minY.toFloat()
++            }
++            // too big to fit together with the menu: worth moving only if most of it gets seen
++            from > top && up - (from - top) < half -> {
++                moveY = top - from
++                maxY.toFloat()
++            }
++            else -> y.toFloat()
++        }.roundToInt()
++    }
++
++    fun move(canvas: Canvas, progress: Float) {
++        if (!isOn) return
++        val s = 1f + (scale - 1f) * progress
++        canvas.translate(moveX * progress, moveY * progress)
++        canvas.scale(s, s, bubble.centerX(), bubble.centerY())
++    }
++
++    /** True once after [begin]: the dimming that starts now belongs to it. */
++    fun starts(): Boolean = fresh.also { fresh = false }
++
++    fun end() {
++        isOn = false
++        fresh = false
++    }
++
++    private companion object {
++        const val PIXEL = 2.6f
++        const val BLUR = 9
++        const val CLOSER = 1.1f
++        const val MARGIN = 6f
++        const val GAP = 6f
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/ghost/SlideDeleted.kt b/TMessagesProj/src/main/java/com/slidegram/ghost/SlideDeleted.kt
@@ -19607,10 +19779,18 @@ index 1e11cd3d..64469907 100644
                                      intent.setDataAndType(Uri.fromFile(f), "video/mp4");
                                  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-index 0ba93f84..1d916946 100644
+index 0ba93f84..13dffe34 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-@@ -1497,6 +1497,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -1147,6 +1147,7 @@ public class ChatActivity extends BaseFragment implements
+ 
+     private final GlassSourceBitmap scrimBlur3SourceBitmap = new GlassSourceBitmap();
+     private BlurredBackgroundDrawableViewFactory scrimBlur3Factory = new BlurredBackgroundDrawableViewFactory(scrimBlur3SourceBitmap);
++    private final com.slidegram.focus.SlideFocus slideFocus = new com.slidegram.focus.SlideFocus();
+     private Bitmap scrimBlurBitmap;
+     private BitmapShader scrimBlurBitmapShader;
+     private Paint scrimBlurBitmapPaint;
+@@ -1497,6 +1498,7 @@ public class ChatActivity extends BaseFragment implements
      private final static int OPTION_IMPORT_SETTINGS = 207;
      private final static int OPTION_PLUGINS_ITEMS = 208;
      private final static int OPTION_GO_TO_POST = 209;
@@ -19618,7 +19798,7 @@ index 0ba93f84..1d916946 100644
  
      private final Client client = new Client.Builder().build();
  
-@@ -1919,6 +1920,9 @@ public class ChatActivity extends BaseFragment implements
+@@ -1919,6 +1921,9 @@ public class ChatActivity extends BaseFragment implements
      private final static int tag_message = 28;
      private final static int boost_group = 29;
      private final static int to_beginning = 95;
@@ -19628,7 +19808,7 @@ index 0ba93f84..1d916946 100644
  
      private final static int bot_help = 30;
      private final static int bot_settings = 31;
-@@ -2816,6 +2820,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -2816,6 +2821,7 @@ public class ChatActivity extends BaseFragment implements
          @Override
          public void onAudioVideoInterfaceUpdated() {
              updatePagedownButtonVisibility(true);
@@ -19636,7 +19816,7 @@ index 0ba93f84..1d916946 100644
          }
  
          @Override
-@@ -3252,6 +3257,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -3252,6 +3258,7 @@ public class ChatActivity extends BaseFragment implements
              .add(NotificationCenter.didLoadSendAsPeers)
              .add(NotificationCenter.closeChatActivity)
              .add(NotificationCenter.messagesDeleted)
@@ -19644,7 +19824,7 @@ index 0ba93f84..1d916946 100644
              .add(NotificationCenter.historyCleared)
              .add(NotificationCenter.messageReceivedByServer)
              .add(NotificationCenter.messageReceivedByAck)
-@@ -4373,6 +4379,15 @@ public class ChatActivity extends BaseFragment implements
+@@ -4373,6 +4380,15 @@ public class ChatActivity extends BaseFragment implements
                      } else {
                          getNotificationCenter().postNotificationName(NotificationCenter.openBoostForUsersDialog, dialog_id);
                      }
@@ -19660,7 +19840,7 @@ index 0ba93f84..1d916946 100644
                  } else if (id == to_beginning) {
                      scrollToMessageId(1, 0, false, 0, true, 0);
                  } else if (id == show_pinned) {
-@@ -4854,6 +4869,13 @@ public class ChatActivity extends BaseFragment implements
+@@ -4854,6 +4870,13 @@ public class ChatActivity extends BaseFragment implements
              }
              translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
              updateTranslateItemVisibility();
@@ -19674,7 +19854,144 @@ index 0ba93f84..1d916946 100644
              headerItem.lazilyAddSubItem(to_beginning, R.drawable.msg_to_beginning, LocaleController.getString(R.string.ToBeginning));
  
              boolean allowShowPinned = currentChat != null ? (ChatObject.canUserDoAction(currentChat, ChatObject.ACTION_PIN) || ChatObject.isChannel(currentChat)) : (currentEncryptedChat == null ? (currentUser != null) : false);
-@@ -13307,7 +13329,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -11784,8 +11807,86 @@ public class ChatActivity extends BaseFragment implements
+         contentView.addView(instantCameraView, index, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP));
+     }
+ 
++    private void setScrimBlur(Bitmap bitmapBg, Bitmap bitmapOptions) {
++        scrimBlurBitmap = bitmapBg;
++        scrimBlurBitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++        scrimBlurBitmapPaint.setShader(scrimBlurBitmapShader = new BitmapShader(scrimBlurBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
++        scrimBlurMatrix = new Matrix();
++        scrimBlur3SourceBitmap.setBitmap(bitmapOptions);
++        Blur3Utils.checkBitmapSourceMatrixScale(scrimBlur3SourceBitmap, fragmentView);
++        scrimBlur3Factory.invalidateAllLinkedViews();
++    }
++
++    private void clearScrimBlur() {
++        if (scrimBlurBitmap != null) {
++            scrimBlurBitmapShader = null;
++            scrimBlurBitmapPaint = null;
++            scrimBlurBitmap.recycle();
++            scrimBlurBitmap = null;
++        }
++    }
++
++    /**
++     * Slidegram: blurs everything around the message whose menu is about to open. The picture is taken
++     * without the message, so that no blurred copy of it stays behind when it comes closer.
++     */
++    private boolean startSlideFocus(View view) {
++        if (!ExteraConfig.getSlideFocus() || contentView == null || !(view instanceof ChatMessageCell) && !(view instanceof ChatActionCell)) {
++            return false;
++        }
++        final MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
++        if (playing != null && (playing.isRoundVideo() || playing.isVideo()) && view instanceof ChatMessageCell && ((ChatMessageCell) view).getMessageObject() != null
++                && playing.getId() == ((ChatMessageCell) view).getMessageObject().getId() && playing.getDialogId() == ((ChatMessageCell) view).getMessageObject().getDialogId()) {
++            // this video is drawn by a view of its own, which would stay under the blur
++            return false;
++        }
++        if (scrimAnimatorSet != null) {
++            scrimAnimatorSet.removeAllListeners();
++            scrimAnimatorSet.cancel();
++        }
++        clearScrimBlur();
++        scrimViewReaction = null;
++        scrimViewTask = null;
++        setScrimView(view);
++        final Bitmap picture = slideFocus.take();
++        if (picture == null) {
++            return false;
++        }
++        ScrimOptions.toneBlurBitmap(picture, this::setScrimBlur);
++
++        final MessageObject.GroupedMessages group = view instanceof ChatMessageCell ? ((ChatMessageCell) view).getCurrentMessagesGroup() : null;
++        final RectF bubble = new RectF();
++        for (int i = 0; i < chatListView.getChildCount(); i++) {
++            final View child = chatListView.getChildAt(i);
++            if (child != view && (group == null || !(child instanceof ChatMessageCell) || ((ChatMessageCell) child).getCurrentMessagesGroup() != group)) {
++                continue;
++            }
++            final float x = chatListView.getLeft() + child.getX();
++            final float y = chatListView.getY() + child.getY() + child.getPaddingTop();
++            if (child instanceof ChatMessageCell) {
++                final ChatMessageCell cell = (ChatMessageCell) child;
++                bubble.union(x + cell.getBackgroundDrawableLeft(), y + cell.getBackgroundDrawableTop(), x + cell.getBackgroundDrawableRight(), y + cell.getBackgroundDrawableBottom());
++            } else {
++                final ChatActionCell cell = (ChatActionCell) child;
++                bubble.union(x + cell.getBoundsLeft(), y, x + cell.getBoundsRight(), chatListView.getY() + child.getY() + child.getMeasuredHeight());
++            }
++        }
++        final float listTop = chatListView.getY() + chatListViewPaddingTop - chatListViewPaddingVisibleOffset - dp(4);
++        final float listBottom = contentView.getMeasuredHeight() - windowInsetsStateHolder.getCurrentMaxBottomInset() - inputIslandHeightCurrent - dp(9);
++        if (!bubble.intersect(0, listTop, contentView.getMeasuredWidth(), listBottom)) {
++            bubble.setEmpty();
++        }
++        slideFocus.begin(bubble, contentView.getMeasuredWidth(), AndroidUtilities.statusBarHeight + dp(6), contentView.getMeasuredHeight() - dp(8));
++        return true;
++    }
++
+     private void dimBehindView(float value, boolean blur, boolean hidePagedownButtons) {
+         boolean enable = value > 0;
++        if (enable && !slideFocus.starts()) {
++            slideFocus.end();
++            clearScrimBlur();
++        }
++        final boolean focused = slideFocus.isOn();
+         if (scrimView instanceof ChatMessageCell) {
+             ChatMessageCell cell = (ChatMessageCell) scrimView;
+             cell.setInvalidatesParent(enable);
+@@ -11802,7 +11903,7 @@ public class ChatActivity extends BaseFragment implements
+         scrimAnimatorSet = new AnimatorSet();
+         ArrayList<Animator> animators = new ArrayList<>();
+         ValueAnimator scrimPaintAlphaAnimator;
+-        final float max = Math.max(scrimPaintAlpha, value);
++        final float max = focused ? 0.2f : Math.max(scrimPaintAlpha, value);
+         if (enable) {
+             scrimViewAlpha = 1f;
+             scrimViewProgress = 0;
+@@ -11813,15 +11914,7 @@ public class ChatActivity extends BaseFragment implements
+             animators.add(scrimPaintAlphaAnimator = ValueAnimator.ofFloat(0, value));
+ 
+             if (blur) {
+-                ScrimOptions.makeGlobalBlurBitmaps((bitmapBg, bitmapOptions) -> {
+-                    scrimBlurBitmap = bitmapBg;
+-                    scrimBlurBitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+-                    scrimBlurBitmapPaint.setShader(scrimBlurBitmapShader = new BitmapShader(scrimBlurBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+-                    scrimBlurMatrix = new Matrix();
+-                    scrimBlur3SourceBitmap.setBitmap(bitmapOptions);
+-                    Blur3Utils.checkBitmapSourceMatrixScale(scrimBlur3SourceBitmap, fragmentView);
+-                    scrimBlur3Factory.invalidateAllLinkedViews();
+-                });
++                ScrimOptions.makeGlobalBlurBitmaps(this::setScrimBlur);
+             }
+         } else {
+             scrimViewProgress = scrimPaintAlpha / max;
+@@ -11842,19 +11935,15 @@ public class ChatActivity extends BaseFragment implements
+         }
+ 
+         scrimAnimatorSet.playTogether(animators);
+-        scrimAnimatorSet.setInterpolator(CubicBezierInterpolator.DEFAULT);
+-        scrimAnimatorSet.setDuration(enable ? 150 : 220);
++        scrimAnimatorSet.setInterpolator(focused && enable ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.DEFAULT);
++        scrimAnimatorSet.setDuration(focused && enable ? 320 : enable ? 150 : 220);
+         final ChatMessageCell cell = scrimView instanceof ChatMessageCell ? (ChatMessageCell) scrimView : null;
+         scrimAnimatorSet.addListener(new AnimatorListenerAdapter() {
+             @Override
+             public void onAnimationEnd(Animator animation) {
+                 if (!enable) {
+-                    if (scrimBlurBitmap != null) {
+-                        scrimBlurBitmapShader = null;
+-                        scrimBlurBitmapPaint = null;
+-                        scrimBlurBitmap.recycle();
+-                        scrimBlurBitmap = null;
+-                    }
++                    slideFocus.end();
++                    clearScrimBlur();
+                     if (cell != null) {
+                         cell.invalidate();
+                     }
+@@ -13307,7 +13396,7 @@ public class ChatActivity extends BaseFragment implements
                  }
                  if (Build.VERSION.SDK_INT >= 24) {
                      try {
@@ -19683,7 +20000,7 @@ index 0ba93f84..1d916946 100644
                          intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } catch (Exception e) {
                          FileLog.e(e);
-@@ -14532,6 +14554,11 @@ public class ChatActivity extends BaseFragment implements
+@@ -14532,6 +14621,11 @@ public class ChatActivity extends BaseFragment implements
      }
  
      /** The glass of the hints over the chat, e.g. those of its input. */
@@ -19695,7 +20012,7 @@ index 0ba93f84..1d916946 100644
      public BlurredBackgroundDrawableViewFactory getGlassHintFactory() {
          return glassBackgroundDrawableFactory;
      }
-@@ -15268,7 +15295,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -15268,7 +15362,7 @@ public class ChatActivity extends BaseFragment implements
                  File image = AndroidUtilities.generatePicturePath();
                  if (image != null) {
                      if (Build.VERSION.SDK_INT >= 24) {
@@ -19704,7 +20021,7 @@ index 0ba93f84..1d916946 100644
                          takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                          takePictureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } else {
-@@ -15335,7 +15362,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -15335,7 +15429,7 @@ public class ChatActivity extends BaseFragment implements
                  File video = AndroidUtilities.generateVideoPath();
                  if (video != null) {
                      if (Build.VERSION.SDK_INT >= 24) {
@@ -19713,7 +20030,47 @@ index 0ba93f84..1d916946 100644
                          takeVideoIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                          takeVideoIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } else {
-@@ -26146,6 +26173,19 @@ public class ChatActivity extends BaseFragment implements
+@@ -19407,6 +19501,13 @@ public class ChatActivity extends BaseFragment implements
+                     canvas.restore();
+                 }
+             }
++            if (slideFocus.isTaking()) {
++                // the pressed message and the dimming are left out of the picture
++                if (restoreToCount >= 0) {
++                    canvas.restoreToCount(restoreToCount);
++                }
++                return;
++            }
+             if (scrimViewReaction == null || scrimView == null) {
+                 if (scrimBlurBitmapPaint != null) {
+                     scrimBlurMatrix.reset();
+@@ -19466,6 +19567,8 @@ public class ChatActivity extends BaseFragment implements
+                     }
+                     boolean groupedBackgroundWasDraw = false;
+                     boolean scrimClippedAtTop = false;
++                    final int slideFocusSave = canvas.save();
++                    slideFocus.move(canvas, scrimViewProgress);
+                     final int scrimFadeSave = scrimViewReaction == null && chatActivityFadeView != null && chatActivityFadeView.getVisibility() == View.VISIBLE
+                         && ChatHeaderUiHelper.scrimReachesTopFade(chatActivityFadeView, chatListView, scrimView, scrimGroup, listTop)
+                         ? canvas.saveLayer(0, listTop, getMeasuredWidth(), getMeasuredHeight(), null)
+@@ -19771,6 +19874,7 @@ public class ChatActivity extends BaseFragment implements
+                             scrimBlurBitmapPaint != null ? 0f : scrimPaintAlpha * scrimViewAlpha, scrimClippedAtTop);
+                         canvas.restoreToCount(scrimFadeSave);
+                     }
++                    canvas.restoreToCount(slideFocusSave);
+                 }
+ 
+                 if (scrimViewReaction == null && scrimViewAlpha < 1f) {
+@@ -19779,7 +19883,7 @@ public class ChatActivity extends BaseFragment implements
+                         final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
+                         scrimBlurMatrix.postScale(s, s);
+                         scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
+-                        scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
++                        scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress * (slideFocus.isOn() ? 1f - scrimViewAlpha : 1f)));
+                         canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
+                     } else {
+                         scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * (1f - scrimViewAlpha)));
+@@ -26146,6 +26250,19 @@ public class ChatActivity extends BaseFragment implements
                      }
                  }
              }
@@ -19733,7 +20090,28 @@ index 0ba93f84..1d916946 100644
          } else if (id == NotificationCenter.messagesReadContent) {
              long did = (Long) args[0];
              if (did != dialog_id && (ChatObject.isChannel(currentChat) || did != 0)) {
-@@ -36427,6 +36467,11 @@ public class ChatActivity extends BaseFragment implements
+@@ -35365,6 +35482,11 @@ public class ChatActivity extends BaseFragment implements
+             } else {
+                 popupY = inBubbleMode ? 0 : AndroidUtilities.statusBarHeight;
+             }
++            final boolean slideFocused = startSlideFocus(v);
++            if (slideFocused && height < totalHeight && !isInsideContainer && !inBubbleMode) {
++                final boolean hasReactions = reactionsLayout != null && reactionsLayout.getParent() == scrimPopupContainerLayout;
++                popupY = slideFocus.makeRoom(popupY, minY, maxY, scrimPopupContainerLayout.getMeasuredHeight(), hasReactions ? dp(54) : dp(8), dp(8));
++            }
+             final int finalPopupX = popupX;
+             final int finalPopupY = popupY;
+             scrimPopupContainerLayout.setMaxHeight(maxY + height - popupY);
+@@ -35386,7 +35508,7 @@ public class ChatActivity extends BaseFragment implements
+                     }
+                 }, 420);
+             };
+-            if (glassMenu) {
++            if (glassMenu && !slideFocused) {
+                 GlassMenuHelper.captureBlur(scrimBlur3SourceBitmap, scrimBlur3Factory, fragmentView);
+             }
+             if (waitForLangDetection.get()) {
+@@ -36427,6 +36549,11 @@ public class ChatActivity extends BaseFragment implements
                  }
                  break;
              }
@@ -19745,7 +20123,7 @@ index 0ba93f84..1d916946 100644
              case OPTION_REPEAT: {
                  if (checkSlowMode(chatActivityEnterView.getSendButton())) {
                      return;
-@@ -36657,7 +36702,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -36657,7 +36784,7 @@ public class ChatActivity extends BaseFragment implements
                  File f = new File(path);
                  if (Build.VERSION.SDK_INT >= 24) {
                      try {
@@ -19754,7 +20132,7 @@ index 0ba93f84..1d916946 100644
                          intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                      } catch (Exception ignore) {
                          intent.putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f));
-@@ -45433,7 +45478,7 @@ public class ChatActivity extends BaseFragment implements
+@@ -45433,7 +45560,7 @@ public class ChatActivity extends BaseFragment implements
                      Intent intent = new Intent(Intent.ACTION_VIEW);
                      if (Build.VERSION.SDK_INT >= 24) {
                          intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -19763,7 +20141,7 @@ index 0ba93f84..1d916946 100644
                      } else {
                          intent.setDataAndType(Uri.fromFile(f), "video/mp4");
                      }
-@@ -46961,6 +47006,12 @@ public class ChatActivity extends BaseFragment implements
+@@ -46961,6 +47088,12 @@ public class ChatActivity extends BaseFragment implements
  
          @Override
          public int getColor(int key) {
@@ -19776,7 +20154,7 @@ index 0ba93f84..1d916946 100644
              if (animatingColors != null) {
                  int index = animatingColors.indexOfKey(key);
                  if (index >= 0) {
-@@ -50161,6 +50212,13 @@ public class ChatActivity extends BaseFragment implements
+@@ -50161,6 +50294,13 @@ public class ChatActivity extends BaseFragment implements
                  options.add(OPTION_CLEAR_FROM_CACHE);
                  icons.add(R.drawable.msg_clear);
              }
@@ -19790,7 +20168,7 @@ index 0ba93f84..1d916946 100644
              if (AiController.canUseAI() && ExteraConfig.getShowGenerateButton() && (!TextUtils.isEmpty(ChatUtils.getInstance().getMessageText(selectedObject, selectedObjectGroup)) || AiController.canSendImage(selectedObject)) && selectedObject.messageOwner != null && selectedObject.messageOwner.action == null && selectedObject.isSent()) {
                  items.add(LocaleController.getString(R.string.Generate));
                  options.add(OPTION_GENERATE);
-@@ -50234,6 +50292,10 @@ public class ChatActivity extends BaseFragment implements
+@@ -50234,6 +50374,10 @@ public class ChatActivity extends BaseFragment implements
          if (chatActivityEnterView != null && chatActivityEnterView.botCommandsMenuContainer != null) {
              chatActivityEnterView.botCommandsMenuContainer.setTranslationY(-margin);
          }
@@ -20069,6 +20447,53 @@ index 67292155..8a6407f6 100644
      private AnimationCallback animationCallback;
      private TrimCallback trimCallback;
      private RecordingUiFrameCallback recordingUiFrameCallback;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ScrimOptions.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ScrimOptions.java
+index 32e0d50b..c20c514a 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ScrimOptions.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ScrimOptions.java
+@@ -356,24 +356,26 @@ public class ScrimOptions extends Dialog {
+     }
+ 
+     public static void makeGlobalBlurBitmaps(Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
+-        AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
+-            final ColorMatrix colorMatrixBg = new ColorMatrix();
+-            AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? .04f : +.25f);
+-            AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? -.04f : -.07f);
+-            final Bitmap bitmapBg = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixBg);
+-            bitmapBg.setHasAlpha(false);
++        AndroidUtilities.makeGlobalBlurBitmap(bitmap -> toneBlurBitmap(bitmap, bitmaps), 15);
++    }
+ 
+-            final ColorMatrix colorMatrixOptions = new ColorMatrix();
+-            colorMatrixOptions.setSaturation(Theme.isCurrentThemeDark() ? 2 : 3);
+-            if (!Theme.isCurrentThemeDark()) {
+-                AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixOptions, Theme.isCurrentThemeDark() ? -.2f : -.07f);
+-            }
+-            final Bitmap bitmapOptions = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixOptions);
+-            bitmapOptions.setHasAlpha(false);
++    public static void toneBlurBitmap(Bitmap bitmap, Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
++        final ColorMatrix colorMatrixBg = new ColorMatrix();
++        AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? .04f : +.25f);
++        AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? -.04f : -.07f);
++        final Bitmap bitmapBg = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixBg);
++        bitmapBg.setHasAlpha(false);
+ 
+-            bitmap.recycle();
+-            bitmaps.run(bitmapBg, bitmapOptions);
+-        }, 15);
++        final ColorMatrix colorMatrixOptions = new ColorMatrix();
++        colorMatrixOptions.setSaturation(Theme.isCurrentThemeDark() ? 2 : 3);
++        if (!Theme.isCurrentThemeDark()) {
++            AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixOptions, Theme.isCurrentThemeDark() ? -.2f : -.07f);
++        }
++        final Bitmap bitmapOptions = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixOptions);
++        bitmapOptions.setHasAlpha(false);
++
++        bitmap.recycle();
++        bitmaps.run(bitmapBg, bitmapOptions);
+     }
+ 
+     public static void makeGlobalBlurBitmaps(View cutToContainer, Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java
 index 489a06af..0cc6cb03 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SizeNotifierFrameLayout.java
@@ -24157,7 +24582,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..670190d0 100644
+index 9107df3f..61d4b868 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -24178,7 +24603,7 @@ index 9107df3f..670190d0 100644
      <string name="BottomNavigationBarMode">Нижняя панель навигации</string>
      <string name="BottomNavigationModeShow">Показывать</string>
      <string name="BottomNavigationModeHide">Скрывать</string>
-@@ -1414,4 +1416,227 @@
+@@ -1414,4 +1416,229 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -24384,6 +24809,8 @@ index 9107df3f..670190d0 100644
 +    <string name="SlideCleanRemoved">Убрано чатов: %1$d</string>
 +    <string name="SlideCleanArchived">Чатов в архиве: %1$d</string>
 +    <string name="SlideCleanFailed">Не получилось: %1$d</string>
++    <string name="SlideFocus">Фокус на сообщении</string>
++    <string name="SlideFocusInfo">Пока открыто меню сообщения, всё вокруг размыто, а само сообщение чуть ближе.</string>
 +    <string name="SlideMaterial">Материал сообщений</string>
 +    <string name="SlideMaterialUsual">Обычный</string>
 +    <string name="SlideMaterialLiquid">Жидкое стекло</string>
@@ -24420,7 +24847,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..1d927e83 100644
+index 3c57d0cd..659c1471 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -24443,7 +24870,7 @@ index 3c57d0cd..1d927e83 100644
      <string name="BottomNavigationBarMode">Bottom Navigation Bar</string>
      <string name="BottomNavigationModeShow">Show</string>
      <string name="BottomNavigationModeHide">Hide</string>
-@@ -1460,4 +1462,227 @@
+@@ -1460,4 +1462,229 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -24649,6 +25076,8 @@ index 3c57d0cd..1d927e83 100644
 +    <string name="SlideCleanRemoved">Chats removed: %1$d</string>
 +    <string name="SlideCleanArchived">Chats archived: %1$d</string>
 +    <string name="SlideCleanFailed">Failed: %1$d</string>
++    <string name="SlideFocus">Focus on the Message</string>
++    <string name="SlideFocusInfo">While the message menu is open, everything around the message is blurred and the message comes a little closer.</string>
 +    <string name="SlideMaterial">Message material</string>
 +    <string name="SlideMaterialUsual">Usual</string>
 +    <string name="SlideMaterialLiquid">Liquid glass</string>
