@@ -162,11 +162,13 @@ export function resolveHit(attacker: Fighter, defender: Fighter): HitResult {
   const baseDamage = move.damage * power;
 
   if (defender.stance === 'block' && guardCovers(defender.guard, move.zone)) {
-    defender.stamina -= move.stamina * BLOCK_STAMINA_MULT;
+    // Суперудары не тратят выносливость при ударе, поэтому блок от них тоже должен её отнимать.
+    const drain = move.stamina > 0 ? move.stamina : move.damage * 0.6;
+    defender.stamina -= drain * BLOCK_STAMINA_MULT;
     if (defender.stamina > 0) {
       defender.hp = Math.max(0, defender.hp - baseDamage * CHIP_DAMAGE_MULT);
       defender.rage = Math.min(100, defender.rage + baseDamage * RAGE_GAIN_BLOCK);
-      return finish(defender, 'blocked');
+      return 'blocked';
     }
     // Выносливость кончилась: блок пробит, удар проходит полностью.
     defender.stamina = 0;
@@ -180,11 +182,7 @@ export function resolveHit(attacker: Fighter, defender: Fighter): HitResult {
   defender.guard = 'none';
   defender.move = null;
   defender.stunLeft = move.hitstun;
-  return finish(defender, 'hit');
-}
-
-function finish(defender: Fighter, result: 'blocked' | 'hit'): HitResult {
-  return isAlive(defender) ? result : 'ko';
+  return isAlive(defender) ? 'hit' : 'ko';
 }
 
 function pushBack(target: Fighter, attacker: Fighter, amount: number): void {

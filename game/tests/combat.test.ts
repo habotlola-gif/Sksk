@@ -97,6 +97,19 @@ describe('ярость и суперудар', () => {
   });
 });
 
+describe('блок суперудара', () => {
+  it('заблокированный суперудар отнимает выносливость, иначе его можно держать бесконечно', () => {
+    const [a, b] = pair();
+    a.rage = 100;
+    b.stamina = 100;
+    setGuard(b, 'high');
+    startAttack(a, a.def.special);
+    advanceToActive(a, b);
+    expect(resolveHit(a, b)).toBe('blocked');
+    expect(b.stamina).toBeLessThan(100);
+  });
+});
+
 describe('блок', () => {
   it('высокий блок гасит удар в голову до chip-урона', () => {
     const [a, b] = pair();
