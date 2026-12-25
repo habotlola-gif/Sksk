@@ -11,12 +11,14 @@ export interface BotProfile {
   attackChance: number;
   /** шанс поставить блок на атаку соперника */
   blockChance: number;
+  /** шанс наказать соперника, пока тот восстанавливается после удара */
+  punishChance: number;
 }
 
 export const PROFILES: Record<Difficulty, BotProfile> = {
-  easy: { thinkMs: 700, attackChance: 0.3, blockChance: 0.1 },
-  medium: { thinkMs: 450, attackChance: 0.45, blockChance: 0.35 },
-  hard: { thinkMs: 260, attackChance: 0.6, blockChance: 0.6 },
+  easy: { thinkMs: 700, attackChance: 0.3, blockChance: 0.1, punishChance: 0.2 },
+  medium: { thinkMs: 450, attackChance: 0.45, blockChance: 0.35, punishChance: 0.5 },
+  hard: { thinkMs: 260, attackChance: 0.6, blockChance: 0.6, punishChance: 0.85 },
 };
 
 export interface Intent {
@@ -30,6 +32,11 @@ export interface BotBrain {
   profile: BotProfile;
   timer: number;
   intent: Intent;
+}
+
+/** Соперник уже закончил удар и восстанавливается (окно попадания прошло). */
+function isRecovering(f: Fighter): boolean {
+  return f.stance === 'attack' && !!f.move && f.moveElapsed > f.move.startup + f.move.active;
 }
 
 /** Радиус, на котором бот считает соперника «в зоне» для блока. */
@@ -92,6 +99,19 @@ function decide(brain: BotBrain, bot: Fighter, opp: Fighter, rng: () => number):
   const usable = bot.def.moves
     .map((id) => MOVES[id])
     .filter((m) => m && m.range >= d && bot.stamina >= m.stamina);
+
+  // Соперник промахнулся и восстанавливается: бьём, пока он открыт.
+  if (isRecovering(opp) && usable.length > 0 && rng() < brain.profile.punishChance) {
+    intent.attack = usable[usable.length - 1].id;
+    return;
+  }
+
+  // Мало сил: отходим и держим блок, а не лезем в размен.
+  if (bot.stamina < bot.def.maxStamina * 0.2) {
+    intent.walkDir = (-towardOpp) as -1 | 1;
+    if (rng() < 0.5) intent.guard = 'high';
+    return;
+  }
 
   if (usable.length === 0) {
     // Далеко или нет сил: сближаемся, но не лезем вплотную без повода.

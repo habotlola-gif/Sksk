@@ -64,6 +64,29 @@ describe('бот', () => {
     expect(intent.attack).toBe('uppercut');
   });
 
+  it('наказывает соперника, который восстанавливается после удара', () => {
+    const bot = createFighter(FIGHTERS.kosa, 130, -1);
+    const opp = createFighter(FIGHTERS.molot, 100, 1);
+    startAttack(opp, 'jab');
+    tickFighter(opp, opp.move!.startup + opp.move!.active + 10);
+    const brain = createBrain('hard');
+    // Первый бросок — блок (не блокируем), второй — наказание (бьём).
+    const seq = [0.9, 0.1];
+    let i = 0;
+    const intent = thinkBot(brain, bot, opp, 16, () => seq[i++ % seq.length]);
+    expect(intent.attack).not.toBeNull();
+  });
+
+  it('при низкой выносливости отходит', () => {
+    const bot = createFighter(FIGHTERS.kosa, 130, -1);
+    const opp = createFighter(FIGHTERS.molot, 100, 1);
+    bot.stamina = 5;
+    const brain = createBrain('medium');
+    const intent = thinkBot(brain, bot, opp, 16, () => 0.9);
+    // Бот справа от соперника: отход — вправо (+1).
+    expect(intent.walkDir).toBe(1);
+  });
+
   it('уровни сложности отличаются по паузе между решениями', () => {
     expect(PROFILES.easy.thinkMs).toBeGreaterThan(PROFILES.medium.thinkMs);
     expect(PROFILES.medium.thinkMs).toBeGreaterThan(PROFILES.hard.thinkMs);
