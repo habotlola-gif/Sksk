@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createFighter,
+  resolveExchange,
   resolveHit,
   setGuard,
   startAttack,
@@ -68,6 +69,37 @@ describe('удары', () => {
     const before = a.stamina;
     startAttack(a, 'cross');
     expect(a.stamina).toBe(before - MOVES.cross.stamina);
+  });
+});
+
+describe('одновременные удары', () => {
+  it('оба бойца попадают друг в друга в один кадр', () => {
+    const [a, b] = pair();
+    b.x = a.x + 30;
+    b.facing = -1;
+    startAttack(a, 'jab');
+    startAttack(b, 'jab');
+    advanceToActive(a, b);
+    tickFighter(b, 0);
+    const [ra, rb] = resolveExchange(a, b);
+    expect(ra).toBe('hit');
+    expect(rb).toBe('hit');
+    expect(a.hp).toBeLessThan(FIGHTERS.molot.maxHp);
+    expect(b.hp).toBeLessThan(FIGHTERS.kosa.maxHp);
+  });
+});
+
+describe('отталкивание', () => {
+  it('при одинаковом x толкает в сторону атакующего', () => {
+    const [a, b] = pair();
+    b.x = a.x;
+    startAttack(a, 'cross');
+    tickFighter(a, MOVES.cross.startup + 1);
+    tickFighter(b, MOVES.cross.startup + 1);
+    a.facing = -1;
+    const before = b.x;
+    expect(resolveHit(a, b)).toBe('hit');
+    expect(b.x).toBeLessThan(before);
   });
 });
 

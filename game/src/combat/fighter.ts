@@ -144,17 +144,37 @@ export function guardCovers(guard: Guard, zone: MoveDef['zone']): boolean {
   return false;
 }
 
-/** Проверяет, попадает ли текущий удар атакующего по защитнику в этот кадр. */
-export function resolveHit(attacker: Fighter, defender: Fighter): HitResult {
-  if (attacker.stance !== 'attack' || !attacker.move || attacker.hitLanded) return 'miss';
-  if (!isAlive(defender) || defender.stance === 'down') return 'miss';
+/** Открыто ли сейчас окно попадания у атакующего (без изменения состояния). */
+export function windowOpen(attacker: Fighter, defender: Fighter): boolean {
+  if (attacker.stance !== 'attack' || !attacker.move || attacker.hitLanded) return false;
+  if (!isAlive(defender) || defender.stance === 'down') return false;
 
   const move = attacker.move;
-  const start = move.startup;
-  const end = move.startup + move.active;
-  if (attacker.moveElapsed < start || attacker.moveElapsed > end) return 'miss';
-  if (distance(attacker, defender) > move.range) return 'miss';
+  if (attacker.moveElapsed < move.startup || attacker.moveElapsed > move.startup + move.active) return false;
+  return distance(attacker, defender) <= move.range;
+}
 
+/**
+ * Проверяет попадание одного удара. Если оба бойца бьют в один кадр,
+ * используйте resolveExchange: иначе первый удар отменит второй.
+ */
+export function resolveHit(attacker: Fighter, defender: Fighter): HitResult {
+  if (!windowOpen(attacker, defender) || !attacker.move) return 'miss';
+  return landHit(attacker, defender, attacker.move);
+}
+
+/** Обмен ударами за кадр: оба удара считаются по состоянию до применения. */
+export function resolveExchange(a: Fighter, b: Fighter): [HitResult, HitResult] {
+  const aMove = a.move;
+  const bMove = b.move;
+  const aHits = windowOpen(a, b) && aMove !== null;
+  const bHits = windowOpen(b, a) && bMove !== null;
+  const aResult = aHits && aMove ? landHit(a, b, aMove) : 'miss';
+  const bResult = bHits && bMove ? landHit(b, a, bMove) : 'miss';
+  return [aResult, bResult];
+}
+
+function landHit(attacker: Fighter, defender: Fighter, move: MoveDef): HitResult {
   attacker.hitLanded = true;
 
   const exhausted = attacker.stamina < attacker.def.maxStamina * EXHAUSTED_RATIO;
@@ -186,6 +206,7 @@ export function resolveHit(attacker: Fighter, defender: Fighter): HitResult {
 }
 
 function pushBack(target: Fighter, attacker: Fighter, amount: number): void {
-  const dir = target.x >= attacker.x ? 1 : -1;
+  // Если бойцы стоят в одной точке, отталкиваем по направлению атакующего.
+  const dir = target.x !== attacker.x ? (target.x > attacker.x ? 1 : -1) : attacker.facing;
   target.x = clampX(target.x + dir * amount);
 }

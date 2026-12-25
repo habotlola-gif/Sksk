@@ -5,7 +5,7 @@ import {
   createFighter,
   faceTowards,
   isAlive,
-  resolveHit,
+  resolveExchange,
   setGuard,
   setWalk,
   startAttack,
@@ -164,6 +164,7 @@ export class FightScene extends Phaser.Scene {
 
   private resetFighters(): void {
     this.fighters = createFighters();
+    this.flashLeft = [0, 0];
     this.brain = createBrain(this.difficulty);
   }
 
@@ -187,8 +188,9 @@ export class FightScene extends Phaser.Scene {
     faceTowards(b, p);
 
     if (fighting) {
-      this.applyHit(0, resolveHit(p, b), b);
-      this.applyHit(1, resolveHit(b, p), p);
+      const [pResult, bResult] = resolveExchange(p, b);
+      this.applyHit(0, pResult, b);
+      this.applyHit(1, bResult, p);
     }
 
     for (const f of this.fighters) {
