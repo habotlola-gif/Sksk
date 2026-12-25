@@ -31293,7 +31293,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..7991da1b 100644
+index 3c57d0cd..a1b89ac6 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -31630,10 +31630,10 @@ index 3c57d0cd..7991da1b 100644
 +    <string name="SlideFestiveColorsWarm">Warm</string>
 +    <string name="SlideFestiveColorsTheme">The colour of the theme</string>
 +    <string name="SlideFestiveShow">Show the fireworks</string>
-+    <string name="SlideFestiveShowInfo">There is also a New Year theme: New Year's night, in Themes.</string>
++    <string name="SlideFestiveShowInfo">There is also a New Year theme: New Year\'s night, in Themes.</string>
 +    <string name="SlideFestiveHappy">Happy New Year!</string>
 +    <string name="SlideFestiveHappyYear">Let %1$d be a kind one</string>
-+    <string name="SlideThemeWinter">New Year's night</string>
++    <string name="SlideThemeWinter">New Year\'s night</string>
 +    <string name="SlideTuneSnow">Snow</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/strings.xml b/TMessagesProj/src/main/res/values/strings.xml
