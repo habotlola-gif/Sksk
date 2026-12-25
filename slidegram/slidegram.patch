@@ -111,10 +111,19 @@ index 0717af17..7d72bb31 100644
      resourcePackage.set("org.telegram.messenger")
  
 diff --git a/TMessagesProj/src/main/AndroidManifest.xml b/TMessagesProj/src/main/AndroidManifest.xml
-index 7dd2acaa..1d6c4eb8 100644
+index 7dd2acaa..812ccf03 100644
 --- a/TMessagesProj/src/main/AndroidManifest.xml
 +++ b/TMessagesProj/src/main/AndroidManifest.xml
-@@ -241,6 +241,32 @@
+@@ -25,6 +25,8 @@
+     <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
++    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
++    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+@@ -241,6 +243,32 @@
                  android:name="com.google.mlkit.vision.DEPENDENCIES"
                  android:value="subject_segment" />
          </activity>
@@ -147,6 +156,26 @@ index 7dd2acaa..1d6c4eb8 100644
          <activity-alias
              android:name="org.telegram.ui.CallsActivity"
              android:targetActivity="org.telegram.ui.LaunchActivity"
+@@ -436,9 +464,16 @@
+         <service
+             android:name=".NotificationsService"
+             android:enabled="true"
+-            android:exported="true"
+-            android:foregroundServiceType="dataSync"
+-        />
++            android:exported="false"
++            android:foregroundServiceType="specialUse">
++            <property
++                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
++                android:value="Keeps the connection that new messages arrive through" />
++        </service>
++        <service
++            android:name="com.slidegram.notify.SlideNotifyJob"
++            android:exported="false"
++            android:permission="android.permission.BIND_JOB_SERVICE" />
+         <service
+             android:name=".NotificationRepeat"
+             android:exported="false"
 diff --git a/TMessagesProj/src/main/assets/slide_aurora.attheme b/TMessagesProj/src/main/assets/slide_aurora.attheme
 new file mode 100644
 index 00000000..0b87ab52
@@ -6220,6 +6249,527 @@ index 00000000..4d9f6ab6
 +windowBackgroundWhiteLinkSelection=859094751
 +windowBackgroundWhiteLinkText=-14568747
 +windowBackgroundWhiteValueText=-530789402
+diff --git a/TMessagesProj/src/main/assets/slide_winter.attheme b/TMessagesProj/src/main/assets/slide_winter.attheme
+new file mode 100644
+index 00000000..1216856e
+--- /dev/null
++++ b/TMessagesProj/src/main/assets/slide_winter.attheme
+@@ -0,0 +1,515 @@
++actionBarActionModeDefault=-15523521
++actionBarActionModeDefaultIcon=-1
++actionBarActionModeDefaultSelector=435221238
++actionBarActionModeDefaultTop=-15061674
++actionBarActionModeReaction=318767103
++actionBarActionModeReactionDot=-14533775
++actionBarActionModeReactionText=-1
++actionBarDefault=-15523521
++actionBarDefaultArchived=-15523521
++actionBarDefaultArchivedIcon=-1
++actionBarDefaultArchivedSearch=-1
++actionBarDefaultArchivedSelector=-13681059
++actionBarDefaultArchivedTitle=-1
++actionBarDefaultIcon=-1
++actionBarDefaultSearch=-1
++actionBarDefaultSearchPlaceholder=2028925173
++actionBarDefaultSelector=518120941
++actionBarDefaultSubmenuBackground=-15259571
++actionBarDefaultSubmenuItem=-1
++actionBarDefaultSubmenuItemIcon=-1
++actionBarDefaultSubmenuSeparator=-15127469
++actionBarDefaultSubtitle=2112679667
++actionBarDefaultTitle=-1
++actionBarTabActiveText=-1005243
++actionBarTabLine=-1206757
++actionBarTabSelector=925716117
++actionBarTabUnactiveText=-7891275
++actionBarWhiteSelector=285212671
++botKeyboard_button_primary=-2981359
++bot_loadingIcon=520093695
++calls_callReceivedGreenIcon=-12001930
++chat_BlurAlpha=-1308622848
++chat_BlurAlphaSlow=-872415232
++chat_addContact=-937900
++chat_adminSelectedText=-1335760
++chat_attachActiveTab=-1005243
++chat_attachAudioBackground=-626837
++chat_attachContactBackground=-2183099
++chat_attachGalleryBackground=-11692299
++chat_attachPollBackground=-2183099
++chat_attachUnactiveTab=-8614737
++chat_botKeyboardButtonBackground=-14797982
++chat_botKeyboardButtonBackgroundPressed=-14071670
++chat_botKeyboardButtonText=-1
++chat_botSwitchToInlineText=-937900
++chat_compact_actionBackground=452984831
++chat_compact_actionIcon=-1
++chat_compact_actionText=-1
++chat_compact_backgroundGradient=0
++chat_compact_botButtonText=-1
++chat_compact_buttonGlassOutline=0
++chat_compact_fadeEdge=-15391417
++chat_compact_fadeMiddle=-1558895289
++chat_compact_glassHairline=0
++chat_compact_glassOutline=0
++chat_compact_glassShadow=0
++chat_compact_inAudioDuration=-1
++chat_compact_inTimeText=1820299185
++chat_compact_inTranscribeButton=-1
++chat_compact_inWaveform=-1
++chat_compact_inWaveformBackground=1308622847
++chat_compact_inputGlassOutline=0
++chat_compact_outAccent=-1
++chat_compact_outAccentBorder=872415231
++chat_compact_outAccentFill=-1
++chat_compact_outAccentIcon=-15721418
++chat_compact_outAccentLight=536870911
++chat_compact_outBackground=452984831
++chat_compact_outCheck=-1
++chat_compact_outReplyBackground=234881023
++chat_compact_outReplyLine=-1
++chat_compact_outReplyText=-1
++chat_compact_outSecondaryText=-2130706433
++chat_compact_outTimeText=-2130706433
++chat_compact_progress=-1
++chat_compact_pullingDownText=-1
++chat_compact_reactionBackground=452984831
++chat_compact_reactionBackgroundSelected=-1
++chat_compact_reactionText=-1
++chat_compact_reactionTextSelected=-15721418
++chat_compact_replyText=-2130706433
++chat_compact_sideButtonIcon=-1
++chat_compact_topicEmptyText=-1
++chat_compact_topicSeparatorText=-1
++chat_emojiPanelBackground=-15523521
++chat_emojiPanelBackspace=-10390370
++chat_emojiPanelEmptyText=-8811859
++chat_emojiPanelIcon=-10390370
++chat_emojiPanelIconSelected=-1139673
++chat_emojiPanelNewTrending=-1995758
++chat_emojiPanelShadowLine=838860800
++chat_emojiPanelStickerPackSelector=182707950
++chat_emojiPanelStickerSetName=-8353120
++chat_emojiPanelStickerSetNameIcon=-5261629
++chat_emojiPanelTrendingDescription=-8811859
++chat_emojiPanelTrendingTitle=-1
++chat_fieldOverlayText=-1139673
++chat_gifSaveHintBackground=-501798578
++chat_goDownButton=-15127726
++chat_goDownButtonCounter=-1
++chat_goDownButtonCounterBackground=-1601774
++chat_inAudioCacheSeekbar=-11575423
++chat_inAudioDurationSelectedText=-1335760
++chat_inAudioDurationText=-9009237
++chat_inAudioPerfomerSelectedText=-1335760
++chat_inAudioPerfomerText=-9009493
++chat_inAudioProgress=-1
++chat_inAudioSeekbar=-11575423
++chat_inAudioSeekbarFill=-2981359
++chat_inAudioSeekbarSelected=-8483152
++chat_inAudioSelectedProgress=-1
++chat_inAudioTitleText=-937900
++chat_inBubble=-15193519
++chat_inBubbleLocationPlaceholder=508649859
++chat_inBubbleSelected=-14797723
++chat_inBubbleShadow=838860800
++chat_inCodeBackground=-1
++chat_inContactBackground=-2652911
++chat_inContactIcon=-1
++chat_inContactNameText=-937900
++chat_inContactPhoneSelectedText=-1335760
++chat_inContactPhoneText=-9009493
++chat_inFileBackground=-14599827
++chat_inFileBackgroundSelected=-12102284
++chat_inFileInfoSelectedText=-1335760
++chat_inFileInfoText=-9009237
++chat_inFileNameText=-1
++chat_inFileProgress=-1
++chat_inFileProgressSelected=-1
++chat_inForwardedNameText=-937900
++chat_inInstant=-937900
++chat_inInstantSelected=-736646
++chat_inLoader=-2652911
++chat_inLoaderPhoto=-14929571
++chat_inLoaderSelected=-2652911
++chat_inLocationBackground=-14401929
++chat_inLocationIcon=-1
++chat_inMediaIcon=-1
++chat_inMediaIconSelected=-1
++chat_inMenu=2040770246
++chat_inMenuSelected=-1511285200
++chat_inPreviewInstantText=-937900
++chat_inPreviewLine=-937900
++chat_inQuote=-937900
++chat_inReactionButtonText=-1
++chat_inReactionButtonTextSelected=-1
++chat_inReplyLine=-937900
++chat_inReplyMediaMessageSelectedText=-1335760
++chat_inReplyMediaMessageText=-9009493
++chat_inReplyMessageText=-1
++chat_inReplyNameText=-937900
++chat_inSentClock=-10785388
++chat_inSentClockSelected=-1335760
++chat_inSiteNameText=-937900
++chat_inTimeSelectedText=-1335760
++chat_inTimeText=-645951567
++chat_inVenueInfoSelectedText=-1335760
++chat_inVenueInfoText=-9009237
++chat_inViaBotNameText=-937900
++chat_inViews=-9009237
++chat_inViewsSelected=-1335760
++chat_inVoiceSeekbar=-10785388
++chat_inVoiceSeekbarFill=-1139673
++chat_inVoiceSeekbarSelected=-8483152
++chat_inlineResultIcon=-937900
++chat_linkSelectBackground=1525059346
++chat_lockIcon=-1
++chat_mediaLoaderPhotoIconSelected=-2696736
++chat_mediaMenu=-1
++chat_mediaSentClock=-1291845633
++chat_messageLinkIn=-937900
++chat_messageLinkOut=-737420
++chat_messagePanelBackground=-15259571
++chat_messagePanelCancelInlineBot=1693249267
++chat_messagePanelCursor=-2390255
++chat_messagePanelHint=1860889842
++chat_messagePanelIcons=1861021427
++chat_messagePanelSend=-2981359
++chat_messagePanelShadow=1124073472
++chat_messagePanelText=-1
++chat_messagePanelVoiceBackground=-2981359
++chat_messagePanelVoiceDelete=-1
++chat_messageTextIn=-328966
++chat_messageTextOut=-328966
++chat_msgIvButtonDangerIn=-1315342
++chat_msgIvButtonDangerInPressed=-1315342
++chat_msgIvButtonDangerInText=-37523
++chat_msgIvButtonDefaultIn=-14797724
++chat_msgIvButtonDefaultInPressed=-1249808
++chat_msgIvButtonDefaultInlineIn=431715343
++chat_msgIvButtonDefaultInlineInPressed=683373583
++chat_msgIvButtonDefaultInlineInText=-4492273
++chat_msgIvButtonPrimaryIn=-2981359
++chat_msgIvButtonPrimaryInPressed=-3112687
++chat_msgIvButtonPrimaryInText=-1
++chat_msgIvButtonPrimaryOut=-2981359
++chat_msgIvButtonPrimaryOutPressed=-3112687
++chat_msgIvButtonPrimaryOutText=-1
++chat_msgIvButtonSuccessInText=-8847493
++chat_muteIcon=1023007665
++chat_outAudioCacheSeekbar=-2397315
++chat_outAudioDurationSelectedText=-1517607
++chat_outAudioDurationText=-2969932
++chat_outAudioPerfomerSelectedText=-1517607
++chat_outAudioPerfomerText=-2969932
++chat_outAudioProgress=-1
++chat_outAudioSeekbar=-421827715
++chat_outAudioSeekbarFill=-2705732
++chat_outAudioSeekbarSelected=-4157545
++chat_outAudioSelectedProgress=-1
++chat_outAudioTitleText=-1
++chat_outBubble=-6544585
++chat_outBubbleGradient=-3586753
++chat_outBubbleGradientSelectedOverlay=352321535
++chat_outBubbleSelected=-5167042
++chat_outBubbleShadow=838860800
++chat_outCodeBackground=862656550
++chat_outContactBackground=-4025959
++chat_outContactIcon=-1
++chat_outContactNameText=-1
++chat_outContactPhoneSelectedText=-1517607
++chat_outContactPhoneText=-2969932
++chat_outFileBackground=-3982511
++chat_outFileBackgroundSelected=-2532496
++chat_outFileInfoSelectedText=-1517607
++chat_outFileInfoText=-2969932
++chat_outFileNameText=-1
++chat_outFileProgress=-1
++chat_outFileProgressSelected=-1
++chat_outForwardedNameText=-2573890
++chat_outInstant=-2573890
++chat_outInstantSelected=-1517607
++chat_outLoader=-4025959
++chat_outLoaderSelected=-4025959
++chat_outLocationIcon=-1
++chat_outMediaIcon=-1
++chat_outMediaIconSelected=-1
++chat_outMenu=-4355694
++chat_outMenuSelected=-538388519
++chat_outPreviewInstantText=-2244154
++chat_outPreviewLine=-2244154
++chat_outReactionButtonBackground=-1
++chat_outReactionButtonText=-1
++chat_outReplyLine=-2244154
++chat_outReplyMediaMessageSelectedText=-1
++chat_outReplyMediaMessageText=-2969932
++chat_outReplyMessageText=-1
++chat_outReplyNameText=-2244154
++chat_outSentCheck=-2573890
++chat_outSentCheckSelected=-1517607
++chat_outSentClock=-3695710
++chat_outSentClockSelected=-1517607
++chat_outSiteNameText=-1
++chat_outTimeSelectedText=-1517607
++chat_outTimeText=-2969932
++chat_outVenueInfoSelectedText=-1517607
++chat_outVenueInfoText=-2969932
++chat_outViaBotNameText=-2573890
++chat_outViews=-2969932
++chat_outViewsSelected=-1517607
++chat_outVoiceSeekbar=-421827715
++chat_outVoiceSeekbarFill=-2705732
++chat_outVoiceSeekbarSelected=-3894116
++chat_recordTime=-1
++chat_recordVoiceCancel=-1072587
++chat_recordedVoiceBackground=-1339117
++chat_recordedVoiceDarkerBackground=-4426737
++chat_recordedVoiceDot=-1221292
++chat_recordedVoiceProgress=-535649
++chat_replyPanelClose=1861153013
++chat_replyPanelIcons=-2981359
++chat_replyPanelLine=1577982256
++chat_replyPanelName=-937900
++chat_searchPanelIcons=-937900
++chat_searchPanelText=-1
++chat_secretChatStatusText=-9009237
++chat_secretTimeText=-3024925
++chat_selectedBackground=718898961
++chat_sentError=-633010
++chat_serviceBackground=-1945035465
++chat_serviceBackgroundSelected=-1341055689
++chat_serviceIcon=-1
++chat_serviceLink=-1
++chat_serviceText=-1
++chat_status=-1006019
++chat_stickersHintPanel=-14533776
++chat_textSelectBackground=1525059346
++chat_topPanelBackground=-15259571
++chat_topPanelClose=1861153013
++chat_topPanelLine=-2652911
++chat_topPanelMessage=1861153013
++chat_topPanelTitle=-1206240
++chat_unreadMessagesStartArrowIcon=-11048562
++chat_unreadMessagesStartBackground=-14929571
++chat_unreadMessagesStartText=-620756993
++chat_wallpaper=-15523521
++chats_actionBackground=-2127342
++chats_actionMessage=-1207273
++chats_actionPressedBackground=-2718703
++chats_archiveBackground=-3309808
++chats_archivePinBackground=-14534033
++chats_attachMessage=-8614738
++chats_date=-9208170
++chats_draft=-637778102
++chats_menuBackground=-15523521
++chats_menuItemCheck=-4163048
++chats_menuItemIcon=-8680530
++chats_menuItemText=-184549377
++chats_menuPhone=-1815621923
++chats_menuPhoneCats=-8483152
++chats_menuTopBackgroundCats=-15061417
++chats_menuTopShadow=-1542448332
++chats_message=-8811859
++chats_message_threeLines=-8811859
++chats_muteIcon=-11707010
++chats_name=-1315085
++chats_nameMessage=-1315085
++chats_nameMessageArchived=-8811859
++chats_nameMessage_threeLines=-1315085
++chats_pinnedIcon=-10916975
++chats_pinnedOverlay=150994943
++chats_secretIcon=-9316522
++chats_secretName=-9316522
++chats_sentCheck=-1139673
++chats_sentClock=-11707267
++chats_tabUnreadActiveBackground=-1338861
++chats_tabUnreadUnactiveBackground=-3880493
++chats_tabletSelectedOverlay=268435455
++chats_unreadCounter=-1139673
++chats_unreadCounterMuted=-13873773
++chats_verifiedBackground=-1139673
++checkboxSquareBackground=-1140188
++checkboxSquareDisabled=1682198894
++checkboxSquareUnchecked=-11311992
++code_comment=2147483647
++code_constant=-27776
++code_function=-27776
++code_keyword=-27776
++code_number=-10887465
++code_operator=2147483647
++code_string=-7806088
++contextProgressInner1=1685949871
++contextProgressInner2=-2696218
++contextProgressInner3=-5393471
++contextProgressOuter1=-1138898
++dialogBackground=-15259571
++dialogBackgroundGray=-15787471
++dialogButton=-1139673
++dialogButtonSelector=-14401930
++dialogCardShadow=1073741824
++dialogCheckboxSquareBackground=-2981359
++dialogCheckboxSquareDisabled=-12299922
++dialogCheckboxSquareUnchecked=-11311992
++dialogGrayLine=-15986664
++dialogIcon=-7628360
++dialogInputField=-8811859
++dialogInputFieldActivated=-2981359
++dialogLineProgress=-2652911
++dialogLineProgressBackground=-14401672
++dialogLinkSelection=870747922
++dialogRadioBackground=-11311992
++dialogRadioBackgroundChecked=-2981359
++dialogRoundCheckBox=-2652911
++dialogScrollGlow=-657671
++dialogSearchBackground=-14731673
++dialogSearchHint=-8550499
++dialogSearchIcon=-9076585
++dialogSearchText=-1
++dialogShadowLine=335544320
++dialogTextBlack=-657672
++dialogTextBlue=-1139673
++dialogTextBlue2=-1139673
++dialogTextBlue4=-1139673
++dialogTextGray=-8811859
++dialogTextGray2=-8811859
++dialogTextGray3=-8811859
++dialogTextGray4=-8811859
++dialogTextHint=-8811859
++dialogTextLink=-1139673
++dialogTopBackground=-7251444
++dialog_inlineProgressBackground=-15721418
++dialog_liveLocationProgress=-2127342
++divider=-1795162112
++emptyListPlaceholder=-8811859
++fastScrollActive=-2981359
++fastScrollInactive=-14137722
++featuredStickers_addButton=-2981359
++featuredStickers_addButtonPressed=-4623601
++featuredStickers_addedIcon=-1139673
++featuredStickers_unread=-1995758
++files_folderIcon=-1
++files_folderIconBackground=-1272811
++glass_defaultIcon=-1593835521
++glass_defaultText=-1593835521
++glass_targetMainTabs=-15127469
++glass_targetMainTopPanel=-14995879
++graySection=-15787471
++groupcreate_cursor=-1139673
++groupcreate_hintText=-8811859
++groupcreate_sectionText=-1711276033
++groupcreate_spanBackground=-14599828
++groupcreate_spanText=-723465
++inappPlayerBackground=-15127726
++inappPlayerClose=1861153013
++inappPlayerPerformer=-1
++inappPlayerPlayPause=-1139673
++inappPlayerTitle=1861153013
++iv_background=-16777216
++iv_backgroundGray=-15196370
++iv_navigationBackground=-16777216
++key_chat_messagePanelVoiceLock=-1
++key_chat_messagePanelVoiceLockBackground=-14336135
++key_graySectionText=-8811859
++key_player_progressCachedBackground=-11114612
++key_sheet_other=1140850687
++key_sheet_scrollUp=637534207
++listSelectorSDK21=351532279
++location_liveLocationProgress=-2127342
++location_placeLocationBackground=-2127342
++location_sendLocationBackground=-2127342
++login_progressInner=-1644048
++login_progressOuter=-2455791
++passport_authorizeBackground=-5017842
++passport_authorizeBackgroundSelected=-3506928
++picker_badge=-1404653
++picker_disabledButton=-10917232
++picker_enabledButton=-1005243
++player_actionBarItems=-1
++player_actionBarSelector=-14401930
++player_actionBarSubtitle=2028925173
++player_actionBarTitle=-1
++player_background=-15259572
++player_button=-1
++player_buttonActive=-1139673
++player_progress=-1139673
++player_progressBackground=-14204031
++player_time=-8811859
++profile_actionBackground=-1601774
++profile_actionIcon=-1
++profile_actionPressedBackground=-3047151
++profile_creatorIcon=-1139673
++profile_status=-1006019
++profile_tabSelector=351532279
++profile_tabText=2028925173
++profile_title=-1
++profile_verifiedBackground=-1139156
++profile_verifiedCheck=-1
++progressCircle=-1139156
++radioBackground=-1636201811
++radioBackgroundChecked=-1139673
++returnToCallBackground=-1930222
++sessions_devicesImage=-7498070
++share_icon=-1
++share_linkBackground=352321535
++share_linkText=-1207959553
++sharedMedia_linkPlaceholder=-14797725
++sharedMedia_linkPlaceholderText=-4735543
++sharedMedia_startStopLoadIcon=-1139673
++statisticChartActiveLine=855638015
++statisticChartActivePickerChart=-665623417
++statisticChartBackZoomColor=-1667566
++statisticChartChevronColor=-9405292
++statisticChartHintLine=452984831
++statisticChartInactivePickerChart=-937346449
++statisticChartRipple=749779663
++statisticChartSignature=-1213878072
++statisticChartSignatureAlpha=-1946157057
++stickers_menu=-10785388
++switch2TrackChecked=-2981359
++switchTrack=-10587751
++switchTrackBlue=-11443836
++switchTrackBlueChecked=-736645
++switchTrackBlueSelector=435671967
++switchTrackBlueSelectorChecked=854967939
++switchTrackBlueThumb=-15391417
++switchTrackBlueThumbChecked=-5541861
++switchTrackChecked=-2192878
++text_RedBold=-1152913
++text_RedRegular=-1152913
++undo_background=-232769429
++voipgroup_topPanelGray=-10521727
++wallet_out_commentBorder=-12233872
++windowBackgroundCheckText=-1
++windowBackgroundChecked=-5541861
++windowBackgroundGray=-15787471
++windowBackgroundGrayShadow=-15787471
++windowBackgroundUnchecked=-15391417
++windowBackgroundWhite=-15523521
++windowBackgroundWhiteBlackText=-1
++windowBackgroundWhiteBlueHeader=-937900
++windowBackgroundWhiteBlueIcon=-521031596
++windowBackgroundWhiteBlueText=-1139673
++windowBackgroundWhiteBlueText2=-937900
++windowBackgroundWhiteBlueText3=-1139673
++windowBackgroundWhiteBlueText4=-1139673
++windowBackgroundWhiteBlueText5=-1139673
++windowBackgroundWhiteBlueText6=-4229617
++windowBackgroundWhiteBlueText7=-937900
++windowBackgroundWhiteGrayIcon=-8811859
++windowBackgroundWhiteGrayText=-8811859
++windowBackgroundWhiteGrayText2=1878130175
++windowBackgroundWhiteGrayText3=-8811859
++windowBackgroundWhiteGrayText4=-931558739
++windowBackgroundWhiteGrayText5=-8811859
++windowBackgroundWhiteGrayText6=-8811859
++windowBackgroundWhiteGrayText7=-4077871
++windowBackgroundWhiteGrayText8=-8811859
++windowBackgroundWhiteGreenText=-10371737
++windowBackgroundWhiteGreenText2=-10366101
++windowBackgroundWhiteHintText=-8811859
++windowBackgroundWhiteInputField=-11904647
++windowBackgroundWhiteInputFieldActivated=-1140188
++windowBackgroundWhiteLinkSelection=871276076
++windowBackgroundWhiteLinkText=-1535982
++windowBackgroundWhiteValueText=-521031596
 diff --git a/TMessagesProj/src/main/baselineProfiles/slidegram.txt b/TMessagesProj/src/main/baselineProfiles/slidegram.txt
 new file mode 100644
 index 00000000..0d0c3c4e
@@ -8682,10 +9232,10 @@ index 00000000..7a81a6f2
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/configs/SlideConfigs.kt b/TMessagesProj/src/main/java/com/slidegram/configs/SlideConfigs.kt
 new file mode 100644
-index 00000000..6dad19a6
+index 00000000..3a43e970
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/configs/SlideConfigs.kt
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,302 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -8698,6 +9248,7 @@ index 00000000..6dad19a6
 +import com.google.gson.JsonElement
 +import com.google.gson.JsonObject
 +import com.google.gson.JsonPrimitive
++import com.slidegram.festive.SlideFestive
 +import com.slidegram.material.SlideInterface
 +import com.slidegram.material.SlideMaterial
 +import com.slidegram.themes.SlideThemeSwitch
@@ -8744,7 +9295,7 @@ index 00000000..6dad19a6
 +
 +    // ---- our part ----
 +
-+    private val switches = setOf("slide_themes_animate", "slide_themes_list", "slide_speech")
++    private val switches = setOf("slide_themes_animate", "slide_themes_list", "slide_speech") + SlideFestive.Part.entries.map { it.key }
 +
 +    private val numbers = HashMap<String, () -> Int>().apply {
 +        put("slide_material") { SlideMaterial.current }
@@ -8813,6 +9364,7 @@ index 00000000..6dad19a6
 +        SlideTunes.reload()
 +        SlideMaterial.reload()
 +        SlideInterface.reload()
++        SlideFestive.reload()
 +        SlideThemes.redraw()
 +    }
 +
@@ -9147,6 +9699,810 @@ index 00000000..2daee1ef
 +
 +    private companion object {
 +        const val FIRST = 1000
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/festive/SlideFestive.kt b/TMessagesProj/src/main/java/com/slidegram/festive/SlideFestive.kt
+new file mode 100644
+index 00000000..81952687
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/festive/SlideFestive.kt
+@@ -0,0 +1,149 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.festive
++
++import android.content.SharedPreferences
++import android.graphics.Canvas
++import android.graphics.Rect
++import android.os.SystemClock
++import android.view.View
++import com.slidegram.themes.SlideThemes
++import org.telegram.messenger.LiteMode
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.SharedConfig
++import org.telegram.ui.ActionBar.Theme
++import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable
++import java.util.Calendar
++import java.util.WeakHashMap
++
++/**
++ * The New Year look: lights and snow on the panels, falling snow, hats on the avatars, fireworks at midnight. It comes
++ * by itself on the 15th of December and leaves after the 14th of January.
++ */
++object SlideFestive {
++
++    private const val KEY_COLOR = "slide_festive_color"
++    private const val KEY_SALUTED = "slide_festive_saluted"
++
++    enum class Part(val key: String) {
++        GARLAND("slide_festive_garland"), CAPS("slide_festive_caps"), SNOW("slide_festive_snow"),
++        HATS("slide_festive_hats"), SALUTE("slide_festive_salute")
++    }
++
++    private fun preferences(): SharedPreferences = MessagesController.getGlobalMainSettings()
++
++    @Volatile private var on = 0
++    @Volatile private var colors = 0
++
++    init {
++        reload()
++    }
++
++    @JvmStatic
++    fun reload() {
++        val p = preferences()
++        on = Part.entries.sumOf { if (p.getBoolean(it.key, true)) 1 shl it.ordinal else 0 }
++        colors = p.getInt(KEY_COLOR, 0).coerceIn(0, SlideGarland.STYLES - 1)
++    }
++
++    fun chosen(part: Part): Boolean = on shr part.ordinal and 1 == 1
++
++    fun choose(part: Part, value: Boolean) {
++        preferences().edit().putBoolean(part.key, value).apply()
++        reload()
++    }
++
++    /** The colours of the lights: many, warm or the theme's own. */
++    var color: Int
++        get() = colors
++        set(value) {
++            preferences().edit().putInt(KEY_COLOR, value).apply()
++            reload()
++        }
++
++    /* The season */
++
++    private var checkedAt = 0L
++    private var season = false
++
++    /** Asked on every frame, so the calendar is only looked at once a minute. */
++    @JvmStatic
++    fun isSeason(): Boolean {
++        val now = System.currentTimeMillis()
++        if (now - checkedAt !in 0..60_000) {
++            season = isSeason(Calendar.getInstance())
++            checkedAt = now
++        }
++        return season
++    }
++
++    fun isSeason(day: Calendar): Boolean {
++        val date = day.get(Calendar.DAY_OF_MONTH)
++        return when (day.get(Calendar.MONTH)) {
++            Calendar.DECEMBER -> date >= 15
++            Calendar.JANUARY -> date <= 14
++            else -> false
++        }
++    }
++
++    /** Whole days to the 1st of January; nothing on the holidays after it. */
++    fun daysLeft(now: Calendar = Calendar.getInstance()): Int {
++        if (now.get(Calendar.MONTH) != Calendar.DECEMBER) return 0
++        return 32 - now.get(Calendar.DAY_OF_MONTH)
++    }
++
++    private fun has(part: Part) = chosen(part) && isSeason()
++
++    /** The theme with a winter night has snow of its own. */
++    @JvmStatic
++    fun isSnowing(): Boolean = has(Part.SNOW) && SlideThemes.current()?.id != "winter"
++
++    @JvmStatic
++    fun hasHats(): Boolean = has(Part.HATS)
++
++    /* Panels */
++
++    private val bounds = Rect()
++
++    /** On top of a panel at the top of the screen, after what is written on it. */
++    @JvmStatic
++    fun decorate(canvas: Canvas, view: View, panel: BlurredBackgroundDrawable?, share: Float) {
++        panel ?: return
++        bounds.set(panel.paddedBounds)
++        if (bounds.isEmpty || share <= .01f) return
++        if (has(Part.CAPS)) SlideSnowCap.draw(canvas, bounds, share)
++        if (has(Part.GARLAND)) {
++            SlideGarland.draw(canvas, bounds, share, colors, Theme.getColor(Theme.key_windowBackgroundWhiteBlueText2))
++            twinkle(view)
++        }
++    }
++
++    /** Only the snow, for the bar at the bottom. */
++    @JvmStatic
++    fun cap(canvas: Canvas, panel: BlurredBackgroundDrawable?) {
++        if (panel == null || !has(Part.CAPS)) return
++        bounds.set(panel.paddedBounds)
++        if (!bounds.isEmpty) SlideSnowCap.draw(canvas, bounds, 1f)
++    }
++
++    /** A few frames a second are enough for lights, and the panels under them are not cheap to draw. */
++    fun twinkle(view: View) {
++        if (!SharedConfig.animationsEnabled() || LiteMode.isPowerSaverApplied()) return
++        // one frame ahead for every view, or each frame of a scroll would order one more and they would never end
++        val now = SystemClock.uptimeMillis()
++        if ((due[view] ?: 0L) > now) return
++        due[view] = now + SlideGarland.STEP
++        view.postInvalidateDelayed(SlideGarland.STEP)
++    }
++
++    private val due = WeakHashMap<View, Long>()
++
++    /* Midnight */
++
++    internal fun wasSaluted(year: Int) = preferences().getInt(KEY_SALUTED, 0) >= year
++
++    internal fun saluted(year: Int) = preferences().edit().putInt(KEY_SALUTED, year).apply()
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/festive/SlideFestiveActivity.kt b/TMessagesProj/src/main/java/com/slidegram/festive/SlideFestiveActivity.kt
+new file mode 100644
+index 00000000..38a3fbc7
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/festive/SlideFestiveActivity.kt
+@@ -0,0 +1,77 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.festive
++
++import android.view.View
++import com.exteragram.messenger.preferences.BasePreferencesActivity
++import com.slidegram.festive.SlideFestive.Part
++import org.telegram.messenger.LocaleController.formatPluralString
++import org.telegram.messenger.LocaleController.formatString
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import org.telegram.ui.Components.UItem
++import org.telegram.ui.Components.UniversalAdapter
++import java.util.Calendar
++
++/** Themes > New Year. The bar on top of this very screen shows the lights and the snow at once. */
++class SlideFestiveActivity : BasePreferencesActivity() {
++
++    override fun getTitle(): String = getString(R.string.SlideFestive)
++
++    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
++        items.add(UItem.asHeader(left()))
++        items.add(check(Part.GARLAND, R.string.SlideFestiveGarland))
++        items.add(check(Part.CAPS, R.string.SlideFestiveCaps))
++        items.add(check(Part.SNOW, R.string.SlideFestiveSnow))
++        items.add(check(Part.HATS, R.string.SlideFestiveHats))
++        items.add(check(Part.SALUTE, R.string.SlideFestiveSalute))
++        items.add(UItem.asShadow(getString(R.string.SlideFestiveInfo)))
++        if (SlideFestive.chosen(Part.GARLAND)) {
++            items.add(UItem.asHeader(getString(R.string.SlideFestiveColors)))
++            for ((i, title) in intArrayOf(R.string.SlideFestiveColorsMany, R.string.SlideFestiveColorsWarm, R.string.SlideFestiveColorsTheme).withIndex()) {
++                items.add(UItem.asRadio(COLOR_ID + i, getString(title)).setChecked(SlideFestive.color == i))
++            }
++            items.add(UItem.asShadow(null))
++        }
++        items.add(UItem.asButton(SHOW_ID, R.drawable.msg_fave, getString(R.string.SlideFestiveShow)).accent())
++        items.add(UItem.asShadow(getString(R.string.SlideFestiveShowInfo)))
++    }
++
++    private fun check(part: Part, title: Int) = uCheck(part, getString(title), SlideFestive.chosen(part), searchable = false)
++
++    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
++        when {
++            item.id == SHOW_ID -> parentActivity?.let { SlideSalute.show(it, year()) }
++            item.id >= COLOR_ID -> {
++                SlideFestive.color = item.id - COLOR_ID
++                refresh()
++            }
++            else -> {
++                val part = Part.entries.getOrNull(item.id - 1) ?: return
++                toggleBooleanSettingAndRefresh(item) { SlideFestive.choose(part, it) }
++                refresh()
++            }
++        }
++    }
++
++    private fun refresh() {
++        listView.adapter?.update(true)
++        actionBar?.invalidate()
++        parentLayout?.view?.invalidate()
++    }
++
++    companion object {
++        private const val COLOR_ID = 100
++        private const val SHOW_ID = 200
++
++        private fun year(): Int = Calendar.getInstance().let { it.get(Calendar.YEAR) + if (it.get(Calendar.MONTH) == Calendar.DECEMBER) 1 else 0 }
++
++        fun left(): String {
++            val days = SlideFestive.daysLeft()
++            return if (days > 0) formatString(R.string.SlideFestiveLeft, formatPluralString("Days", days)) else getString(R.string.SlideFestiveHappy)
++        }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/festive/SlideGarland.kt b/TMessagesProj/src/main/java/com/slidegram/festive/SlideGarland.kt
+new file mode 100644
+index 00000000..69d4a9a7
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/festive/SlideGarland.kt
+@@ -0,0 +1,171 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.festive
++
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.PorterDuff
++import android.graphics.PorterDuffColorFilter
++import android.graphics.RadialGradient
++import android.graphics.Rect
++import android.graphics.RectF
++import android.graphics.Shader
++import android.os.SystemClock
++import android.util.LruCache
++import org.telegram.messenger.AndroidUtilities.dpf2
++import org.telegram.messenger.LiteMode
++import org.telegram.messenger.SharedConfig
++import kotlin.math.PI
++import kotlin.math.cos
++import kotlin.math.max
++import kotlin.math.roundToInt
++import kotlin.math.sin
++
++/** A string of lights along the lower edge of a round panel. The wire is laid once for every size; only the lights change. */
++object SlideGarland {
++
++    const val STYLES = 3
++    const val STEP = 80L
++
++    private val MANY = intArrayOf(0xFFFF4B4B.toInt(), 0xFFFFC23D.toInt(), 0xFF38D26B.toInt(), 0xFF3FA0FF.toInt(), 0xFFFF63C1.toInt())
++    private val WARM = intArrayOf(0xFFFFD27A.toInt(), 0xFFFFB84A.toInt(), 0xFFFFE3A8.toInt())
++
++    /** The wire of a panel and where its bulbs hang: x, y and the lean of each. */
++    private class Wire(val path: Path, val bulbs: FloatArray)
++
++    private val wires = LruCache<Long, Wire>(24)
++    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
++    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val halo = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
++    private val filters = HashMap<Int, PorterDuffColorFilter>()
++    private val rect = RectF()
++    private var glow: Bitmap? = null
++
++    /** Lets a test stop the clock. */
++    internal var clock: () -> Long = { SystemClock.uptimeMillis() }
++
++    fun draw(canvas: Canvas, panel: Rect, share: Float, style: Int, own: Int) {
++        val w = panel.width()
++        val h = panel.height()
++        if (h < dpf2(24f) || w < h / 2) return
++        val key = w.toLong() shl 20 or h.toLong()
++        val wire = wires.get(key) ?: lay(w.toFloat(), h.toFloat()).also { wires.put(key, it) }
++        val still = !SharedConfig.animationsEnabled() || LiteMode.isPowerSaverApplied()
++        val now = if (still) 0f else (clock() / STEP * STEP % 1_000_000L) / 1000f
++        canvas.save()
++        canvas.translate(panel.left.toFloat(), panel.top.toFloat())
++        line.strokeWidth = dpf2(1f)
++        line.color = faded(0xFF1F5B3C.toInt(), share)
++        canvas.drawPath(wire.path, line)
++        val bulbs = wire.bulbs
++        for (i in 0 until bulbs.size / 3) {
++            val color = when (style) {
++                1 -> WARM[i % WARM.size]
++                2 -> own
++                else -> MANY[i % MANY.size]
++            }
++            bulb(canvas, bulbs[i * 3], bulbs[i * 3 + 1], bulbs[i * 3 + 2], color or 0xFF000000.toInt(), if (still) .9f else light(i, now, style), share)
++        }
++        canvas.restore()
++    }
++
++    /** Neighbours of one colour breathe together, and now and then a light sparkles by itself. */
++    internal fun light(i: Int, t: Float, style: Int): Float {
++        val group = if (style == 0) MANY.size else 3
++        val slow = .5f + .5f * sin(2 * PI.toFloat() * (t / 3.6f + (i % group) / group.toFloat()))
++        val own = max(0f, sin(t * 1.7f + i * 2.4f)).let { it * it * it * it }
++        return (.3f + .6f * slow + .3f * own).coerceAtMost(1f)
++    }
++
++    private fun bulb(canvas: Canvas, x: Float, y: Float, lean: Float, color: Int, light: Float, share: Float) {
++        val picture = glow ?: spot().also { glow = it }
++        val r = dpf2(8.5f)
++        canvas.save()
++        canvas.translate(x, y)
++        halo.colorFilter = filters.getOrPut(color) { PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN) }
++        halo.alpha = (175 * light * share).toInt()
++        rect.set(-r, -r + dpf2(2.6f), r, r + dpf2(2.6f))
++        canvas.drawBitmap(picture, null, rect, halo)
++        canvas.rotate(lean)
++        fill.color = faded(0xFF1F5B3C.toInt(), share)
++        canvas.drawRect(-dpf2(.9f), -dpf2(.5f), dpf2(.9f), dpf2(.9f), fill)
++        fill.color = faded(blend(dim(color), color, light), share)
++        rect.set(-dpf2(2.1f), dpf2(.5f), dpf2(2.1f), dpf2(6.2f))
++        canvas.drawOval(rect, fill)
++        fill.color = faded(blend(color, Color.WHITE, .85f), light * light * share)
++        rect.set(-dpf2(1.1f), dpf2(1.6f), dpf2(1.1f), dpf2(4.9f))
++        canvas.drawOval(rect, fill)
++        canvas.restore()
++    }
++
++    /** Round the lower half of the panel, a little inside it: the bulbs must not leave the bar the panel is in. */
++    private fun lay(w: Float, h: Float): Wire {
++        val inset = dpf2(3.6f)
++        val r = h / 2 - inset
++        val straight = max(0f, w - h)
++        val round = (Math.toRadians(68.0).toFloat()) * r
++        val length = round * 2 + straight
++        val loops = max(3, (length / dpf2(17f)).roundToInt())
++        val at = FloatArray(4)
++        // x, y and the way outwards of a point at a distance along the edge
++        fun point(d: Float) {
++            when {
++                d < round -> {
++                    val a = PI.toFloat() / 2 + (round - d) / r
++                    at[2] = cos(a); at[3] = sin(a)
++                    at[0] = h / 2 + r * at[2]
++                }
++                d > round + straight -> {
++                    val a = PI.toFloat() / 2 - (d - round - straight) / r
++                    at[2] = cos(a); at[3] = sin(a)
++                    at[0] = h / 2 + straight + r * at[2]
++                }
++                else -> {
++                    at[2] = 0f; at[3] = 1f
++                    at[0] = h / 2 + d - round
++                }
++            }
++            at[1] = h / 2 + r * at[3]
++        }
++        val path = Path()
++        val bulbs = FloatArray((loops * 2 - 1) * 3)
++        var n = 0
++        val sag = dpf2(2.6f)
++        point(0f)
++        path.moveTo(at[0], at[1])
++        for (i in 0 until loops) {
++            point(length * (i + .5f) / loops)
++            val mx = at[0] + at[2] * sag; val my = at[1] + at[3] * sag
++            // the lowest point of the loop is half way to the point that bends it
++            bulbs[n++] = at[0] + at[2] * sag * .5f; bulbs[n++] = at[1] + at[3] * sag * .5f; bulbs[n++] = -at[2] * 32f
++            point(length * (i + 1f) / loops)
++            path.quadTo(mx, my, at[0], at[1])
++            if (i < loops - 1) {
++                bulbs[n++] = at[0]; bulbs[n++] = at[1]; bulbs[n++] = -at[2] * 32f
++            }
++        }
++        return Wire(path, bulbs)
++    }
++
++    private fun spot(): Bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also {
++        val p = Paint(Paint.ANTI_ALIAS_FLAG)
++        p.shader = RadialGradient(32f, 32f, 32f, intArrayOf(Color.WHITE, 0x70FFFFFF, 0x24FFFFFF, 0x00FFFFFF), floatArrayOf(0f, .3f, .62f, 1f), Shader.TileMode.CLAMP)
++        Canvas(it).drawCircle(32f, 32f, 32f, p)
++    }
++
++    private fun dim(c: Int) = blend(c, 0xFF20242C.toInt(), .5f)
++
++    private fun faded(c: Int, share: Float) = c and 0xFFFFFF or ((Color.alpha(c) * share).toInt().coerceIn(0, 255) shl 24)
++
++    private fun blend(a: Int, b: Int, k: Float) = Color.rgb(
++        (Color.red(a) + (Color.red(b) - Color.red(a)) * k).toInt(),
++        (Color.green(a) + (Color.green(b) - Color.green(a)) * k).toInt(),
++        (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * k).toInt()
++    )
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/festive/SlideHat.kt b/TMessagesProj/src/main/java/com/slidegram/festive/SlideHat.kt
+new file mode 100644
+index 00000000..783b3a60
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/festive/SlideHat.kt
+@@ -0,0 +1,73 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.festive
++
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.LinearGradient
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.RadialGradient
++import android.graphics.RectF
++import android.graphics.Shader
++import kotlin.math.roundToInt
++
++/** A Santa hat, put on the side of a round avatar. */
++object SlideHat {
++
++    private var picture: Bitmap? = null
++    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
++    private val rect = RectF()
++
++    @JvmStatic
++    fun draw(canvas: Canvas, x: Float, y: Float, size: Float, alpha: Float) {
++        if (size <= 0 || alpha <= 0) return
++        // the hat is a little over half as wide as the head
++        val side = size * .66f
++        val wanted = side.roundToInt().coerceIn(8, 512)
++        val hat = picture?.takeIf { it.width == wanted } ?: make(wanted).also { picture = it }
++        paint.alpha = (alpha * 255).toInt().coerceIn(0, 255)
++        canvas.save()
++        canvas.rotate(-31f, x + size / 2, y + size / 2)
++        rect.set(x + size / 2 - side / 2, y - side * .60f, x + size / 2 + side / 2, y + side * .40f)
++        canvas.drawBitmap(hat, null, rect, paint)
++        canvas.restore()
++    }
++
++    internal fun make(size: Int): Bitmap {
++        val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
++        val c = Canvas(b)
++        c.scale(size / 100f, size / 100f)
++        val p = Paint(Paint.ANTI_ALIAS_FLAG)
++        val cone = Path().apply {
++            moveTo(15f, 66f)
++            cubicTo(18f, 40f, 34f, 16f, 58f, 13f)
++            cubicTo(74f, 11f, 86f, 22f, 89f, 38f)
++            cubicTo(82f, 32f, 77f, 31f, 73f, 33f)
++            cubicTo(80f, 42f, 84f, 54f, 85f, 66f)
++            close()
++        }
++        p.shader = LinearGradient(20f, 15f, 82f, 70f, 0xFFF0444A.toInt(), 0xFFB3121F.toInt(), Shader.TileMode.CLAMP)
++        c.drawPath(cone, p)
++        p.shader = null
++        p.style = Paint.Style.STROKE
++        p.strokeWidth = 2.4f
++        p.strokeCap = Paint.Cap.ROUND
++        p.color = 0x50700010
++        c.drawPath(Path().apply { moveTo(73f, 33f); cubicTo(66f, 35f, 60f, 40f, 57f, 47f) }, p)
++        p.style = Paint.Style.FILL
++        // the fur: a band of soft tufts
++        fun fur(x: Float, y: Float, r: Float) {
++            p.shader = RadialGradient(x - r * .3f, y - r * .4f, r * 1.6f, 0xFFFFFFFF.toInt(), 0xFFCBDAEA.toInt(), Shader.TileMode.CLAMP)
++            c.drawCircle(x, y, r, p)
++        }
++        p.color = 0xFFF2F7FC.toInt()
++        c.drawRoundRect(RectF(11f, 62f, 89f, 79f), 8.5f, 8.5f, p)
++        for (i in 0..8) fur(15f + i * 8.75f, 70f + (if (i % 2 == 0) -1.2f else 1.6f), 9.2f)
++        fur(89f, 42f, 9.5f)
++        return b
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/festive/SlideSalute.kt b/TMessagesProj/src/main/java/com/slidegram/festive/SlideSalute.kt
+new file mode 100644
+index 00000000..4d1cd81b
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/festive/SlideSalute.kt
+@@ -0,0 +1,213 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.festive
++
++import android.annotation.SuppressLint
++import android.app.Activity
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Paint
++import android.view.View
++import android.view.ViewGroup
++import android.view.animation.AnimationUtils
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.AndroidUtilities.dpf2
++import org.telegram.messenger.LocaleController.formatString
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import java.util.Calendar
++import kotlin.math.cos
++import kotlin.math.exp
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.sin
++import kotlin.math.sqrt
++import kotlin.random.Random
++
++/** Fireworks over the whole app when the year changes. Touches go through it. */
++@SuppressLint("ViewConstructor")
++class SlideSalute private constructor(context: Context, private val title: String, private val subtitle: String) : View(context) {
++
++    private class Rocket(val at: Float, val x: Float, val y: Float, val from: Float, val color: Int, val second: Int, val size: Float, val turn: Float, val seed: Int)
++
++    private val rockets = ArrayList<Rocket>()
++    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
++    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = AndroidUtilities.bold(); color = Color.WHITE }
++    private val points = FloatArray(SPARKS * 2)
++    private val lines = FloatArray(SPARKS * 4)
++    private var time = 0f
++    private var last = 0L
++
++    init {
++        isClickable = false
++        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
++        contentDescription = "$title. $subtitle"
++        val random = Random(System.nanoTime())
++        var at = .2f
++        while (at < LENGTH - 2.6f) {
++            val color = COLORS[random.nextInt(COLORS.size)]
++            rockets += Rocket(
++                at, .12f + .76f * random.nextFloat(), .12f + .40f * random.nextFloat(), .3f + .4f * random.nextFloat(), color,
++                if (random.nextInt(3) == 0) Color.WHITE else COLORS[random.nextInt(COLORS.size)], .7f + .6f * random.nextFloat(), random.nextFloat() * 6.28f, random.nextInt()
++            )
++            // the end is the loudest
++            at += if (at > LENGTH - 5.2f) .13f + .1f * random.nextFloat() else .3f + .35f * random.nextFloat()
++        }
++    }
++
++    override fun onDraw(canvas: Canvas) {
++        val now = AnimationUtils.currentAnimationTimeMillis()
++        if (last != 0L) time += min(50L, now - last) / 1000f
++        last = now
++        if (time >= LENGTH) {
++            post { (parent as? ViewGroup)?.removeView(this) }
++            return
++        }
++        paint(canvas, width.toFloat(), height.toFloat(), time)
++        postInvalidateOnAnimation()
++    }
++
++    internal fun paint(canvas: Canvas, w: Float, h: Float, t: Float) {
++        val presence = min(1f, min(t / .5f, (LENGTH - t) / 1.2f)).coerceAtLeast(0f)
++        // dark enough for the fire to be seen over a light theme
++        canvas.drawColor(((185 * presence).toInt() shl 24) or 0x050814)
++        for (rocket in rockets) fire(canvas, rocket, w, h, t - rocket.at, presence)
++        val k = ((t - .9f) / .6f).coerceIn(0f, 1f).let { 1 - (1 - it) * (1 - it) * (1 - it) }
++        if (k <= 0f) return
++        text.textSize = min(w / (title.length * .62f), dpf2(38f))
++        val a = (255 * k * presence).toInt()
++        text.alpha = a
++        text.setShadowLayer(dpf2(12f), 0f, 0f, Color.argb(a, 255, 170, 60))
++        canvas.save()
++        canvas.translate(w / 2, h * .58f)
++        canvas.scale(.8f + .2f * k, .8f + .2f * k)
++        canvas.drawText(title, 0f, 0f, text)
++        text.textSize = dpf2(17f)
++        text.alpha = a * 210 / 255
++        canvas.drawText(subtitle, 0f, dpf2(30f), text)
++        canvas.restore()
++    }
++
++    private fun fire(canvas: Canvas, r: Rocket, w: Float, h: Float, age: Float, presence: Float) {
++        if (age < 0 || age > RISE + BURN) return
++        val x = r.x * w
++        val y = r.y * h
++        if (age < RISE) {
++            val k = age / RISE
++            for (i in 0 until 7) {
++                val q = (k - i * .025f).coerceAtLeast(0f).let { 1 - (1 - it) * (1 - it) }
++                paint.color = blend(0xFFFFE9B8.toInt(), r.color, i / 7f)
++                paint.alpha = (230 * (1 - i / 7f) * presence).toInt()
++                paint.strokeWidth = dpf2(2.6f - i * .28f)
++                canvas.drawPoint(w * (r.from + (r.x - r.from) * q), h + (y - h) * q, paint)
++            }
++            return
++        }
++        val t = age - RISE
++        if (t < .16f) {
++            paint.color = Color.WHITE
++            paint.alpha = (110 * (1 - t / .16f) * presence).toInt()
++            canvas.drawCircle(x, y, dpf2(26f) * r.size * (.5f + t * 4), paint)
++        }
++        val far = min(w, h) * .33f * r.size
++        val fade = (1 - t / BURN).coerceIn(0f, 1f)
++        // where a spark is now, and where it was a moment ago: the line between the two is its tail
++        val before = max(0f, t - .11f)
++        val spread = 1 - exp(-t * 2.9f)
++        val drop = t * t * dpf2(34f)
++        val spreadBefore = 1 - exp(-before * 2.9f)
++        val dropBefore = before * before * dpf2(34f)
++        val random = Random(r.seed)
++        var n = 0
++        for (i in 0 until SPARKS) {
++            // even over a ball, not over a circle
++            val angle = r.turn + i * 2.399963f
++            val z = 1 - 2 * (i + .5f) / SPARKS
++            val flat = sqrt(1 - z * z) * (.9f + .2f * random.nextFloat())
++            // at the end they crackle
++            if (fade < .45f && ((t * 22).toInt() + i * 7) % 3 == 0) continue
++            val dx = cos(angle) * flat * far
++            val dy = (sin(angle) * flat * .92f + z * .28f) * far
++            lines[n * 4] = x + dx * spreadBefore; lines[n * 4 + 1] = y + dy * spreadBefore + dropBefore
++            lines[n * 4 + 2] = x + dx * spread; lines[n * 4 + 3] = y + dy * spread + drop
++            points[n * 2] = lines[n * 4 + 2]; points[n * 2 + 1] = lines[n * 4 + 3]
++            n++
++        }
++        val color = blend(blend(Color.WHITE, r.color, min(1f, t * 5)), r.second, (t / BURN * 1.3f - .3f).coerceIn(0f, 1f))
++        val light = sqrt(fade) * presence
++        paint.color = color
++        paint.alpha = (60 * light).toInt()
++        paint.strokeWidth = dpf2(9f)
++        canvas.drawPoints(points, 0, n * 2, paint)
++        paint.alpha = (170 * light).toInt()
++        paint.strokeWidth = dpf2(1.9f)
++        canvas.drawLines(lines, 0, n * 4, paint)
++        paint.color = blend(color, Color.WHITE, .45f)
++        paint.alpha = (255 * light).toInt()
++        paint.strokeWidth = dpf2(3.2f) * (.6f + .4f * fade)
++        canvas.drawPoints(points, 0, n * 2, paint)
++    }
++
++    companion object {
++        internal const val LENGTH = 13f
++        private const val RISE = .75f
++        private const val BURN = 1.9f
++        private const val SPARKS = 96
++        private val COLORS = intArrayOf(0xFFFF5252.toInt(), 0xFFFFC23D.toInt(), 0xFF4BE07F.toInt(), 0xFF53A8FF.toInt(), 0xFFFF6CCB.toInt(), 0xFFB07CFF.toInt(), 0xFF46E6E0.toInt())
++
++        private fun blend(a: Int, b: Int, k: Float) = Color.rgb(
++            (Color.red(a) + (Color.red(b) - Color.red(a)) * k).toInt(),
++            (Color.green(a) + (Color.green(b) - Color.green(a)) * k).toInt(),
++            (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * k).toInt()
++        )
++
++        internal fun make(context: Context, title: String, subtitle: String) = SlideSalute(context, title, subtitle)
++
++        fun show(activity: Activity, year: Int) {
++            val root = activity.window?.decorView as? ViewGroup ?: return
++            for (i in 0 until root.childCount) if (root.getChildAt(i) is SlideSalute) return
++            root.addView(SlideSalute(activity, getString(R.string.SlideFestiveHappy), formatString(R.string.SlideFestiveHappyYear, year)), ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
++        }
++
++        private var waiting: Runnable? = null
++
++        /** While the app is open on the last evening of the year it waits for midnight; those a few minutes late see it too. */
++        @JvmStatic
++        fun onResume(activity: Activity) {
++            onPause()
++            if (!SlideFestive.chosen(SlideFestive.Part.SALUTE)) return
++            val now = Calendar.getInstance()
++            val wait = until(now)
++            if (wait < 0) return
++            val year = now.get(Calendar.YEAR) + if (now.get(Calendar.MONTH) == Calendar.DECEMBER) 1 else 0
++            if (SlideFestive.wasSaluted(year)) return
++            waiting = Runnable {
++                waiting = null
++                SlideFestive.saluted(year)
++                show(activity, year)
++            }.also { AndroidUtilities.runOnUIThread(it, if (wait == 0L) 800 else wait) }
++        }
++
++        @JvmStatic
++        fun onPause() {
++            waiting?.let(AndroidUtilities::cancelRunOnUIThread)
++            waiting = null
++        }
++
++        /** Milliseconds to midnight on the 31st, zero in the first ten minutes of the year, otherwise less than zero. */
++        internal fun until(now: Calendar): Long {
++            val day = now.get(Calendar.DAY_OF_MONTH)
++            if (now.get(Calendar.MONTH) == Calendar.JANUARY && day == 1 && now.get(Calendar.HOUR_OF_DAY) == 0 && now.get(Calendar.MINUTE) < 10) return 0
++            if (now.get(Calendar.MONTH) != Calendar.DECEMBER || day != 31) return -1
++            val midnight = (now.clone() as Calendar).apply {
++                add(Calendar.DAY_OF_MONTH, 1)
++                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
++            }
++            return maxOf(1L, midnight.timeInMillis - now.timeInMillis)
++        }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/festive/SlideSnowCap.kt b/TMessagesProj/src/main/java/com/slidegram/festive/SlideSnowCap.kt
+new file mode 100644
+index 00000000..7033a808
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/festive/SlideSnowCap.kt
+@@ -0,0 +1,85 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.festive
++
++import android.graphics.Canvas
++import android.graphics.LinearGradient
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.Rect
++import android.graphics.Shader
++import android.util.LruCache
++import org.telegram.messenger.AndroidUtilities.dpf2
++import kotlin.math.PI
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.sin
++import kotlin.math.sqrt
++
++/** Snow lying on top of a round panel, thicker in some places than in others and hanging over the edge. */
++object SlideSnowCap {
++
++    private val caps = LruCache<Long, Path>(24)
++    private val snow = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF6C8FB8.toInt() }
++    private var light: Shader? = null
++    private var lightFor = 0f
++
++    fun draw(canvas: Canvas, panel: Rect, share: Float) {
++        val w = panel.width()
++        val h = panel.height()
++        if (h < dpf2(24f) || w < h / 2) return
++        val key = w.toLong() shl 20 or h.toLong()
++        val cap = caps.get(key) ?: pile(w.toFloat(), h.toFloat()).also { caps.put(key, it) }
++        val deep = dpf2(9f)
++        if (light == null || lightFor != deep) {
++            light = LinearGradient(0f, -dpf2(4f), 0f, deep, 0xFFFFFFFF.toInt(), 0xFFD3E4F7.toInt(), Shader.TileMode.CLAMP)
++            lightFor = deep
++            snow.shader = light
++        }
++        canvas.save()
++        canvas.translate(panel.left.toFloat(), panel.top.toFloat())
++        // the edge of the snow on a white panel
++        shade.alpha = (70 * share).toInt()
++        canvas.translate(0f, dpf2(.8f))
++        canvas.drawPath(cap, shade)
++        canvas.translate(0f, -dpf2(.8f))
++        snow.alpha = (255 * share).toInt()
++        canvas.drawPath(cap, snow)
++        canvas.restore()
++    }
++
++    /** The outline: along the top of the panel with the snow on it, and back by its hanging edge. */
++    internal fun pile(w: Float, h: Float): Path {
++        val r = min(h, w) / 2
++        // where the side gets too steep for snow to stay
++        val side = r * .24f
++        val step = dpf2(1.5f)
++        val n = max(12, ((w - side * 2) / step).toInt())
++        val path = Path()
++        val seed = (w * .37f + h) % 97f
++        fun edge(x: Float): Float {
++            val d = if (x < r) r - x else if (x > w - r) x - (w - r) else 0f
++            return r - sqrt(max(0f, r * r - d * d))
++        }
++        fun rough(x: Float, size: Float, salt: Float) = .5f + .25f * sin(2 * PI.toFloat() * x / size + salt) + .25f * sin(2 * PI.toFloat() * x / (size * .43f) + salt * 2.3f)
++        fun x(i: Int) = side + (w - side * 2) * i / n
++        fun ends(x: Float) = min(1f, min(x - side, w - side - x) / dpf2(9f)).coerceAtLeast(0f).let { sqrt(it * (2 - it)) }
++        val unit = dpf2(1f)
++        for (i in 0..n) {
++            val x = x(i)
++            val y = edge(x) - ends(x) * unit * (1.6f + 2.6f * rough(x, unit * 46, seed))
++            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
++        }
++        for (i in n downTo 0) {
++            val x = x(i)
++            val hang = rough(x, unit * 21, seed * 1.7f)
++            path.lineTo(x, edge(x) + ends(x) * unit * (.8f + 4.4f * hang * hang))
++        }
++        path.close()
++        return path
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/focus/SlideFocus.kt b/TMessagesProj/src/main/java/com/slidegram/focus/SlideFocus.kt
@@ -12990,6 +14346,398 @@ index 00000000..dddf91d7
 +
 +    private companion object {
 +        val at = FloatArray(2)
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/notify/SlideNotify.kt b/TMessagesProj/src/main/java/com/slidegram/notify/SlideNotify.kt
+new file mode 100644
+index 00000000..28853df0
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/notify/SlideNotify.kt
+@@ -0,0 +1,282 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.notify
++
++import android.annotation.SuppressLint
++import android.app.Notification
++import android.app.NotificationChannel
++import android.app.NotificationManager
++import android.app.PendingIntent
++import android.app.Service
++import android.app.job.JobInfo
++import android.app.job.JobScheduler
++import android.content.ComponentName
++import android.content.Context
++import android.content.Intent
++import android.net.Uri
++import android.os.Build
++import android.os.PowerManager
++import android.provider.Settings
++import androidx.core.app.NotificationCompat
++import androidx.core.app.NotificationManagerCompat
++import com.slidegram.space.SlideSpace
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.ApplicationLoader
++import org.telegram.messenger.FileLog
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.MessagesController
++import org.telegram.messenger.NotificationsService
++import org.telegram.messenger.R
++import org.telegram.messenger.UserConfig
++import org.telegram.tgnet.ConnectionsManager
++import org.telegram.ui.ActionBar.AlertDialog
++import org.telegram.ui.ActionBar.BaseFragment
++import org.telegram.ui.LaunchActivity
++
++/**
++ * Telegram only wakes an app through Google if the app's own Firebase key is known to it, and Slidegram has an API id of
++ * its own with no such key. So the app keeps one quiet connection to Telegram itself: [NotificationsService] holds the
++ * process as a foreground service, and [SlideNotifyJob] looks in every quarter of an hour in case the phone killed it.
++ */
++object SlideNotify {
++
++    private const val KEY = "slide_link"
++    private const val KEY_OFFERED = "slide_link_offered"
++    private const val CHANNEL = "slidegram_link"
++    private const val TEST_CHANNEL = "slidegram_test"
++    private const val ID = 90_700_001
++    private const val TEST_ID = 90_700_002
++    private const val JOB = 90_701
++    private const val PERIOD = 15 * 60 * 1000L
++
++    private val context: Context get() = ApplicationLoader.applicationContext
++    private val preferences get() = MessagesController.getGlobalNotificationsSettings()
++
++    /** The second side stays silent, it has no link of its own. */
++    @JvmStatic
++    fun isOn(): Boolean = !SlideSpace.hidden && preferences.getBoolean(KEY, true)
++
++    @JvmStatic
++    fun setOn(on: Boolean) {
++        preferences.edit().putBoolean(KEY, on).apply()
++        for (a in accounts()) ConnectionsManager.getInstance(a).setPushConnectionEnabled(on)
++        update()
++    }
++
++    private fun accounts() = (0 until UserConfig.MAX_ACCOUNT_COUNT).filter { UserConfig.getInstance(it).isClientActivated }
++
++    /** Starts what is wanted and not running, and stops what is not wanted. Cheap enough for every return to the app. */
++    @JvmStatic
++    fun update() {
++        if (SlideSpace.hidden) return
++        val wanted = isOn() && accounts().isNotEmpty()
++        try {
++            watch(wanted)
++        } catch (e: Throwable) {
++            FileLog.e(e)
++        }
++        val intent = Intent(context, NotificationsService::class.java)
++        if (!wanted) {
++            context.stopService(intent)
++            return
++        }
++        if (linked) return
++        try {
++            // from the screen: no promise to the system that has to be kept within seconds
++            context.startService(intent)
++        } catch (_: Throwable) {
++            if (Build.VERSION.SDK_INT >= 26) try {
++                context.startForegroundService(intent)
++            } catch (e: Throwable) {
++                FileLog.e(e) // not allowed from the background now: the job or the next opening of the app does it
++            }
++        }
++    }
++
++    private fun watch(wanted: Boolean) {
++        val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
++        val planned = scheduler.allPendingJobs.any { it.id == JOB }
++        if (wanted == planned) return
++        if (!wanted) {
++            scheduler.cancel(JOB)
++            return
++        }
++        scheduler.schedule(
++            JobInfo.Builder(JOB, ComponentName(context, SlideNotifyJob::class.java))
++                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
++                .setPeriodic(PERIOD)
++                .setPersisted(true)
++                .build()
++        )
++    }
++
++    /* The service */
++
++    /** The service is there and the system knows it as a foreground one. */
++    @Volatile
++    @JvmStatic
++    var linked = false
++        private set
++
++    @JvmStatic
++    fun hold(service: Service) {
++        if (linked) return
++        try {
++            service.startForeground(ID, sign(service))
++            linked = true
++        } catch (e: Throwable) {
++            FileLog.e(e)
++        }
++    }
++
++    @JvmStatic
++    fun released() {
++        linked = false
++    }
++
++    private fun sign(service: Service): Notification {
++        channel(CHANNEL, R.string.SlideNotifyChannel, NotificationManager.IMPORTANCE_MIN)
++        return NotificationCompat.Builder(service, CHANNEL)
++            .setSmallIcon(R.drawable.notification)
++            .setContentTitle(getString(R.string.SlideNotifySign))
++            .setContentText(getString(R.string.SlideNotifySignInfo))
++            .setContentIntent(open())
++            .setPriority(NotificationCompat.PRIORITY_MIN)
++            .setCategory(NotificationCompat.CATEGORY_SERVICE)
++            .setShowWhen(false)
++            .setOngoing(true)
++            .setSilent(true)
++            .build()
++    }
++
++    private fun open(): PendingIntent = PendingIntent.getActivity(
++        context, 0, Intent(context, LaunchActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
++        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
++    )
++
++    private fun channel(id: String, title: Int, importance: Int) {
++        if (Build.VERSION.SDK_INT < 26) return
++        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
++        val channel = NotificationChannel(id, getString(title), importance)
++        if (importance == NotificationManager.IMPORTANCE_MIN) channel.setShowBadge(false)
++        manager.createNotificationChannel(channel)
++    }
++
++    /** Looks for new messages in every account. */
++    internal fun look() {
++        for (a in accounts()) ConnectionsManager.getInstance(a).resumeNetworkMaybe()
++    }
++
++    /* What the phone allows */
++
++    fun isAllowed(): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
++
++    fun isFree(): Boolean = (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(context.packageName)
++
++    fun openNotifications(fragment: BaseFragment) {
++        val intent = if (Build.VERSION.SDK_INT >= 26) {
++            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
++        } else {
++            details()
++        }
++        go(fragment, intent, details())
++    }
++
++    @SuppressLint("BatteryLife")
++    fun openBattery(fragment: BaseFragment) {
++        val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
++        if (isFree()) go(fragment, list, details())
++        else go(fragment, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + context.packageName)), list, details())
++    }
++
++    /** Phones that keep a list of their own of who may start by itself, and do not tell an app whether it is on it. */
++    private val screens: List<ComponentName> by lazy {
++        val maker = (Build.MANUFACTURER + " " + Build.BRAND).lowercase()
++        when {
++            "vivo" in maker || "iqoo" in maker -> listOf(
++                ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
++                ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
++                ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity")
++            )
++            "xiaomi" in maker || "redmi" in maker || "poco" in maker -> listOf(
++                ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
++            )
++            "huawei" in maker -> listOf(
++                ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
++                ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity")
++            )
++            "honor" in maker -> listOf(
++                ComponentName("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
++                ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
++            )
++            "oppo" in maker || "realme" in maker || "oneplus" in maker -> listOf(
++                ComponentName("com.oplus.safecenter", "com.oplus.safecenter.startupapp.view.StartupAppListActivity"),
++                ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
++                ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
++                ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity")
++            )
++            else -> emptyList()
++        }
++    }
++
++    fun hasStartList(): Boolean = screens.isNotEmpty()
++
++    fun openStartList(fragment: BaseFragment) {
++        go(fragment, *(screens.map { Intent().setComponent(it) } + details()).toTypedArray())
++    }
++
++    private fun details() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
++
++    /** The first of the screens that this phone has. */
++    private fun go(fragment: BaseFragment, vararg intents: Intent) {
++        val activity = fragment.parentActivity ?: return
++        for (intent in intents) try {
++            activity.startActivity(intent)
++            return
++        } catch (_: Throwable) {
++        }
++    }
++
++    /** Comes in five seconds, so that there is time to leave the app. */
++    fun test() {
++        AndroidUtilities.runOnUIThread({
++            channel(TEST_CHANNEL, R.string.SlideNotifyTest, NotificationManager.IMPORTANCE_HIGH)
++            try {
++                NotificationManagerCompat.from(context).notify(
++                    TEST_ID,
++                    NotificationCompat.Builder(context, TEST_CHANNEL)
++                        .setSmallIcon(R.drawable.notification)
++                        .setContentTitle(getString(R.string.AppName))
++                        .setContentText(getString(R.string.SlideNotifyTestText))
++                        .setContentIntent(open())
++                        .setPriority(NotificationCompat.PRIORITY_HIGH)
++                        .setDefaults(NotificationCompat.DEFAULT_ALL)
++                        .setAutoCancel(true)
++                        .build()
++                )
++            } catch (e: SecurityException) {
++                FileLog.e(e)
++            }
++        }, 5000)
++    }
++
++    /** Once, on the chat list: without this permission most phones cut the link a few minutes after the screen goes dark. */
++    @JvmStatic
++    fun offer(fragment: BaseFragment) {
++        val activity = fragment.parentActivity ?: return
++        if (!isOn() || preferences.getBoolean(KEY_OFFERED, false) || !isAllowed() || isFree() || accounts().isEmpty()) return
++        val dialog = AlertDialog.Builder(activity)
++            .setTitle(getString(R.string.SlideNotifyOffer))
++            .setMessage(getString(R.string.SlideNotifyOfferInfo))
++            .setPositiveButton(getString(R.string.SlideNotifyOfferYes)) { _, _ ->
++                if (hasStartList()) fragment.presentFragment(SlideNotifyActivity())
++                openBattery(fragment)
++            }
++            .setNegativeButton(getString(R.string.ContactsPermissionAlertNotNow), null)
++            .create()
++        if (fragment.showDialog(dialog) != null) preferences.edit().putBoolean(KEY_OFFERED, true).apply()
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/notify/SlideNotifyActivity.kt b/TMessagesProj/src/main/java/com/slidegram/notify/SlideNotifyActivity.kt
+new file mode 100644
+index 00000000..a616ffbd
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/notify/SlideNotifyActivity.kt
+@@ -0,0 +1,58 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.notify
++
++import android.view.View
++import com.exteragram.messenger.preferences.BasePreferencesActivity
++import org.telegram.messenger.LocaleController.getString
++import org.telegram.messenger.R
++import org.telegram.ui.Components.BulletinFactory
++import org.telegram.ui.Components.UItem
++import org.telegram.ui.Components.UniversalAdapter
++
++/** Settings > Notifications > "No notifications?": what stands in their way on this phone, and the way to each switch. */
++class SlideNotifyActivity : BasePreferencesActivity() {
++
++    private enum class Item { LINK, ALLOWED, BATTERY, START, TEST }
++
++    override fun getTitle(): String = getString(R.string.SlideNotify)
++
++    /** The answers may have changed in the phone's settings. */
++    override fun onResume() {
++        super.onResume()
++        SlideNotify.update()
++        listView?.adapter?.update(true)
++    }
++
++    private fun answer(good: Boolean) = getString(if (good) R.string.SlideNotifyYes else R.string.SlideNotifyNo)
++
++    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
++        val allowed = SlideNotify.isAllowed()
++        val free = SlideNotify.isFree()
++        items.add(UItem.asHeader(getString(R.string.SlideNotifyPhone)))
++        items.add(UItem.asButton(Item.ALLOWED.ordinal + 1, getString(R.string.SlideNotifyAllowed), answer(allowed)).apply { if (!allowed) red() })
++        items.add(UItem.asButton(Item.BATTERY.ordinal + 1, getString(R.string.SlideNotifyBattery), answer(free)).apply { if (!free) red() })
++        if (SlideNotify.hasStartList()) items.add(UItem.asButton(Item.START.ordinal + 1, getString(R.string.SlideNotifyStart), getString(R.string.SlideNotifyCheck)))
++        items.add(UItem.asShadow(getString(if (SlideNotify.hasStartList()) R.string.SlideNotifyPhoneInfoStart else R.string.SlideNotifyPhoneInfo)))
++        items.add(uCheck(Item.LINK, getString(R.string.SlideNotifyLink), SlideNotify.isOn(), searchable = false))
++        items.add(UItem.asShadow(getString(R.string.SlideNotifyLinkInfo)))
++        items.add(UItem.asButton(Item.TEST.ordinal + 1, R.drawable.msg_notifications, getString(R.string.SlideNotifyTest)).accent())
++        items.add(UItem.asShadow(getString(R.string.SlideNotifyTestInfo)))
++    }
++
++    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
++        when (item.id) {
++            Item.LINK.ordinal + 1 -> toggleBooleanSettingAndRefresh(item) { SlideNotify.setOn(it) }
++            Item.ALLOWED.ordinal + 1 -> SlideNotify.openNotifications(this)
++            Item.BATTERY.ordinal + 1 -> SlideNotify.openBattery(this)
++            Item.START.ordinal + 1 -> SlideNotify.openStartList(this)
++            Item.TEST.ordinal + 1 -> {
++                SlideNotify.test()
++                BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_infotip, getString(R.string.SlideNotifyTestSoon)).show()
++            }
++        }
++    }
++}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/notify/SlideNotifyJob.kt b/TMessagesProj/src/main/java/com/slidegram/notify/SlideNotifyJob.kt
+new file mode 100644
+index 00000000..f4991157
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/notify/SlideNotifyJob.kt
+@@ -0,0 +1,34 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.notify
++
++import android.annotation.SuppressLint
++import android.app.job.JobParameters
++import android.app.job.JobService
++import org.telegram.messenger.AndroidUtilities
++import org.telegram.messenger.ApplicationLoader
++
++/** Every quarter of an hour: brings the link back if the phone has cut it, and looks for new messages meanwhile. */
++@SuppressLint("SpecifyJobSchedulerIdRange")
++class SlideNotifyJob : JobService() {
++
++    private var finish: Runnable? = null
++
++    override fun onStartJob(params: JobParameters): Boolean {
++        ApplicationLoader.postInitApplication()
++        if (!SlideNotify.isOn()) return false
++        SlideNotify.update()
++        SlideNotify.look()
++        finish = Runnable { finish = null; jobFinished(params, false) }.also { AndroidUtilities.runOnUIThread(it, 25_000) }
++        return true
++    }
++
++    override fun onStopJob(params: JobParameters): Boolean {
++        finish?.let(AndroidUtilities::cancelRunOnUIThread)
++        finish = null
++        return false
 +    }
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/premium/SlidePremium.kt b/TMessagesProj/src/main/java/com/slidegram/premium/SlidePremium.kt
@@ -17134,10 +18882,10 @@ index 00000000..f3830f17
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt
 new file mode 100644
-index 00000000..1489b90d
+index 00000000..c5f9a77d
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemes.kt
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,282 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -17168,6 +18916,7 @@ index 00000000..1489b90d
 +import com.slidegram.themes.scene.SpaceScene
 +import com.slidegram.themes.scene.SunsetScene
 +import com.slidegram.themes.scene.WaterScene
++import com.slidegram.themes.scene.WinterScene
 +import org.telegram.messenger.FileLog
 +import org.telegram.messenger.LiteMode
 +import org.telegram.messenger.LocaleController.getString
@@ -17252,6 +19001,7 @@ index 00000000..1489b90d
 +    private val builtIn: List<Spec> = listOf(
 +        Spec("ink", R.string.SlideThemeInk, true, true, 0xFF1C1C1E.toInt(), 0xFFF2F2F0.toInt(), 0xFFF2F2F0.toInt(), 0xFFF2F2F0.toInt(), Amount(R.string.SlideTuneDrops, 60, 150)) { InkScene(true) },
 +        Spec("paper", R.string.SlideThemePaper, false, true, 0xFFEFEFEE.toInt(), 0xFF111113.toInt(), 0xFF111113.toInt(), 0xFF111113.toInt(), Amount(R.string.SlideTuneDrops, 60, 150)) { InkScene(false) },
++        Spec("winter", R.string.SlideThemeWinter, true, true, 0xFF1C2E55.toInt(), 0xFFF2B45C.toInt(), 0xFF9C2337.toInt(), 0xFFC9453F.toInt(), Amount(R.string.SlideTuneSnow, 0, 250)) { WinterScene() },
 +        Spec("space", R.string.SlideThemeSpace, true, true, 0xFF2A2551.toInt(), 0xFFA78BFA.toInt(), 0xFF5B3BD6.toInt(), 0xFFA646CF.toInt(), Amount(R.string.SlideTuneMeteors, 0, 300)) { SpaceScene() },
 +        Spec("blossom", R.string.SlideThemeBlossom, false, true, 0xFFFFFFFF.toInt(), 0xFFE2557F.toInt(), 0xFFDF4F80.toInt(), 0xFFF0829F.toInt(), Amount(R.string.SlideTunePetals, 0, 250)) { BlossomScene() },
 +        Spec("water", R.string.SlideThemeWater, true, true, 0xFF123F5B.toInt(), 0xFF38BFE0.toInt(), 0xFF0B6FA8.toInt(), 0xFF149DAE.toInt(), Amount(R.string.SlideTuneBubbles, 0, 250)) { WaterScene() },
@@ -17420,10 +19170,10 @@ index 00000000..1489b90d
 +}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt
 new file mode 100644
-index 00000000..4ab458a9
+index 00000000..994ebce5
 --- /dev/null
 +++ b/TMessagesProj/src/main/java/com/slidegram/themes/SlideThemesActivity.kt
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,359 @@
 +/*
 + * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
 + * Licensed under the GNU GPL v. 3 or later.
@@ -17447,6 +19197,8 @@ index 00000000..4ab458a9
 +import android.view.ViewGroup
 +import android.view.accessibility.AccessibilityNodeInfo
 +import com.exteragram.messenger.preferences.BasePreferencesActivity
++import com.slidegram.festive.SlideFestive
++import com.slidegram.festive.SlideFestiveActivity
 +import com.slidegram.material.SlideInterface
 +import com.slidegram.material.SlideMaterialView
 +import com.slidegram.themes.scene.SlideScene
@@ -17466,7 +19218,7 @@ index 00000000..4ab458a9
 +/** Settings > Themes: every theme as a small living picture; a tap applies it. */
 +class SlideThemesActivity : BasePreferencesActivity() {
 +
-+    private enum class Item { ANIMATE, IN_LIST, RESET, ADD, SAVING }
++    private enum class Item { ANIMATE, IN_LIST, RESET, ADD, SAVING, FESTIVE }
 +
 +    private val adding = SlideOwnImport(this)
 +    private var material: SlideMaterialView? = null
@@ -17518,6 +19270,10 @@ index 00000000..4ab458a9
 +            items.add(UItem.asButton(Item.SAVING.ordinal + 1, R.drawable.msg2_battery, getString(R.string.SlideThemesSaving)).accent())
 +            items.add(UItem.asShadow(getString(R.string.SlideThemesSavingInfo)))
 +        }
++        if (SlideFestive.isSeason()) {
++            items.add(UItem.asButton(Item.FESTIVE.ordinal + 1, R.drawable.msg_slide_snow, getString(R.string.SlideFestive)).accent())
++            items.add(UItem.asShadow(getString(R.string.SlideFestiveShort)))
++        }
 +        items.add(UItem.asHeader(getString(R.string.SlideInterface)))
 +        items.add(UItem.asFullyCustom(material).setId(104))
 +        items.add(UItem.asShadow(getString(R.string.SlideInterfaceInfo)))
@@ -17549,6 +19305,7 @@ index 00000000..4ab458a9
 +            Item.IN_LIST.ordinal + 1 -> toggleBooleanSettingAndRefresh(item) { SlideThemes.showInList = it }
 +            Item.RESET.ordinal + 1 -> SlideThemes.previous()?.let { SlideThemeSwitch.to(this, it, view, ::refresh) }
 +            Item.ADD.ordinal + 1 -> adding.pick(::open)
++            Item.FESTIVE.ordinal + 1 -> presentFragment(SlideFestiveActivity())
 +            Item.SAVING.ordinal + 1 -> presentFragment(LiteModeSettingsActivity())
 +        }
 +    }
@@ -20241,6 +21998,315 @@ index 00000000..45e86d3f
 +        }
 +    }
 +}
+diff --git a/TMessagesProj/src/main/java/com/slidegram/themes/scene/WinterScene.kt b/TMessagesProj/src/main/java/com/slidegram/themes/scene/WinterScene.kt
+new file mode 100644
+index 00000000..1aaba7b1
+--- /dev/null
++++ b/TMessagesProj/src/main/java/com/slidegram/themes/scene/WinterScene.kt
+@@ -0,0 +1,303 @@
++/*
++ * Slidegram, a modified version of exteraGram (https://github.com/exteraSquad/exteraGram).
++ * Licensed under the GNU GPL v. 3 or later.
++ */
++
++package com.slidegram.themes.scene
++
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.LinearGradient
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.RectF
++import android.graphics.Shader
++import kotlin.math.exp
++import kotlin.math.min
++import kotlin.math.sin
++
++/** The night before New Year: a lit house and a fir with lights among snowy hills, and snow falling over it all. */
++class WinterScene : SlideScene() {
++
++    override val placeholderTop = 0xFF0A1230.toInt()
++    override val placeholderBottom = 0xFF2B4170.toInt()
++    override val stillTime = 7f
++
++    private lateinit var sky: Bitmap
++    private lateinit var land: Bitmap
++    private lateinit var warm: Bitmap
++    private lateinit var lights: Array<Bitmap>
++    private lateinit var star: Bitmap
++    private lateinit var puff: Bitmap
++    private lateinit var flake: Bitmap
++    private lateinit var blurred: Bitmap
++    private lateinit var crystal: Bitmap
++
++    /** Lights of the fir in the coordinates of [land]: x, y, colour. */
++    private val bulbs = ArrayList<FloatArray>()
++
++    override fun bake() {
++        val ramp = Ramp(0f to 0xFF070C22.toInt(), .34f to 0xFF101C44.toInt(), .62f to 0xFF263F74.toInt(), .78f to 0xFF50659C.toInt(), 1f to 0xFF6A7CAE.toInt())
++        val moon = Rgb(0xFFDDE8FF.toInt()); val cloud = Rgb(0xFF6F86BE.toInt())
++        val n = Noise(12)
++        sky = Bake.picture(200, 430) { u, v, out ->
++            ramp.get(v + (n.fbm(u * 2f, v * 3f, 3) - .5f) * .12f, out)
++            out.mix(cloud, smooth(.5f, .85f, n.fbm(u * 1.6f + 3f, v * 5.5f, 4)) * .24f)
++            val dx = u - .78f; val dy = (v - .15f) * 2.15f
++            val d2 = dx * dx + dy * dy
++            out.mix(moon, exp(-d2 * 26f) * .42f + exp(-d2 * 5f) * .13f)
++        }
++        warm = Bake.glow(128, 0xFFFFB454.toInt(), .02f)
++        lights = Array(LIGHTS.size) { Bake.glow(44, LIGHTS[it], .2f) }
++        star = Bake.glow(96, 0xFFFFD873.toInt(), .12f)
++        puff = Bake.layer(64, 64) { u, v, out ->
++            val dx = u * 2 - 1; val dy = v * 2 - 1
++            out.set(cloud); out.mix(moon, .45f)
++            exp(-(dx * dx + dy * dy) * 3.6f) * smooth(1f, .6f, dx * dx + dy * dy)
++        }
++        flake = soft(24, .55f)
++        blurred = soft(64, .1f)
++        crystal = crystal(56)
++        land = Bitmap.createBitmap(LAND_W, LAND_H, Bitmap.Config.ARGB_8888).also { landscape(Canvas(it)) }
++    }
++
++    private fun soft(size: Int, core: Float) = Bake.layer(size, size) { u, v, out ->
++        val dx = u * 2 - 1; val dy = v * 2 - 1
++        val d = kotlin.math.sqrt(dx * dx + dy * dy)
++        out.r = 246f; out.g = 250f; out.b = 255f
++        smooth(1f, core, d)
++    }
++
++    private fun crystal(size: Int): Bitmap {
++        val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
++        val c = Canvas(b)
++        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeWidth = size / 18f; color = 0xFFF4F9FF.toInt() }
++        c.translate(size / 2f, size / 2f)
++        val r = size * .44f
++        for (i in 0 until 6) {
++            c.drawLine(0f, 0f, 0f, -r, p)
++            for (at in floatArrayOf(.42f, .7f)) {
++                val arm = r * (if (at < .5f) .30f else .24f)
++                c.drawLine(0f, -r * at, -arm * .8f, -r * at - arm * .62f, p)
++                c.drawLine(0f, -r * at, arm * .8f, -r * at - arm * .62f, p)
++            }
++            c.rotate(60f)
++        }
++        return b
++    }
++
++    private val brush = Paint(Paint.ANTI_ALIAS_FLAG)
++
++    /** The line of a hill: a height for every x of the picture. */
++    private fun hill(c: Canvas, top: Int, bottom: Int, depth: Float, line: (Float) -> Float) {
++        val path = Path()
++        path.moveTo(0f, LAND_H.toFloat())
++        var high = LAND_H.toFloat()
++        for (x in 0..LAND_W step 8) {
++            val y = line(x.toFloat())
++            high = min(high, y)
++            path.lineTo(x.toFloat(), y)
++        }
++        path.lineTo(LAND_W.toFloat(), LAND_H.toFloat())
++        path.close()
++        brush.shader = LinearGradient(0f, high, 0f, high + depth, top, bottom, Shader.TileMode.CLAMP)
++        c.drawPath(path, brush)
++        brush.shader = null
++    }
++
++    /** One fir standing on [y]. [snow] is how white its branches are. */
++    private fun fir(c: Canvas, x: Float, y: Float, h: Float, tone: Int, snow: Float, seed: Int, tiers: Int = 5, wide: Float = .34f) {
++        brush.color = mix(tone, 0xFF120C10.toInt(), .5f)
++        c.drawRect(x - h * .022f, y - h * .1f, x + h * .022f, y, brush)
++        for (i in 0 until tiers) {
++            val k = i / tiers.toFloat()
++            val low = y - h * (.06f + .80f * k)
++            val high = y - h * min(1f, .06f + .80f * k + .34f - .06f * k)
++            val half = h * wide * (1 - k * .82f)
++            val sides = 7
++            fun lower(j: Int): Pair<Float, Float> {
++                val q = j / sides.toFloat() * 2 - 1
++                val jag = if (j % 2 == 0) h * .018f else -h * .012f
++                return Pair(x + half * q, low - h * .035f * q * q * -1 + jag - h * .02f * rnd(seed + i * 9 + j, 1) - if (j == 0 || j == sides) h * .012f else 0f)
++            }
++            val branch = Path()
++            branch.moveTo(x, high)
++            branch.quadTo(x + half * .28f, (high + low) / 2, lower(sides).first, lower(sides).second)
++            for (j in sides - 1 downTo 0) lower(j).let { branch.lineTo(it.first, it.second) }
++            branch.quadTo(x - half * .28f, (high + low) / 2, x, high)
++            branch.close()
++            brush.shader = LinearGradient(x - half, high, x + half * .7f, low, mix(tone, 0xFF9DB8E6.toInt(), .20f * snow + .05f), mix(tone, 0xFF050A18.toInt(), .32f), Shader.TileMode.CLAMP)
++            c.drawPath(branch, brush)
++            brush.shader = null
++            if (snow <= 0) continue
++            c.save()
++            c.clipPath(branch)
++            brush.color = 0xFFE9F2FF.toInt()
++            for (side in intArrayOf(-1, 1)) {
++                brush.alpha = ((if (side < 0) 235 else 150) * snow).toInt()
++                val patch = Path()
++                patch.moveTo(x, high - 2)
++                patch.quadTo(x + side * half * .28f, (high + low) / 2, x + side * half * 1.04f, low + h * .02f)
++                patch.quadTo(x + side * half * .55f, low - h * .055f, x + side * half * .40f, low - h * .035f)
++                patch.quadTo(x + side * half * .30f, low - h * .10f, x + side * half * .16f, low - h * .075f)
++                patch.quadTo(x + side * half * .10f, (high + low) / 2, x, high + h * .05f)
++                patch.close()
++                c.drawPath(patch, brush)
++            }
++            brush.alpha = 255
++            c.restore()
++        }
++    }
++
++    private fun landscape(c: Canvas) {
++        // mountains far away
++        val n = Noise(31)
++        hill(c, 0xFF6C82B6.toInt(), 0x005A70A6, 330f) { x -> 250f - 150f * n.fbm(x / 170f, 1f, 4) }
++        // a forest on the ridge
++        fun ridge(x: Float) = 330f + 26f * sin(x / 128f + .6f) + 10f * sin(x / 47f)
++        for (i in 0 until 46) {
++            val x = -10f + i * 18f + 12f * rnd(i, 3)
++            fir(c, x, ridge(x) + 14f, 74f + 58f * rnd(i, 4), 0xFF2C4274.toInt(), 0f, i * 17, 4, .24f)
++        }
++        hill(c, 0xFF8CA3D4.toInt(), 0xFF5C74AC.toInt(), 170f) { ridge(it) }
++        fun middle(x: Float) = 446f - 30f * sin(x / 150f + 1.9f) - 8f * sin(x / 41f)
++        for (i in 0 until 13) {
++            val x = LAND_W * rnd(i, 21)
++            if (x in 120f..380f) continue
++            fir(c, x, middle(x) + 10f, 96f + 60f * rnd(i, 22), 0xFF24406A.toInt(), .55f, 400 + i * 13)
++        }
++        hill(c, 0xFFAFC2E8.toInt(), 0xFF6E86BC.toInt(), 200f) { middle(it) }
++        house(c, 276f, 500f)
++        fun near(x: Float) = 566f + 30f * sin(x / 170f + 3.5f) + 7f * sin(x / 59f)
++        for (i in 0 until 2) fir(c, 36f + 78f * i, near(36f + 78f * i) + 14f, 150f + 44f * rnd(i, 31), 0xFF1D3A5C.toInt(), .85f, 800 + i * 13)
++        // the light of the windows on the snow
++        hill(c, 0xFFD5E2FA.toInt(), 0xFF8AA0D0.toInt(), 230f) { near(it) }
++        brush.shader = android.graphics.RadialGradient(284f, near(284f) + 12f, 190f, 0x80FFC27A.toInt(), 0x00FFC27A, Shader.TileMode.CLAMP)
++        c.save(); c.scale(1f, .34f, 284f, near(284f) + 12f); c.drawCircle(284f, near(284f) + 12f, 190f, brush); c.restore()
++        brush.shader = null
++        brush.shader = android.graphics.RadialGradient(FIR_X, FIR_Y, 210f, 0x70FFB98A, 0x00FFB98A, Shader.TileMode.CLAMP)
++        c.save(); c.scale(1f, .3f, FIR_X, FIR_Y); c.drawCircle(FIR_X, FIR_Y, 210f, brush); c.restore()
++        brush.shader = null
++        fir(c, FIR_X, FIR_Y, FIR_H, 0xFF1F5A4A.toInt(), .8f, 5, 6, .33f)
++        garlands()
++    }
++
++    private fun house(c: Canvas, x: Float, y: Float) {
++        val w = 156f; val h = 74f
++        val wall = RectF(x - w / 2, y - h, x + w / 2, y + 30)
++        brush.color = 0xFF35231F.toInt()
++        c.drawRect(x + 26, y - h - 76, x + 48, y - h - 10, brush)
++        brush.color = 0xFFE4EEFF.toInt()
++        c.drawRoundRect(RectF(x + 22, y - h - 84, x + 52, y - h - 72), 6f, 6f, brush)
++        brush.shader = LinearGradient(0f, wall.top, 0f, wall.bottom, 0xFF6B4436.toInt(), 0xFF3D2723.toInt(), Shader.TileMode.CLAMP)
++        c.drawRect(wall, brush)
++        brush.shader = null
++        brush.color = 0x38000000
++        for (i in 1..6) c.drawRect(wall.left, wall.top + i * 15f, wall.right, wall.top + i * 15f + 2f, brush)
++        brush.color = 0xFF000000.toInt()
++        val roof = Path().apply {
++            moveTo(x - w / 2 - 22, y - h + 8); lineTo(x - w / 2 + 34, y - h - 58); lineTo(x + w / 2 - 34, y - h - 58); lineTo(x + w / 2 + 22, y - h + 8)
++            quadTo(x + w / 2 + 8, y - h + 17, x + w / 2 - 14, y - h + 8)
++            quadTo(x + 38, y - h + 18, x + 12, y - h + 8)
++            quadTo(x - 16, y - h + 19, x - 42, y - h + 8)
++            quadTo(x - w / 2, y - h + 17, x - w / 2 - 22, y - h + 8)
++            close()
++        }
++        brush.shader = LinearGradient(0f, y - h - 58, 0f, y - h + 14, 0xFFF4F8FF.toInt(), 0xFFAFC3EA.toInt(), Shader.TileMode.CLAMP)
++        c.drawPath(roof, brush)
++        brush.shader = null
++        for (at in floatArrayOf(-50f, 4f)) {
++            val win = RectF(x + at - 17, y - h + 24, x + at + 17, y - h + 60)
++            brush.color = 0xFF2A1A17.toInt()
++            c.drawRect(win.left - 3, win.top - 3, win.right + 3, win.bottom + 3, brush)
++            brush.shader = LinearGradient(0f, win.top, 0f, win.bottom, 0xFFFFE6A3.toInt(), 0xFFFFAE4A.toInt(), Shader.TileMode.CLAMP)
++            c.drawRect(win, brush)
++            brush.shader = null
++            brush.color = 0xFF5A3826.toInt()
++            c.drawRect(win.centerX() - 1.5f, win.top, win.centerX() + 1.5f, win.bottom, brush)
++            c.drawRect(win.left, win.centerY() - 1.5f, win.right, win.centerY() + 1.5f, brush)
++            brush.color = 0xFFEAF2FF.toInt()
++            c.drawRoundRect(RectF(win.left - 6, win.bottom + 1, win.right + 6, win.bottom + 8), 4f, 4f, brush)
++        }
++        brush.color = 0xFF7A2C2A.toInt()
++        c.drawRect(x + 40, y - h + 26, x + 66, y + 30, brush)
++        brush.color = 0xFFFFD27A.toInt()
++        c.drawCircle(x + 61, y - 16, 2.4f, brush)
++        // a wreath on the door
++        brush.style = Paint.Style.STROKE; brush.strokeWidth = 4f; brush.color = 0xFF3E8F5B.toInt()
++        c.drawCircle(x + 53, y - h + 44, 7f, brush)
++        brush.style = Paint.Style.FILL; brush.color = 0xFFFF5B50.toInt()
++        c.drawCircle(x + 53, y - h + 51, 2.6f, brush)
++    }
++
++    /** Lights go round the fir in slanting loops. */
++    private fun garlands() {
++        bulbs.clear()
++        var n = 0
++        for (row in 0 until 7) {
++            val k = (row + .55f) / 7.4f
++            val half = FIR_H * .285f * (1 - k * .93f)
++            val y = FIR_Y - FIR_H * (.10f + .80f * k)
++            val count = (3 + (1 - k) * 8).toInt()
++            for (i in 0..count) {
++                val q = i / count.toFloat() * 2 - 1
++                bulbs += floatArrayOf(FIR_X + half * q, y + FIR_H * (.035f * q + .035f * (1 - q * q)), (n++ % LIGHTS.size).toFloat())
++            }
++        }
++    }
++
++    override fun render(canvas: Canvas, w: Float, h: Float, t: Float) {
++        val u = w / 400f
++        drawStretched(canvas, sky, 0f, 0f, w, h)
++        for (i in 0 until 46) {
++            val y = h * .5f * rnd(i, 41)
++            val a = (.25f + .75f * rnd(i, 42)) * (.6f + .4f * wave(t, 2.6f + 4f * rnd(i, 43), rnd(i, 44)))
++            drawSprite(canvas, flake, w * rnd(i, 40), y, (1.6f + 2.2f * rnd(i, 45)) * u, a * (1 - y / (h * .62f)))
++        }
++        drawSprite(canvas, flake, w * .78f, h * .15f, 40 * u, .96f)
++
++        val lh = min(w * LAND_H / LAND_W, h * .62f)
++        val k = lh / LAND_H
++        val kx = w / LAND_W
++        val top = h - lh
++        drawStretched(canvas, land, 0f, top, w, h)
++        for (i in 0 until 7) {
++            val q = fract(t * .07f + i / 7f)
++            drawSprite(canvas, puff, (313f + 46f * q + 9f * wave(t, 6f, q)) * kx, top + (338f - 150f * q) * k, (20f + 74f * q) * k, .5f * smooth(0f, .12f, q) * (1 - q))
++        }
++        withMode(SCREEN) {
++            for ((i, x) in WINDOWS.withIndex()) {
++                drawSprite(canvas, warm, x * kx, top + 468f * k, 178f * k, .62f + .07f * wave(t, 2.3f + i, i * .3f) + .04f * wave(t, .7f, i * .5f))
++            }
++        }
++        // over the white branches light added to light would not be seen
++        for ((i, bulb) in bulbs.withIndex()) {
++            val c = bulb[2].toInt()
++            val light = .45f + .55f * (.5f + .5f * wave(t, 3.4f, c / LIGHTS.size.toFloat())) * (.75f + .25f * wave(t, 1.3f + rnd(i, 51), rnd(i, 52)))
++            drawSprite(canvas, lights[c], bulb[0] * kx, top + bulb[1] * k, 44f * k, light)
++        }
++        drawSprite(canvas, star, FIR_X * kx, top + (FIR_Y - FIR_H * .985f) * k, (104f + 10f * wave(t, 2.8f)) * k, 1f)
++
++        val amount = tune.amount
++        for (i in 0 until (54 * amount).toInt()) fall(canvas, w, h, t, i, 60, .035f, flake, (2.2f + 1.6f * rnd(i, 61)) * u, .55f)
++        for (i in 0 until (30 * amount).toInt()) fall(canvas, w, h, t, i, 70, .055f, if (i % 5 == 0) crystal else flake, (if (i % 5 == 0) 11f else 4.4f + 2.4f * rnd(i, 71)) * u, .85f)
++        for (i in 0 until (7 * amount).toInt()) fall(canvas, w, h, t, i, 80, .095f, blurred, (16f + 14f * rnd(i, 81)) * u, .4f)
++    }
++
++    private fun fall(canvas: Canvas, w: Float, h: Float, t: Float, i: Int, salt: Int, pace: Float, sprite: Bitmap, size: Float, alpha: Float) {
++        val q = fract(rnd(i, salt + 2) + t * pace * (.75f + .5f * rnd(i, salt + 3)))
++        val sway = .035f * wave(t, 4.5f + 4f * rnd(i, salt + 4), rnd(i, salt + 5)) + .07f * wave(t, 21f)
++        val x = (fract(rnd(i, salt + 6) + sway + q * .08f) * 1.1f - .05f) * w
++        drawSprite(canvas, sprite, x, (q * 1.08f - .04f) * h, size, alpha * (.6f + .4f * rnd(i, salt + 7)), if (sprite === crystal) t * (18f + 26f * rnd(i, salt + 8)) else 0f)
++    }
++
++    private companion object {
++        const val LAND_W = 800
++        const val LAND_H = 780
++        const val FIR_X = 610f
++        const val FIR_Y = 640f
++        const val FIR_H = 330f
++        val WINDOWS = floatArrayOf(226f, 280f)
++        val LIGHTS = intArrayOf(0xFFFF4B4B.toInt(), 0xFFFFC23D.toInt(), 0xFF4BE07F.toInt(), 0xFF53A8FF.toInt(), 0xFFFF6CCB.toInt())
++    }
++}
 diff --git a/TMessagesProj/src/main/java/com/slidegram/voice/SlideSpeech.kt b/TMessagesProj/src/main/java/com/slidegram/voice/SlideSpeech.kt
 new file mode 100644
 index 00000000..b817a86a
@@ -20993,8 +23059,23 @@ index 583313b1..4e2bf94c 100644
          } catch (Exception e) {
              FileLog.e(e);
          }
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/AppStartReceiver.java b/TMessagesProj/src/main/java/org/telegram/messenger/AppStartReceiver.java
+index 92dcf62c..c97837f2 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/AppStartReceiver.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/AppStartReceiver.java
+@@ -15,6 +15,10 @@ import android.content.Intent;
+ public class AppStartReceiver extends BroadcastReceiver {
+ 
+     public void onReceive(Context context, Intent intent) {
++        if (intent != null && "org.telegram.start".equals(intent.getAction())) {
++            AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService, 1000);
++            return;
++        }
+         if (intent != null && Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+             AndroidUtilities.runOnUIThread(() -> {
+                 SharedConfig.loadConfig();
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java b/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
-index 552d2928..6aab9126 100644
+index 552d2928..223373a7 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
 +++ b/TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java
 @@ -109,7 +109,7 @@ public class ApplicationLoader extends Application implements Provider {
@@ -21015,17 +23096,31 @@ index 552d2928..6aab9126 100644
          // AndroidUtilities must be initialized before FileLog
          final String helloWorld = AndroidUtilities.getHelloWorld();
  
-@@ -459,6 +461,9 @@ public class ApplicationLoader extends Application implements Provider {
+@@ -459,22 +461,7 @@ public class ApplicationLoader extends Application implements Provider {
      });
  
      public static void startPushService() {
-+        if (com.slidegram.space.SlideSpace.hidden) {
-+            return;
-+        }
-         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
-         boolean enabled;
-         if (preferences.contains("pushService")) {
-@@ -515,6 +520,9 @@ public class ApplicationLoader extends Application implements Provider {
+-        SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
+-        boolean enabled;
+-        if (preferences.contains("pushService")) {
+-            enabled = preferences.getBoolean("pushService", true);
+-        } else {
+-            enabled = MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", false);
+-        }
+-        if (enabled) {
+-            try {
+-                applicationContext.startService(new Intent(applicationContext, NotificationsService.class));
+-            } catch (Throwable ignore) {
+-
+-            }
+-        } else {
+-            applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
+-        }
++        com.slidegram.notify.SlideNotify.update();
+     }
+ 
+     @Override
+@@ -515,6 +502,9 @@ public class ApplicationLoader extends Application implements Provider {
      }
  
      private void initPushServices() {
@@ -21667,6 +23762,46 @@ index 5128ba44..a61df8ed 100644
                                          } catch (Exception ignore) {
                                              uri = null;
                                          }
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsService.java b/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsService.java
+index a32cd26b..d8ad172b 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsService.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsService.java
+@@ -10,19 +10,23 @@ package org.telegram.messenger;
+ 
+ import android.app.Service;
+ import android.content.Intent;
+-import android.content.SharedPreferences;
+ import android.os.IBinder;
+ 
++import com.slidegram.notify.SlideNotify;
++
+ public class NotificationsService extends Service {
+ 
+     @Override
+     public void onCreate() {
+         super.onCreate();
++        // before anything slow: the system waits only seconds for it
++        SlideNotify.hold(this);
+         ApplicationLoader.postInitApplication();
+     }
+ 
+     @Override
+     public int onStartCommand(Intent intent, int flags, int startId) {
++        SlideNotify.hold(this);
+         return START_STICKY;
+     }
+ 
+@@ -33,8 +37,8 @@ public class NotificationsService extends Service {
+ 
+     public void onDestroy() {
+         super.onDestroy();
+-        SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
+-        if (preferences.getBoolean("pushService", true)) {
++        SlideNotify.released();
++        if (SlideNotify.isOn()) {
+             Intent intent = new Intent("org.telegram.start");
+             intent.setPackage(getPackageName());
+             sendBroadcast(intent);
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java b/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
 index bb47049e..17af34cf 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java
@@ -21733,10 +23868,24 @@ index bde6ecba..2f0350f9 100644
          suggestContacts = true;
          unreadDialogsLoaded = true;
 diff --git a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java b/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
-index 55d2cdda..a26761f8 100644
+index 55d2cdda..6155b2a3 100644
 --- a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
 +++ b/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
-@@ -490,7 +490,20 @@ public class ConnectionsManager extends BaseController {
+@@ -341,12 +341,7 @@ public class ConnectionsManager extends BaseController {
+     }
+ 
+     public boolean isPushConnectionEnabled() {
+-        SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
+-        if (preferences.contains("pushConnection")) {
+-            return preferences.getBoolean("pushConnection", true);
+-        } else {
+-            return MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("backgroundConnection", false);
+-        }
++        return com.slidegram.notify.SlideNotify.isOn();
+     }
+ 
+     public long getCurrentTimeMillis() {
+@@ -490,7 +485,20 @@ public class ConnectionsManager extends BaseController {
                  });
                  return;
              }
@@ -21758,7 +23907,7 @@ index 55d2cdda..a26761f8 100644
              object = FeedRequestNormalizer.normalize(currentAccount, object);
  
              NativeByteBuffer buffer = new NativeByteBuffer(object.getObjectSize());
-@@ -552,6 +565,7 @@ public class ConnectionsManager extends BaseController {
+@@ -552,6 +560,7 @@ public class ConnectionsManager extends BaseController {
                      }
                      if (resp != null) {
                          resp.networkType = networkType;
@@ -21767,7 +23916,7 @@ index 55d2cdda..a26761f8 100644
                      if (BuildVars.LOGS_ENABLED) {
                          FileLog.d("java received " + resp + (error != null ? " error = " + error : "") + " messageId = 0x" + Long.toHexString(requestMsgId));
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBar.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBar.java
-index 6bf1e6f3..ab40c93e 100644
+index 6bf1e6f3..936153a7 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBar.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBar.java
 @@ -910,7 +910,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
@@ -21779,6 +23928,56 @@ index 6bf1e6f3..ab40c93e 100644
              return null;
          }
          if (rightDrawable instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable && ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) rightDrawable).isEmpty()) {
+@@ -3061,12 +3061,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
+ 
+         final boolean searchMorph = isGlassSearchMorph() && searchFieldVisibleAlpha > 0f;
+         final float middlePillAlpha = glassOnlyBack ? 0f : (drawGlassMiddlePill || searchMorph ? 1f : Math.max(searchFactor, searchFieldVisibleAlpha));
++        boolean festiveMiddle = false, festiveMenu = false;
+         if (glassDrawable != null && middlePillAlpha > 0f && drawGlassTitle && centerTitleAndGlass && titleTextView[0] != null && titleTextView[0].getVisibility() == View.VISIBLE) {
+             final int titleWidth = (int) Math.ceil(titleTextView[0].getTextWidth()) + p * 2 + dp(48);
+             final int titleLeft = (getWidth() - titleWidth) / 2 + Math.round(titleTextView[0].getTranslationX());
+             glassDrawable.setBounds(titleLeft, t, titleLeft + titleWidth, b);
+             glassDrawable.setAlpha((int) (middlePillAlpha * 255));
+             if (!doNotDrawCenterGlass) {
++                festiveMiddle = true;
+                 glassDrawable.draw(canvas);
+             }
+         } else if (glassDrawable != null && middlePillAlpha > 0f && drawGlassTitle) {
+@@ -3098,6 +3100,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
+             glassDrawable.setBounds(left, t, right, b);
+             glassDrawable.setAlpha((int) (middlePillAlpha * 255));
+             if (!doNotDrawCenterGlass) {
++                festiveMiddle = true;
+                 glassDrawable.draw(canvas);
+             }
+         } else if (chatAvatarContainer != null) {
+@@ -3113,6 +3116,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
+             glassDrawableMenu.setBounds(getWidth() - Math.max(s, menuWidth) - p * 2 - o, t, getWidth() - o, b);
+             glassDrawableMenu.setAlpha(hasForcedMenuWidth ? 255 : (int) (255 * animatorHasMenuItems.getFloatValue()));
+             glassDrawableMenu.draw(canvas);
++            festiveMenu = true;
+         }
+ 
+         if (blurredBackground && actionBarColor != Color.TRANSPARENT) {
+@@ -3131,6 +3135,18 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
+         }
+ 
+         super.dispatchDraw(canvas);
++
++        if (glassMode && com.slidegram.festive.SlideFestive.isSeason()) {
++            if (festiveMiddle) {
++                com.slidegram.festive.SlideFestive.decorate(canvas, this, glassDrawable, middlePillAlpha);
++            }
++            if (glassDrawableBack != null && hasBackButton) {
++                com.slidegram.festive.SlideFestive.decorate(canvas, this, glassDrawableBack, backButtonImageView.getAlpha());
++            }
++            if (festiveMenu) {
++                com.slidegram.festive.SlideFestive.decorate(canvas, this, glassDrawableMenu, glassDrawableMenu.getAlpha() / 255f);
++            }
++        }
+     }
+ 
+     public boolean drawHolidayEffect(Canvas canvas) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/MessageDrawable.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/MessageDrawable.java
 index 9bc60bf8..27344022 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/MessageDrawable.java
@@ -21877,7 +24076,7 @@ index 9bc60bf8..27344022 100644
          public boolean invalidatePath(Rect bounds, boolean drawFullBottom, boolean drawFullTop, int rad, int nearRad, int smallRad, boolean removeMessageTail) {
              boolean invalidate = lastRect.isEmpty() || lastRect.top != bounds.top || lastRect.bottom != bounds.bottom || lastRect.right != bounds.right || lastRect.left != bounds.left || lastDrawFullTop != drawFullTop || lastDrawFullBottom != drawFullBottom || lastRad != rad || lastNearRad != nearRad || lastSmallRad != smallRad || lastRemoveMessageTail != removeMessageTail || !drawFullTop || !drawFullBottom;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
-index 1d14d4e1..07957799 100644
+index 1d14d4e1..cce227f1 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
 @@ -1549,6 +1549,10 @@ public class Theme {
@@ -21914,6 +24113,15 @@ index 1d14d4e1..07957799 100644
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
              themeInfo = new ThemeInfo();
              themeInfo.name = "Monet Light";
+@@ -4590,7 +4603,7 @@ public class Theme {
+     }
+ 
+     public static boolean canStartHolidayAnimation() {
+-        return canStartHolidayAnimation || ExteraConfig.getForceSnow();
++        return canStartHolidayAnimation || ExteraConfig.getForceSnow() || com.slidegram.festive.SlideFestive.isSnowing();
+     }
+ 
+     public static int getEventType() {
 @@ -5797,6 +5810,18 @@ public class Theme {
          return null;
      }
@@ -22379,7 +24587,7 @@ index 40e64228..17626c85 100644
  
          animateCheckboxTranslation();
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
-index f35a03a7..ce4c8bc9 100644
+index f35a03a7..3b4b971a 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
 @@ -340,6 +340,39 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
@@ -22478,6 +24686,16 @@ index f35a03a7..ce4c8bc9 100644
                      translationDrawable = Theme.dialogs_unarchiveDrawable;
                  }
              }
+@@ -5054,6 +5097,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
+                 }
+                 storyParams.forceState = s;
+             }
++            if (user != null && currentDialogFolderId == 0 && !drawMonoforumAvatar && !drawCommunityAvatar && !UserObject.isReplyUser(user) && !user.bot && com.slidegram.festive.SlideFestive.hasHats()) {
++                com.slidegram.festive.SlideHat.draw(canvas, avatarImage.getImageX(), avatarImage.getImageY(), avatarImage.getImageWidth(), avatarImage.getAlpha());
++            }
+ 
+             if (!insideCommunityList && (chat != null && chat.linked_community_id != 0 || user != null && user.linked_community_id != 0) && !drawCommunityAvatar && isDialogCell && !isDialogFolder()) {
+                 final float ccx = storyParams.originalAvatarRect.centerX() + dp(20.33f);
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemePreviewMessagesCell.java b/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemePreviewMessagesCell.java
 index e73cedff..84101505 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Cells/ThemePreviewMessagesCell.java
@@ -23122,6 +25340,20 @@ index b0adc28f..974d325c 100644
                                          final String q = translitSafe((query + "").toLowerCase());
                                          final ArrayList<TLRPC.TL_messages_stickerSet> sets = MediaDataController.getInstance(currentAccount).getStickerSets(MediaDataController.TYPE_EMOJIPACKS);
  
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentSearchField.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentSearchField.java
+index 262aaf1e..a7512af0 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentSearchField.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentSearchField.java
+@@ -263,6 +263,9 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
+         }
+         super.dispatchDraw(canvas);
+         canvas.restore();
++        if (blurredBackgroundDrawable != null && com.slidegram.festive.SlideFestive.isSeason()) {
++            com.slidegram.festive.SlideFestive.decorate(canvas, this, blurredBackgroundDrawable, blurredBackgroundDrawable.getAlpha() / 255f);
++        }
+     }
+ 
+     public void setupBlurredBackground(BlurredBackgroundDrawable drawable) {
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ImageUpdater.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ImageUpdater.java
 index 9d164699..f1895cf3 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ImageUpdater.java
@@ -23921,7 +26153,7 @@ index 274bc612..dfdd7216 100644
          textView.setTypeface(useMainTabSelectedIndicator || !selected
                  ? AndroidUtilities.bold()
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
-index 6bcf21aa..f8d33692 100644
+index 6bcf21aa..1284566f 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
 @@ -607,6 +607,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
@@ -24191,10 +26423,17 @@ index 6bcf21aa..f8d33692 100644
          readItem = otherItem.addSubItem(read, R.drawable.msg_markread, LocaleController.getString(R.string.MarkAsRead));
          clearItem = otherItem.addSubItem(clear, R.drawable.msg_clear, LocaleController.getString(R.string.ClearHistory));
          blockItem = otherItem.addSubItem(block, R.drawable.msg_block, LocaleController.getString(R.string.BlockUser));
-@@ -7333,6 +7417,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -7333,6 +7417,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
          mainTabsHiddenByScroll = false;
          hideOnScrollTracker.reset();
          checkUi_mainTabsVisible();
++        if (!onlySelect && folderId == 0 && communityId == 0) {
++            AndroidUtilities.runOnUIThread(() -> {
++                if (!isPaused && getVisibleDialog() == null) {
++                    com.slidegram.notify.SlideNotify.offer(this);
++                }
++            }, 1500);
++        }
 +        if (viewPages != null && com.slidegram.liked.SlideLiked.getAvailable()) {
 +            for (ViewPage page : viewPages) {
 +                final int row = page == null || page.dialogsAdapter == null ? -1 : page.dialogsAdapter.findSlideLiked();
@@ -24206,7 +26445,7 @@ index 6bcf21aa..f8d33692 100644
          if (dialogStoriesCell != null) {
              dialogStoriesCell.onResume();
          }
-@@ -7398,6 +7490,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -7398,6 +7497,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                          return;
                      }
                      afterSignup = false;
@@ -24216,7 +26455,7 @@ index 6bcf21aa..f8d33692 100644
                      if (hasNotNotificationsPermission || hasNotContactsPermission || hasNotStoragePermission) {
                          askingForPermissions = true;
                          if (hasNotNotificationsPermission && NotificationPermissionDialog.shouldAsk(activity)) {
-@@ -7879,7 +7974,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -7879,7 +7981,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                  FiltersView.MediaFilterData filterData = new FiltersView.MediaFilterData(R.drawable.search_users_filled, DialogObject.getShortName(community), null, FiltersView.FILTER_TYPE_CHAT);
                  filterData.setUser(community);
                  addSearchFilter(filterData);
@@ -24225,7 +26464,7 @@ index 6bcf21aa..f8d33692 100644
                  FiltersView.MediaFilterData filterData = new FiltersView.MediaFilterData(R.drawable.chats_archive, R.string.ArchiveSearchFilter, null, FiltersView.FILTER_TYPE_ARCHIVE);
                  addSearchFilter(filterData);
              }
-@@ -8653,7 +8748,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -8653,7 +8755,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
      }
  
      private boolean onItemLongClick(RecyclerListView listView, View view, int position, float x, float y, int dialogsType, RecyclerListView.Adapter adapter) {
@@ -24234,7 +26473,7 @@ index 6bcf21aa..f8d33692 100644
              return false;
          }
          if (adapter.getItemViewType(position) == DialogsAdapter.VIEW_TYPE_FORWARD_TO_STORIES_CELL) {
-@@ -9125,7 +9220,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -9125,7 +9227,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
              int pinnedSecretCount = 0;
              int newPinnedCount = 0;
              int newPinnedSecretCount = 0;
@@ -24243,7 +26482,7 @@ index 6bcf21aa..f8d33692 100644
              for (int a = 0, N = dialogs.size(); a < N; a++) {
                  TLRPC.Dialog dialog1 = dialogs.get(a);
                  if (dialog1 instanceof TLRPC.TL_dialogFolder) {
-@@ -9155,7 +9250,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -9155,7 +9257,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
              int maxPinnedCount;
              if (containsFilter && filter != null) {
                  maxPinnedCount = 100 - filter.alwaysShow.size();
@@ -24252,7 +26491,7 @@ index 6bcf21aa..f8d33692 100644
                  if (getUserConfig().isPremium()) {
                      maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountPremium;
                  } else {
-@@ -9656,7 +9751,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -9656,7 +9758,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                  }
                  final UndoView undoView = getUndoView();
                  if (undoView != null) {
@@ -24261,7 +26500,7 @@ index 6bcf21aa..f8d33692 100644
                  }
              } else {
                  ArrayList<TLRPC.Dialog> dialogs = getMessagesController().getDialogs(folderId);
-@@ -9673,7 +9768,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -9673,7 +9775,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
              int pinnedSecretCount = 0;
              int newPinnedCount = 0;
              int newPinnedSecretCount = 0;
@@ -24270,7 +26509,7 @@ index 6bcf21aa..f8d33692 100644
              for (int a = 0, N = dialogs.size(); a < N; a++) {
                  TLRPC.Dialog dialog = dialogs.get(a);
                  if (dialog instanceof TLRPC.TL_dialogFolder) {
-@@ -9708,7 +9803,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -9708,7 +9810,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
              int maxPinnedCount;
              if (containsFilter) {
                  maxPinnedCount = 100 - filter.alwaysShow.size();
@@ -24279,7 +26518,7 @@ index 6bcf21aa..f8d33692 100644
                  if (UserConfig.getInstance(currentAccount).isPremium()) {
                      maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountPremium;
                  } else {
-@@ -9718,7 +9813,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -9718,7 +9820,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                  maxPinnedCount = getUserConfig().isPremium() ? getMessagesController().dialogFiltersPinnedLimitPremium : getMessagesController().dialogFiltersPinnedLimitDefault;
              }
              if (newPinnedSecretCount + pinnedSecretCount > maxPinnedCount || newPinnedCount + pinnedCount - alreadyAdded > maxPinnedCount) {
@@ -24288,7 +26527,7 @@ index 6bcf21aa..f8d33692 100644
                      AlertsCreator.showSimpleAlert(DialogsActivity.this, LocaleController.formatString("PinFolderLimitReached", R.string.PinFolderLimitReached, LocaleController.formatPluralString("Chats", maxPinnedCount)));
                  } else {
                      LimitReachedBottomSheet limitReachedBottomSheet = new LimitReachedBottomSheet(this, getParentActivity(), LimitReachedBottomSheet.TYPE_PIN_DIALOGS, currentAccount, null);
-@@ -9782,7 +9877,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -9782,7 +9884,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                  performSelectedDialogsAction(didsCopy, action, false, false, param ? dialogsIdsPossibleToRevoke : null);
                                  getMessagesController().setDialogsInTransaction(false);
                                  getMessagesController().checkIfFolderEmpty(folderId);
@@ -24297,7 +26536,7 @@ index 6bcf21aa..f8d33692 100644
                                      viewPages[0].listView.setEmptyView(null);
                                      viewPages[0].progressView.setVisibility(View.INVISIBLE);
                                      finishFragment();
-@@ -10406,6 +10501,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -10406,6 +10508,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                  blockItem.setVisibility(View.VISIBLE);
              }
          }
@@ -24312,7 +26551,7 @@ index 6bcf21aa..f8d33692 100644
          if (addToFolderItem != null) {
              boolean canShowAddToFolder = false;
              if (folderId == 1) {
-@@ -10990,6 +11093,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -10990,6 +11100,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
      @Override
      public void didReceivedNotification(int id, int account, Object... args) {
          if (id == NotificationCenter.dialogsNeedReload) {
@@ -24320,7 +26559,7 @@ index 6bcf21aa..f8d33692 100644
              if (viewPages == null || dialogsListFrozen) {
                  return;
              }
-@@ -11480,7 +11584,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -11480,7 +11591,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
          }
          MessagesController messagesController = AccountInstance.getInstance(currentAccount).getMessagesController();
          if (dialogsType == DIALOGS_TYPE_DEFAULT) {
@@ -24330,7 +26569,7 @@ index 6bcf21aa..f8d33692 100644
          } else if (dialogsType == DIALOGS_TYPE_WIDGET || dialogsType == DIALOGS_TYPE_IMPORT_HISTORY) {
              return messagesController.dialogsServerOnly;
          } else if (dialogsType == DIALOGS_TYPE_ADD_USERS_TO) {
-@@ -13192,7 +13297,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -13192,7 +13304,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
          } else if (!onlySelect) {
              type = 1;
          }
@@ -24339,7 +26578,7 @@ index 6bcf21aa..f8d33692 100644
              @Override
              public void startChatPreview(RecyclerListView listView, DialogCell cell) {
                  showChatPreview(cell);
-@@ -13929,6 +14034,51 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -13929,6 +14041,51 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
          presentFragment(dialogsActivity, onlySelect);
      }
  
@@ -24391,7 +26630,7 @@ index 6bcf21aa..f8d33692 100644
      private void showItemOptions() {
          ItemOptions io = ItemOptions.makeOptions(this, optionsItem, true);
          //io.setColors(getThemedColor(Theme.key_actionBarDefaultTitle), getThemedColor(Theme.key_actionBarDefaultTitle));
-@@ -13983,6 +14133,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -13983,6 +14140,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
              return;
          }
  
@@ -24405,7 +26644,7 @@ index 6bcf21aa..f8d33692 100644
          final boolean isCurrentThemeDark;
          if (resourceProvider != null) {
              isCurrentThemeDark = resourceProvider.isDark();
-@@ -14024,6 +14181,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -14024,6 +14188,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                  presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_NIGHT));
              });
          });
@@ -24415,7 +26654,7 @@ index 6bcf21aa..f8d33692 100644
          io.addGap();
          MainMenuHelper.addConfiguredItemOptions(io, mainMenuContext);
  
-@@ -14389,7 +14549,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+@@ -14389,7 +14556,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
          final float factor1 = 1f - animatorSearchVisible.getFloatValue();
          final float factor2 = 1f - getRightSlidingProgress();
          final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();
@@ -24551,7 +26790,7 @@ index facd795a..b89cc551 100644
                      break;
                  }
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
-index 7a1aa408..a89bf3a0 100644
+index 7a1aa408..0885c1b2 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
 @@ -6528,6 +6528,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
@@ -24573,20 +26812,23 @@ index 7a1aa408..a89bf3a0 100644
          if (SharedConfig.passcodeHash.length() != 0 && SharedConfig.lastPauseTime != 0) {
              SharedConfig.lastPauseTime = 0;
              if (BuildVars.LOGS_ENABLED) {
-@@ -7145,6 +7150,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7145,6 +7150,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          super.onPause();
          isResumed = false;
          WidgetMedia.onAppPaused(true);
 +        com.slidegram.smooth.SlideFrames.onPause(this);
++        com.slidegram.festive.SlideSalute.onPause();
          PipCoordinator.getInstance().onActivityPause(this);
          PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_PAUSE);
          NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
-@@ -7467,6 +7473,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+@@ -7467,6 +7474,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          super.onResume();
          WidgetMedia.onAppPaused(false);
          isResumed = true;
 +        com.slidegram.smooth.SlideFrames.onResume(this);
 +        com.slidegram.space.SlideDoor.onResume(this);
++        com.slidegram.notify.SlideNotify.update();
++        com.slidegram.festive.SlideSalute.onResume(this);
          PipCoordinator.getInstance().onActivityResume(this);
          if (onResumeStaticCallback != null) {
              onResumeStaticCallback.run();
@@ -24633,7 +26875,7 @@ index 466f8ab2..e797ace9 100644
          checkUi_callTabVisible(getUserConfig().showCallsTab, false);
  
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/MainTabsLayout.java
-index d7fcf224..76a9eb6a 100644
+index d7fcf224..3c72e281 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/MainTabsLayout.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/MainTabsLayout.java
 @@ -7,6 +7,7 @@ import android.annotation.SuppressLint;
@@ -24753,7 +26995,7 @@ index d7fcf224..76a9eb6a 100644
          if (drawCustomSelector) {
              final float x = animatedLongSelectedViewCenterX + animatedLongSelectedViewOffsetX;
              final float sWidth = getInterpolatedWidthByX(x, this);
-@@ -396,7 +483,10 @@ public class MainTabsLayout extends AnimatedLinearLayout {
+@@ -396,7 +483,13 @@ public class MainTabsLayout extends AnimatedLinearLayout {
          }
  
          super.dispatchDraw(canvas);
@@ -24761,10 +27003,13 @@ index d7fcf224..76a9eb6a 100644
 +    }
  
 +    private void drawTopDivider(Canvas canvas) {
++        if (getBackground() instanceof org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable && com.slidegram.festive.SlideFestive.isSeason()) {
++            com.slidegram.festive.SlideFestive.cap(canvas, (org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) getBackground());
++        }
          if (drawTopDivider) {
              dividerPaint.setColor(Theme.getDividerColor(resourcesProvider));
              canvas.drawLine(0, 1, getMeasuredWidth(), 1, dividerPaint);
-@@ -683,6 +773,17 @@ public class MainTabsLayout extends AnimatedLinearLayout {
+@@ -683,6 +776,17 @@ public class MainTabsLayout extends AnimatedLinearLayout {
  
      @Override
      public boolean dispatchTouchEvent(MotionEvent ev) {
@@ -24782,6 +27027,75 @@ index d7fcf224..76a9eb6a 100644
          // extera
          if (swipeSelectionEnabled) {
              final int action = ev.getActionMasked();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/NotificationsSettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/NotificationsSettingsActivity.java
+index 25e53a3a..344bc40d 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/NotificationsSettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/NotificationsSettingsActivity.java
+@@ -733,16 +733,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
+                 editor.apply();
+                 getNotificationsController().updateBadge();
+             } else if (position == notificationsServiceConnectionRow) {
+-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
+-                enabled = preferences.getBoolean("pushConnection", getMessagesController().backgroundConnection);
+-                SharedPreferences.Editor editor = preferences.edit();
+-                editor.putBoolean("pushConnection", !enabled);
+-                editor.apply();
+-                if (!enabled) {
+-                    ConnectionsManager.getInstance(currentAccount).setPushConnectionEnabled(true);
+-                } else {
+-                    ConnectionsManager.getInstance(currentAccount).setPushConnectionEnabled(false);
+-                }
++                presentFragment(new com.slidegram.notify.SlideNotifyActivity());
++                return;
+             } else if (position == accountsAllRow) {
+                 SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
+                 enabled = preferences.getBoolean("AllAccounts", true);
+@@ -757,12 +749,8 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
+                     presentFragment(new AccountNotificationsActivity());
+                 }
+             } else if (position == notificationsServiceRow) {
+-                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
+-                enabled = preferences.getBoolean("pushService", getMessagesController().keepAliveService);
+-                SharedPreferences.Editor editor = preferences.edit();
+-                editor.putBoolean("pushService", !enabled);
+-                editor.apply();
+-                ApplicationLoader.startPushService();
++                enabled = com.slidegram.notify.SlideNotify.isOn();
++                com.slidegram.notify.SlideNotify.setOn(!enabled);
+             } else if (position == callsVibrateRow) {
+                 if (getParentActivity() == null) {
+                     return;
+@@ -1027,9 +1015,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
+                     } else if (position == androidAutoAlertRow) {
+                         checkCell.setTextAndCheck("Android Auto", preferences.getBoolean("EnableAutoNotifications", false), true);
+                     } else if (position == notificationsServiceRow) {
+-                        checkCell.setTextAndValueAndCheck(getString("NotificationsService", R.string.NotificationsService), getString("NotificationsServiceInfo", R.string.NotificationsServiceInfo), preferences.getBoolean("pushService", getMessagesController().keepAliveService), true, true);
+-                    } else if (position == notificationsServiceConnectionRow) {
+-                        checkCell.setTextAndValueAndCheck(getString("NotificationsServiceConnection", R.string.NotificationsServiceConnection), getString("NotificationsServiceConnectionInfo", R.string.NotificationsServiceConnectionInfo), preferences.getBoolean("pushConnection", getMessagesController().backgroundConnection), true, true);
++                        checkCell.setTextAndValueAndCheck(getString(R.string.SlideNotifyLink), getString(R.string.SlideNotifyLinkShort), com.slidegram.notify.SlideNotify.isOn(), true, true);
+                     } else if (position == badgeNumberShowRow) {
+                         checkCell.setTextAndCheck(getString("BadgeNumberShow", R.string.BadgeNumberShow), getNotificationsController().showBadgeNumber, true);
+                     } else if (position == badgeNumberMutedRow) {
+@@ -1156,7 +1142,9 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
+                 case 5: {
+                     TextSettingsCell textCell = (TextSettingsCell) holder.itemView;
+                     SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
+-                    if (position == accountsListRow) {
++                    if (position == notificationsServiceConnectionRow) {
++                        textCell.setText(getString(R.string.SlideNotify), true);
++                    } else if (position == accountsListRow) {
+                         textCell.setTextAndValue(getString(R.string.SettingsAccounts), LocaleController.formatString(R.string.Of, AccountNotifications.getEnabledCount(), AccountNotifications.getAccounts().size()), false);
+                     } else if (position == callsRingtoneRow) {
+                         String value = preferences.getString("CallsRingtone", getString("DefaultRingtone", R.string.DefaultRingtone));
+@@ -1211,7 +1199,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
+                     position == callsSectionRow || position == badgeNumberSection || position == inappSectionRow ||
+                     position == notificationsSectionRow || position == accountsSectionRow) {
+                 return 0;
+-            } else if (position == inappSoundRow || position == inappVibrateRow || position == notificationsServiceConnectionRow ||
++            } else if (position == inappSoundRow || position == inappVibrateRow ||
+                     position == inappPreviewRow || position == contactJoinedRow || position == pinnedMessageRow ||
+                     position == notificationsServiceRow || position == badgeNumberMutedRow || position == badgeNumberMessagesRow ||
+                     position == badgeNumberShowRow || position == inappPriorityRow || position == inchatSoundRow ||
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java
 index 115c4ba1..b52aa210 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/PassportActivity.java
@@ -28467,6 +30781,25 @@ index 0d9a9ae2..78b63112 100644
 +        android:fillColor="#FFFFFFFF"
 +        android:pathData="M70.10 40.98A2.41 2.41 0 0 0 67.01 37.88L34.09 49.88A2.78 2.78 0 0 0 34.23 55.16L45.27 58.50A6.57 6.57 0 0 1 49.68 62.99L52.70 73.63A2.87 2.87 0 0 0 58.15 73.83Z"/>
 +</vector>
+diff --git a/TMessagesProj/src/main/res/drawable/msg_slide_snow.xml b/TMessagesProj/src/main/res/drawable/msg_slide_snow.xml
+new file mode 100644
+index 00000000..853a8b55
+--- /dev/null
++++ b/TMessagesProj/src/main/res/drawable/msg_slide_snow.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="1.6"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round"
++        android:pathData="M12,3.2L12,20.8M4.38,7.6L19.62,16.4M19.62,7.6L4.38,16.4M9.6,4.6L12,7L14.4,4.6M9.6,19.4L12,17L14.4,19.4M4.4,10.4L7.67,9.5L6.8,6.2M19.6,13.6L16.33,14.5L17.2,17.8M17.2,6.2L16.33,9.5L19.6,10.4M6.8,17.8L7.67,14.5L4.4,13.6"/>
++</vector>
 diff --git a/TMessagesProj/src/main/res/drawable/send_extera_24.xml b/TMessagesProj/src/main/res/drawable/send_extera_24.xml
 index ff4261ba..5faac1e8 100644
 --- a/TMessagesProj/src/main/res/drawable/send_extera_24.xml
@@ -28605,7 +30938,7 @@ index 00000000..812121ef
 +        android:pathData="M12,3.2C7,3.2 3.2,7 3.2,12C3.2,17 7.1,20.8 12,20.8C13.3,20.8 14.1,19.9 14.1,18.8C14.1,18.2 13.9,17.8 13.6,17.4C13.3,17.1 13.2,16.7 13.2,16.3C13.2,15.3 14,14.6 15,14.6L16.8,14.6C19.2,14.6 20.8,13 20.8,10.8C20.8,6.4 16.8,3.2 12,3.2ZM7.2,13.3A1.45,1.45 0,1 1,7.2 10.4A1.45,1.45 0,1 1,7.2 13.3ZM9.6,9.1A1.45,1.45 0,1 1,9.6 6.2A1.45,1.45 0,1 1,9.6 9.1ZM14.4,9.1A1.45,1.45 0,1 1,14.4 6.2A1.45,1.45 0,1 1,14.4 9.1ZM16.9,12.6A1.45,1.45 0,1 1,16.9 9.7A1.45,1.45 0,1 1,16.9 12.6Z"/>
 +</vector>
 diff --git a/TMessagesProj/src/main/res/values-ru/extera.xml b/TMessagesProj/src/main/res/values-ru/extera.xml
-index 9107df3f..cfd0d2ae 100644
+index 9107df3f..28e37ee9 100644
 --- a/TMessagesProj/src/main/res/values-ru/extera.xml
 +++ b/TMessagesProj/src/main/res/values-ru/extera.xml
 @@ -13,7 +13,7 @@
@@ -28626,7 +30959,7 @@ index 9107df3f..cfd0d2ae 100644
      <string name="BottomNavigationBarMode">Нижняя панель навигации</string>
      <string name="BottomNavigationModeShow">Показывать</string>
      <string name="BottomNavigationModeHide">Скрывать</string>
-@@ -1414,4 +1416,277 @@
+@@ -1414,4 +1416,319 @@
      <string name="MaximumReactionsGroupValue_many">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
      <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
@@ -28903,6 +31236,48 @@ index 9107df3f..cfd0d2ae 100644
 +    <string name="SlideFolderEmptyRow">Пока нет чатов</string>
 +    <string name="SlideThemesSaving">Фон стоит: включено энергосбережение</string>
 +    <string name="SlideThemesSavingInfo">Пока включено энергосбережение, живые фоны и блики на строке ввода не двигаются. Обычно оно включается само при низком заряде.</string>
++    <string name="SlideNotify">Не приходят уведомления?</string>
++    <string name="SlideNotifyChannel">Связь с Telegram</string>
++    <string name="SlideNotifySign">Slidegram на связи</string>
++    <string name="SlideNotifySignInfo">Чтобы новые сообщения приходили сразу</string>
++    <string name="SlideNotifyLink">Постоянное соединение</string>
++    <string name="SlideNotifyLinkShort">Без него уведомления опаздывают или не приходят</string>
++    <string name="SlideNotifyLinkInfo">Google доставляет уведомления только приложениям, чей ключ есть у Telegram, а у Slidegram его нет. Поэтому он сам держит связь с Telegram, а в шторке видна тихая строка. Её можно скрыть: зажмите её и отключите.</string>
++    <string name="SlideNotifyPhone">Что разрешает телефон</string>
++    <string name="SlideNotifyAllowed">Показ уведомлений</string>
++    <string name="SlideNotifyBattery">Работа без ограничений батареи</string>
++    <string name="SlideNotifyStart">Автозапуск</string>
++    <string name="SlideNotifyYes">Разрешено</string>
++    <string name="SlideNotifyNo">Запрещено</string>
++    <string name="SlideNotifyCheck">Проверить</string>
++    <string name="SlideNotifyPhoneInfo">Если что-то запрещено, телефон закрывает Slidegram в фоне и уведомления не приходят.</string>
++    <string name="SlideNotifyPhoneInfoStart">Если что-то запрещено, телефон закрывает Slidegram в фоне и уведомления не приходят. Включён ли автозапуск, телефон не сообщает: откройте этот пункт и проверьте, что Slidegram там включён.</string>
++    <string name="SlideNotifyTest">Пробное уведомление</string>
++    <string name="SlideNotifyTestText">Уведомления работают</string>
++    <string name="SlideNotifyTestSoon">Придёт через 5 секунд. Приложение можно свернуть.</string>
++    <string name="SlideNotifyTestInfo">Проверяет звук и разрешения телефона. Само соединение лучше проверить сообщением от друга при выключенном экране.</string>
++    <string name="SlideNotifyOffer">Чтобы уведомления приходили</string>
++    <string name="SlideNotifyOfferInfo">Разрешите Slidegram работать без ограничений батареи. Иначе телефон закрывает его в фоне, и сообщения приходят, только когда вы откроете приложение.</string>
++    <string name="SlideNotifyOfferYes">Разрешить</string>
++    <string name="SlideFestive">Новый год</string>
++    <string name="SlideFestiveShort">Гирлянда, снег, шапки и салют</string>
++    <string name="SlideFestiveLeft">До Нового года %1$s</string>
++    <string name="SlideFestiveGarland">Гирлянда на верхних панелях</string>
++    <string name="SlideFestiveCaps">Снег на панелях</string>
++    <string name="SlideFestiveSnow">Снегопад</string>
++    <string name="SlideFestiveHats">Шапки на людях в списке чатов</string>
++    <string name="SlideFestiveSalute">Салют в полночь</string>
++    <string name="SlideFestiveInfo">Всё это само включается 15 декабря и выключается после 14 января. Салют начнётся в полночь 31 декабря, если приложение открыто.</string>
++    <string name="SlideFestiveColors">Цвет гирлянды</string>
++    <string name="SlideFestiveColorsMany">Разноцветная</string>
++    <string name="SlideFestiveColorsWarm">Тёплая</string>
++    <string name="SlideFestiveColorsTheme">Цвет темы</string>
++    <string name="SlideFestiveShow">Показать салют</string>
++    <string name="SlideFestiveShowInfo">Есть и новогодняя тема: «Новогодняя ночь», в разделе «Темы».</string>
++    <string name="SlideFestiveHappy">С Новым годом!</string>
++    <string name="SlideFestiveHappyYear">Пусть %1$d будет добрым</string>
++    <string name="SlideThemeWinter">Новогодняя ночь</string>
++    <string name="SlideTuneSnow">Снег</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/colors.xml b/TMessagesProj/src/main/res/values/colors.xml
 index 7f9cb866..bc9c5cfb 100755
@@ -28918,7 +31293,7 @@ index 7f9cb866..bc9c5cfb 100755
      <color name="ic_background_cyberpunk">#0C0E15</color>
  
 diff --git a/TMessagesProj/src/main/res/values/extera.xml b/TMessagesProj/src/main/res/values/extera.xml
-index 3c57d0cd..ffeda296 100644
+index 3c57d0cd..7991da1b 100644
 --- a/TMessagesProj/src/main/res/values/extera.xml
 +++ b/TMessagesProj/src/main/res/values/extera.xml
 @@ -12,8 +12,8 @@
@@ -28941,7 +31316,7 @@ index 3c57d0cd..ffeda296 100644
      <string name="BottomNavigationBarMode">Bottom Navigation Bar</string>
      <string name="BottomNavigationModeShow">Show</string>
      <string name="BottomNavigationModeHide">Hide</string>
-@@ -1460,4 +1462,277 @@
+@@ -1460,4 +1462,319 @@
      <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
      <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
      <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
@@ -29218,6 +31593,48 @@ index 3c57d0cd..ffeda296 100644
 +    <string name="SlideFolderEmptyRow">No chats yet</string>
 +    <string name="SlideThemesSaving">Backgrounds are paused by power saving</string>
 +    <string name="SlideThemesSavingInfo">While Telegram’s power saving is on, live backgrounds and the glints on the message field stand still. By default it turns on by itself at a low battery.</string>
++    <string name="SlideNotify">No notifications?</string>
++    <string name="SlideNotifyChannel">Connection to Telegram</string>
++    <string name="SlideNotifySign">Slidegram is connected</string>
++    <string name="SlideNotifySignInfo">So that new messages arrive at once</string>
++    <string name="SlideNotifyLink">Permanent connection</string>
++    <string name="SlideNotifyLinkShort">Without it notifications arrive late or not at all</string>
++    <string name="SlideNotifyLinkInfo">Google delivers notifications only to apps whose key Telegram knows, and Slidegram does not have one. So it stays connected to Telegram by itself, with a quiet line among the notifications. You can hide that line by holding it.</string>
++    <string name="SlideNotifyPhone">What the phone allows</string>
++    <string name="SlideNotifyAllowed">Show notifications</string>
++    <string name="SlideNotifyBattery">Work without battery limits</string>
++    <string name="SlideNotifyStart">Autostart</string>
++    <string name="SlideNotifyYes">Allowed</string>
++    <string name="SlideNotifyNo">Not allowed</string>
++    <string name="SlideNotifyCheck">Check</string>
++    <string name="SlideNotifyPhoneInfo">If something here is not allowed, the phone closes Slidegram in the background and notifications stop.</string>
++    <string name="SlideNotifyPhoneInfoStart">If something here is not allowed, the phone closes Slidegram in the background and notifications stop. The phone does not say whether autostart is on: open it and make sure Slidegram is switched on.</string>
++    <string name="SlideNotifyTest">Test notification</string>
++    <string name="SlideNotifyTestText">Notifications work</string>
++    <string name="SlideNotifyTestSoon">It will arrive in 5 seconds. You can leave the app.</string>
++    <string name="SlideNotifyTestInfo">It checks sound and permissions of the phone. The connection is best checked with a message from a friend while the screen is off.</string>
++    <string name="SlideNotifyOffer">So that notifications arrive</string>
++    <string name="SlideNotifyOfferInfo">Allow Slidegram to work without battery limits. Otherwise the phone closes it in the background and messages arrive only when you open the app.</string>
++    <string name="SlideNotifyOfferYes">Allow</string>
++    <string name="SlideFestive">New Year</string>
++    <string name="SlideFestiveShort">Lights, snow, hats and fireworks</string>
++    <string name="SlideFestiveLeft">%1$s until New Year</string>
++    <string name="SlideFestiveGarland">Lights on the top panels</string>
++    <string name="SlideFestiveCaps">Snow on the panels</string>
++    <string name="SlideFestiveSnow">Snowfall</string>
++    <string name="SlideFestiveHats">Hats on people in the chat list</string>
++    <string name="SlideFestiveSalute">Fireworks at midnight</string>
++    <string name="SlideFestiveInfo">All of this turns on by itself on December 15 and off after January 14. Fireworks start at midnight on December 31 if the app is open.</string>
++    <string name="SlideFestiveColors">Colour of the lights</string>
++    <string name="SlideFestiveColorsMany">Many colours</string>
++    <string name="SlideFestiveColorsWarm">Warm</string>
++    <string name="SlideFestiveColorsTheme">The colour of the theme</string>
++    <string name="SlideFestiveShow">Show the fireworks</string>
++    <string name="SlideFestiveShowInfo">There is also a New Year theme: New Year's night, in Themes.</string>
++    <string name="SlideFestiveHappy">Happy New Year!</string>
++    <string name="SlideFestiveHappyYear">Let %1$d be a kind one</string>
++    <string name="SlideThemeWinter">New Year's night</string>
++    <string name="SlideTuneSnow">Snow</string>
  </resources>
 diff --git a/TMessagesProj/src/main/res/values/strings.xml b/TMessagesProj/src/main/res/values/strings.xml
 index 0a4eef0f..637c971f 100644
@@ -29262,10 +31679,10 @@ index 00000000..0bd3435a
 +</paths>
 diff --git a/Tools/slide_themes.py b/Tools/slide_themes.py
 new file mode 100644
-index 00000000..4f5bec0e
+index 00000000..20762a8b
 --- /dev/null
 +++ b/Tools/slide_themes.py
-@@ -0,0 +1,267 @@
+@@ -0,0 +1,268 @@
 +#!/usr/bin/env python3
 +"""Builds the colour files of the Slidegram themes (assets/slide_*.attheme) from Telegram's own ones.
 +
@@ -29281,6 +31698,7 @@ index 00000000..4f5bec0e
 +
 +# surface: the tint of backgrounds; light/dark: factor for the brightness of backgrounds; bubble: outgoing gradient
 +THEMES = {
++    'winter':   dict(dark=True, surface='#13213F', level=1.0, accent='#F2B45C', bubble=('#9C2337', '#C9453F')),
 +    'space':    dict(dark=True, surface='#1A1636', level=.80, accent='#A78BFA', bubble=('#5B3BD6', '#A646CF')),
 +    'water':    dict(dark=True, surface='#0C2F45', level=1.0, accent='#38BFE0', bubble=('#0B6FA8', '#149DAE')),
 +    'aurora':   dict(dark=True, surface='#0B2B30', level=.88, accent='#35D6A0', bubble=('#0B6E72', '#1B9A78')),
