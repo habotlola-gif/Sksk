@@ -60,7 +60,7 @@ export class FightScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.keys = this.input.keyboard!.addKeys('A,D,W,S,J,K,L,SEMICOLON,R') as Record<
+    this.keys = this.input.keyboard!.addKeys('A,D,W,S,J,K,L,SEMICOLON,U,R') as Record<
       string,
       Phaser.Input.Keyboard.Key
     >;
@@ -152,6 +152,9 @@ export class FightScene extends Phaser.Scene {
       if (p.stance === 'block') setGuard(p, 'none');
       setWalk(p, dir);
     }
+
+    const u = this.keys.U;
+    if (u && Phaser.Input.Keyboard.JustDown(u)) startAttack(p, p.def.special);
 
     for (const [key, moveId] of ATTACK_KEYS) {
       const keyObj = this.keys[key];
@@ -314,15 +317,17 @@ export class FightScene extends Phaser.Scene {
     const [p, b] = this.fighters;
     const barW = 130;
 
-    const bar = (x0: number, hp: number, max: number, stamina: number, staminaMax: number, color: number) => {
+    const bar = (x0: number, hp: number, max: number, stamina: number, staminaMax: number, rage: number, color: number) => {
       g.fillStyle(0x000000).fillRect(x0 - 1, 5, barW + 2, 9);
       g.fillStyle(0x552222).fillRect(x0, 6, barW, 7);
       g.fillStyle(color).fillRect(x0, 6, Math.round(barW * Math.max(0, hp / max)), 7);
       g.fillStyle(0x000000).fillRect(x0, 14, barW, 2);
       g.fillStyle(0x66ccff).fillRect(x0, 14, Math.round(barW * Math.max(0, stamina / staminaMax)), 2);
+      g.fillStyle(0x000000).fillRect(x0, 17, barW, 2);
+      g.fillStyle(rage >= 100 ? 0xffffff : 0xb36bff).fillRect(x0, 17, Math.round(barW * Math.min(1, rage / 100)), 2);
     };
 
-    bar(8, p.hp, p.def.maxHp, p.stamina, p.def.maxStamina, 0x6ec36e);
-    bar(VIEW_W - 8 - barW, b.hp, b.def.maxHp, b.stamina, b.def.maxStamina, 0xe05555);
+    bar(8, p.hp, p.def.maxHp, p.stamina, p.def.maxStamina, p.rage, 0x6ec36e);
+    bar(VIEW_W - 8 - barW, b.hp, b.def.maxHp, b.stamina, b.def.maxStamina, b.rage, 0xe05555);
   }
 }

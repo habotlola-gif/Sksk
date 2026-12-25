@@ -1,4 +1,4 @@
-import { canAct, distance } from '../combat/fighter';
+import { canAct, distance, SPECIAL_RAGE_COST } from '../combat/fighter';
 import { MOVES } from '../data/moves';
 import type { Fighter, Guard } from '../combat/types';
 
@@ -81,6 +81,13 @@ function decide(brain: BotBrain, bot: Fighter, opp: Fighter, rng: () => number):
   }
 
   if (!canAct(bot)) return;
+
+  // Суперудар, когда ярость полная и соперник в зоне.
+  const special = MOVES[bot.def.special];
+  if (bot.rage >= SPECIAL_RAGE_COST && special.range >= d && rng() < 0.5) {
+    intent.attack = special.id;
+    return;
+  }
 
   const usable = bot.def.moves
     .map((id) => MOVES[id])

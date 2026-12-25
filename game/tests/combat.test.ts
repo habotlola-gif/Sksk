@@ -71,6 +71,32 @@ describe('удары', () => {
   });
 });
 
+describe('ярость и суперудар', () => {
+  it('удар копит ярость у атакующего и у получившего', () => {
+    const [a, b] = pair();
+    startAttack(a, 'cross');
+    tickFighter(a, MOVES.cross.startup + 1);
+    tickFighter(b, MOVES.cross.startup + 1);
+    expect(resolveHit(a, b)).toBe('hit');
+    expect(a.rage).toBeGreaterThan(0);
+    expect(b.rage).toBeGreaterThan(0);
+  });
+
+  it('суперудар нельзя без полной ярости', () => {
+    const [a] = pair();
+    expect(startAttack(a, a.def.special)).toBe(false);
+  });
+
+  it('суперудар тратит ярость, а не выносливость', () => {
+    const [a] = pair();
+    a.rage = 100;
+    const stamina = a.stamina;
+    expect(startAttack(a, a.def.special)).toBe(true);
+    expect(a.rage).toBe(0);
+    expect(a.stamina).toBe(stamina);
+  });
+});
+
 describe('блок', () => {
   it('высокий блок гасит удар в голову до chip-урона', () => {
     const [a, b] = pair();

@@ -14,6 +14,11 @@ const EXHAUSTED_DAMAGE_MULT = 0.7;
 const CHIP_DAMAGE_MULT = 0.2;
 const BLOCK_STAMINA_MULT = 1.5;
 
+export const SPECIAL_RAGE_COST = 100;
+const RAGE_GAIN_ATTACK = 1.2;
+const RAGE_GAIN_DEFEND = 0.6;
+const RAGE_GAIN_BLOCK = 0.3;
+
 export function createFighter(def: FighterDef, x: number, facing: 1 | -1): Fighter {
   return {
     def,
@@ -28,6 +33,7 @@ export function createFighter(def: FighterDef, x: number, facing: 1 | -1): Fight
     move: null,
     hitLanded: false,
     stunLeft: 0,
+    rage: 0,
   };
 }
 
@@ -43,9 +49,15 @@ export function isAlive(f: Fighter): boolean {
 export function startAttack(f: Fighter, moveId: string): boolean {
   const move = MOVES[moveId];
   if (!move || !canAct(f) || !isAlive(f)) return false;
-  if (f.stamina < move.stamina) return false;
 
-  f.stamina -= move.stamina;
+  if (move.id === f.def.special) {
+    if (f.rage < SPECIAL_RAGE_COST) return false;
+    f.rage -= SPECIAL_RAGE_COST;
+  } else {
+    if (f.stamina < move.stamina) return false;
+    f.stamina -= move.stamina;
+  }
+
   f.stance = 'attack';
   f.guard = 'none';
   f.walkDir = 0;
@@ -153,6 +165,7 @@ export function resolveHit(attacker: Fighter, defender: Fighter): HitResult {
     defender.stamina -= move.stamina * BLOCK_STAMINA_MULT;
     if (defender.stamina > 0) {
       defender.hp = Math.max(0, defender.hp - baseDamage * CHIP_DAMAGE_MULT);
+      defender.rage = Math.min(100, defender.rage + baseDamage * RAGE_GAIN_BLOCK);
       return finish(defender, 'blocked');
     }
     // Выносливость кончилась: блок пробит, удар проходит полностью.
@@ -160,6 +173,8 @@ export function resolveHit(attacker: Fighter, defender: Fighter): HitResult {
   }
 
   defender.hp = Math.max(0, defender.hp - baseDamage);
+  attacker.rage = Math.min(100, attacker.rage + baseDamage * RAGE_GAIN_ATTACK);
+  defender.rage = Math.min(100, defender.rage + baseDamage * RAGE_GAIN_DEFEND);
   pushBack(defender, attacker, move.knockback);
   defender.stance = 'hit';
   defender.guard = 'none';

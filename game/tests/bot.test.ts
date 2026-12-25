@@ -55,6 +55,15 @@ describe('бот', () => {
     expect(intent.guard).toBe('low');
   });
 
+  it('использует суперудар при полной ярости в зоне', () => {
+    const bot = createFighter(FIGHTERS.molot, 130, -1);
+    const opp = createFighter(FIGHTERS.kosa, 100, 1);
+    bot.rage = 100;
+    const brain = createBrain('hard');
+    const intent = thinkBot(brain, bot, opp, 16, () => 0.1);
+    expect(intent.attack).toBe('uppercut');
+  });
+
   it('уровни сложности отличаются по паузе между решениями', () => {
     expect(PROFILES.easy.thinkMs).toBeGreaterThan(PROFILES.medium.thinkMs);
     expect(PROFILES.medium.thinkMs).toBeGreaterThan(PROFILES.hard.thinkMs);

@@ -30,6 +30,8 @@ export interface FighterDef {
   maxStamina: number;
   walkSpeed: number;
   moves: string[];
+  /** id суперудара, доступного при полной ярости */
+  special: string;
 }
 
 export interface Fighter {
@@ -47,6 +49,8 @@ export interface Fighter {
   hitLanded: boolean;
   /** оставшееся оглушение, мс */
   stunLeft: number;
+  /** ярость 0..100, копится от ударов */
+  rage: number;
 }
 
 export type HitResult = 'miss' | 'blocked' | 'hit' | 'ko';
