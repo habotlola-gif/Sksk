@@ -5,8 +5,8 @@
 export const SPRITE_W = 28;
 export const SPRITE_H = 40;
 
-export type Pose = 'idle' | 'guardHigh' | 'guardLow' | 'punch' | 'kick' | 'hit';
-export const POSES: Pose[] = ['idle', 'guardHigh', 'guardLow', 'punch', 'kick', 'hit'];
+export type Pose = 'idle' | 'walk1' | 'walk2' | 'guardHigh' | 'guardLow' | 'punch' | 'kick' | 'hit';
+export const POSES: Pose[] = ['idle', 'walk1', 'walk2', 'guardHigh', 'guardLow', 'punch', 'kick', 'hit'];
 
 export type HairStyle = 'short' | 'mohawk';
 
@@ -80,6 +80,14 @@ const BASE: Skeleton = {
 
 const POSE_OVERRIDES: Record<Pose, Partial<Skeleton>> = {
   idle: {},
+  walk1: {
+    fKn: { x: 16, y: 32 }, fFo: { x: 18, y: 38 },
+    bKn: { x: 8, y: 32 }, bFo: { x: 6, y: 38 },
+  },
+  walk2: {
+    fKn: { x: 14, y: 32 }, fFo: { x: 13, y: 38 },
+    bKn: { x: 10, y: 32 }, bFo: { x: 11, y: 38 },
+  },
   guardHigh: {
     fEl: { x: 18, y: 18 }, fFi: { x: 15, y: 10 },
     bEl: { x: 7, y: 18 }, bFi: { x: 11, y: 9 },
