@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Небесный паркур</title>
-<meta name="claude:search" content="Небесный паркур: 3D-игра в браузере с двумя режимами. Паркур: полоса препятствий (обби) из цветных блоков над облаками, герои Роджоп и Осман, чекпоинты, монеты, рекорды. Хоррор «Не оборачивайся»: тёмная больница от первого лица, фонарик, пять предохранителей и монстр, который двигается, пока на него не смотришь. Клавиатура или телефон. A blocky Roblox-style obby plus a first-person horror game.">
+<meta name="claude:search" content="Небесный паркур: игра в браузере с тремя режимами. Паркур: 3D полоса препятствий (обби) из блоков над облаками. Хоррор «Не оборачивайся»: тёмная больница от первого лица и монстр, который двигается, пока на него не смотришь. Танки: пошаговая 2D-дуэль на двоих за одним экраном, 21 вид оружия и разрушаемая земля. Клавиатура или телефон. Roblox-style obby, first-person horror, Worms-like artillery hotseat.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Dela+Gothic+One&family=Rubik:wght@500;700&display=swap">
@@ -73,11 +73,14 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:ro
 #res div{display:flex;flex-direction:column-reverse}
 #res dt{font-size:14px}
 #res dd{margin:0;font-weight:700;font-size:24px;font-variant-numeric:tabular-nums}
-#horror{grid-column:1/-1;background:#0b0c0e;color:#e9e2d0;box-shadow:0 5px 0 #7d0f0b;min-height:54px}
+#horror,#tanks{min-height:54px;padding-inline:8px}
+#tanks{background:#ff7a2e;box-shadow:0 5px 0 #b84a0c}
+#tanks:active{box-shadow:0 2px 0 #b84a0c}
+#horror{background:#0b0c0e;color:#e9e2d0;box-shadow:0 5px 0 #7d0f0b}
 #horror:active{box-shadow:0 2px 0 #7d0f0b}
 
 #full{position:fixed;top:var(--t);right:var(--r);width:48px;padding:0;display:none;place-items:center}
-body:has(#menu:not([hidden])) #full.can,body:has(#hor:not([hidden]) #hmenu:not([hidden])) #full.can{display:grid}
+body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([hidden])) #full.can,body:has(#hor:not([hidden]) #hmenu:not([hidden])) #full.can{display:grid}
 
 #hor{position:fixed;inset:0;color:#ddd6c4;overflow:hidden}
 #hor>div,#hpad{position:absolute;inset:0}
@@ -113,11 +116,74 @@ body:has(#menu:not([hidden])) #full.can,body:has(#hor:not([hidden]) #hmenu:not([
 .ask section{display:grid;gap:12px;width:min(420px,100%);text-align:center}
 .ask p{margin:0 0 8px}
 #hend[data-win=false]{background:#000!important}
+#tk{position:fixed;inset:0;overflow:hidden;color:#fff}
+#tkp{position:absolute;left:0;right:0;bottom:0;background:var(--ink);padding:10px var(--r) var(--b) var(--l);display:flex;gap:12px;justify-content:center;align-items:stretch;transition:opacity .2s}
+#tkp[data-off=true]>*{opacity:.45}
+#tkp button{width:52px;min-height:52px;padding:0;display:grid;place-items:center;border-radius:12px;background:#34407c;color:#fff;box-shadow:0 4px 0 #0b1233;font-size:24px;touch-action:none}
+#tkp button:active{box-shadow:0 1px 0 #0b1233}
+#tk button:focus-visible{outline-color:var(--sun)}
+#tkp svg{width:26px;height:26px}
+.mv{display:grid;grid-template-columns:52px 52px;gap:5px 8px}
+.mv div{grid-column:1/-1;height:6px;border-radius:3px;background:#34407c;overflow:hidden}
+.mv i{display:block;height:100%;background:#6fd04a}
+.st{display:grid;grid-template-columns:52px 54px 52px;align-items:center;text-align:center;gap:2px}
+.st span{display:grid;line-height:1.1;font-size:13px}
+.st b{font-size:21px;font-variant-numeric:tabular-nums}
+#tkp #tkarm{width:210px;flex:0 1 auto;justify-items:start;grid-template-columns:34px minmax(0,1fr);gap:10px;padding:4px 12px;text-align:left;touch-action:manipulation}
+#tkarm svg{width:34px!important;height:34px!important}
+#tkarm b{display:block;font-size:16px;line-height:1.15}
+#tkarm em{font:500 14px/1.2 Rubik,sans-serif;color:var(--sun)}
+#tkp #tkfire{width:130px;font:400 21px/1 "Dela Gothic One",Rubik,sans-serif;touch-action:manipulation}
+#tkt{position:absolute;top:var(--t);left:var(--l);right:var(--r);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:8px;align-items:start;pointer-events:none}
+.side{background:var(--ink);border-radius:12px;padding:7px 12px 9px;max-width:330px;width:100%;opacity:.8;border:3px solid var(--ink)}
+.side.on{opacity:1;border-color:var(--sun)}
+#tks1{justify-self:end}
+.side p{margin:0 0 4px;display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:15px;line-height:1.2}
+.side div{height:10px;border-radius:5px;background:#34407c;overflow:hidden}
+.side div i{display:block;height:100%;border-radius:5px;transition:width .4s}
+#tkw{background:var(--ink);border-radius:12px;padding:6px 10px;text-align:center;font-size:13px;line-height:1.2;min-width:68px}
+#tkwind{height:20px;display:grid;place-items:center}
+#tkwind svg{width:60px;height:20px;stroke:var(--sun)}
+#tkmenu{pointer-events:auto;width:46px;min-height:46px;padding:0;display:grid;place-items:center;background:var(--ink)!important;color:#fff;box-shadow:none}
+#tktoast{position:absolute;top:22%;left:16px;right:16px;margin:0;text-align:center;font:400 clamp(26px,6vmin,44px)/1.1 "Dela Gothic One",Rubik,sans-serif;text-shadow:0 3px 0 var(--ink),0 0 12px #17204a88;opacity:0;transition:opacity .25s;pointer-events:none}
+#tktoast.on{opacity:1}
+#tkhint,#tkturn{position:absolute;top:calc(var(--t) + 76px);left:50%;transform:translateX(-50%);font-size:14px;transition:opacity .6s;pointer-events:none;background:#17204ad9;border-radius:10px;padding:8px 14px;width:max-content;max-width:calc(100% - 32px);text-align:center}
+#tkturn{pointer-events:auto;color:#fff;box-shadow:none}
+#tkturn{top:calc(var(--t) + 74px);left:var(--l);transform:none;min-height:44px;padding-block:0}
+#tkeye{position:absolute;right:var(--r);top:calc(var(--t) + 74px);width:auto;padding:0 14px;min-height:44px;background:#17204ad9;color:#fff;box-shadow:none;font-size:14px;touch-action:none}
+#tkbag{position:absolute;inset:0;background:#0b1233b3;display:grid;place-items:center;padding:12px}
+#tkbag section{background:var(--ink);border-radius:18px;padding:14px;width:min(980px,100%);max-height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px}
+#tkbag header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#tkbag h2{font-size:24px}
+#tkbag header button{min-height:44px;background:#34407c;color:#fff;box-shadow:none}
+#tklist{overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:8px;overscroll-behavior:contain}
+#tklist button{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;padding:8px 12px;min-height:60px;background:#26315f;color:#fff;box-shadow:none;touch-action:pan-y}
+#tklist button[aria-pressed=true]{background:#46539a;box-shadow:inset 0 0 0 3px var(--sun)}
+#tklist button:disabled{opacity:.35}
+#tklist svg{width:36px;height:36px}
+#tklist b{display:block;font-size:16px;line-height:1.2}
+#tklist small{display:block;font:500 13px/1.25 Rubik,sans-serif;color:#c3cdee}
+#tklist em{font:700 16px/1 Rubik,sans-serif;color:var(--sun)}
+#tk .over{color:var(--ink)}
+@media(max-width:720px) and (min-height:461px){
+  .side{padding:6px 8px 8px}.side p{font-size:13px;gap:4px}#tkw{min-width:0;padding:6px 7px}#tkwind svg{width:46px}
+  #tkp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #tkp .st{grid-template-columns:50px minmax(0,1fr) 50px}#tkp .st button{width:50px}
+  #tkp #tkarm,#tkp #tkfire{width:100%}
+  #tkp .mv{grid-template-columns:1fr 1fr;order:1}#tkp .mv button{width:100%}
+  #tkp #tkarm{order:0}#tkp #tkfire{order:2;grid-column:2;grid-row:2/4;align-self:stretch}#tkp #tkarm{grid-row:2}#tkp .mv{grid-row:3}
+}
+@media(max-height:460px){
+  #tkp{gap:8px;padding-top:7px;padding-bottom:max(8px,env(safe-area-inset-bottom,0px))}
+  #tkp button{min-height:44px;width:44px}.mv{grid-template-columns:44px 44px;gap:3px 6px}.st{grid-template-columns:44px 46px 44px}
+  #tkp #tkarm{width:170px}#tkp #tkfire{width:104px;font-size:18px}
+  #tktoast{top:28%}
+}
 @media(max-height:460px){
   #hor h2{font-size:56px}
   #menu{flex-direction:row;align-items:flex-end;gap:16px}
   #menu header{align-self:flex-start;text-align:left;flex:1}
-  #pick{width:min(400px,52%);gap:10px}
+  #pick{width:min(430px,54%);gap:10px;grid-template-columns:repeat(6,minmax(0,1fr))}#pick .hero{grid-column:span 3}#pick .go,#horror,#tanks{grid-column:span 2;font-size:16px;padding-inline:6px}#pick .go{min-height:54px}
 }
 @media(prefers-reduced-motion:reduce){#toast,#keys{transition:none}}
 </style>
@@ -131,7 +197,8 @@ body:has(#menu:not([hidden])) #full.can,body:has(#hor:not([hidden]) #hmenu:not([
     <button class="hero" id="hero-r" aria-pressed="true"><b>Роджоп</b><span id="rec-r">Быстрее бегает</span></button>
     <button class="hero" id="hero-o" aria-pressed="false"><b>Осман</b><span id="rec-o">Выше прыгает</span></button>
     <button class="go" id="play" disabled>Загрузка…</button>
-    <button id="horror" disabled>Второй режим: хоррор</button>
+    <button id="horror" disabled>Хоррор</button>
+    <button id="tanks" disabled>Танки на двоих</button>
   </div>
 </div>
 
@@ -188,10 +255,35 @@ body:has(#menu:not([hidden])) #full.can,body:has(#hor:not([hidden]) #hmenu:not([
   <div id="hend" class="ask" hidden><section role="dialog" aria-label="Конец"><h2 id="hendt"></h2><p id="hendp"></p><button class="go" id="hagain">Ещё раз</button><button id="hleave">Выйти к паркуру</button></section></div>
 </div>
 
+<div id="tk" hidden>
+  <canvas id="tkv" aria-label="Поле боя"></canvas>
+  <div id="tkt">
+    <div class="side" id="tks0"><p><span>Красный</span><span id="tkn0">100</span></p><div><i id="tkh0" style="background:#ff4f3a"></i></div></div>
+    <div id="tkw">Ветер<div id="tkwind" role="img"></div></div>
+    <div class="side" id="tks1"><p><span>Синий</span><span id="tkn1">100</span></p><div><i id="tkh1" style="background:#2f8be6"></i></div></div>
+    <button id="tkmenu" aria-label="Пауза"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+  <p id="tktoast" role="status"></p>
+  <div id="tkhint">Мышью тяни от танка: угол и сила. A и D: ехать. Стрелки: точный прицел. Q и E: оружие. Пробел: огонь</div>
+  <button id="tkturn" hidden>Повернуть экран</button>
+  <button id="tkeye" hidden>Где враг?</button>
+  <div id="tkp">
+    <div class="mv"><button id="tkl" aria-label="Ехать влево"><svg viewBox="0 0 24 24"><path d="M15 5l-8 7 8 7"/></svg></button><button id="tkr" aria-label="Ехать вправо"><svg viewBox="0 0 24 24"><path d="M9 5l8 7-8 7"/></svg></button><div title="Топливо"><i id="tkfuel"></i></div></div>
+    <div class="st"><button id="tka0" aria-label="Угол меньше">−</button><span>Угол<b id="tkang">45°</b></span><button id="tka1" aria-label="Угол больше">+</button></div>
+    <div class="st"><button id="tkp0" aria-label="Сила меньше">−</button><span>Сила<b id="tkpow">60</b></span><button id="tkp1" aria-label="Сила больше">+</button></div>
+    <button id="tkarm" aria-label="Выбрать оружие"><span></span><span><b></b><em></em></span></button>
+    <button id="tkfire">Огонь!</button>
+  </div>
+  <div id="tkbag" hidden><section role="dialog" aria-label="Оружие"><header><h2>Оружие</h2><button id="tkshut">Закрыть</button></header><div id="tklist"></div></section></div>
+  <div class="over" id="tkstop" hidden><section role="dialog" aria-label="Пауза"><h2>Пауза</h2><button class="go" id="tkgo">Продолжить</button><button id="tknew">Новый бой</button><button id="tksnd" aria-pressed="true">Выключить звук</button><button id="tkquit">Выйти в меню</button></section></div>
+  <div class="over" id="tkend" hidden><section role="dialog" aria-label="Итог боя"><h2 id="tkwt"></h2><p id="tkws"></p><button class="go" id="tkmore">Ещё бой</button><button id="tkleave">Выйти в меню</button></section></div>
+</div>
+
 <button id="full" aria-label="Во весь экран" title="Во весь экран"><svg width="24" height="24" viewBox="0 0 24 24"><path id="fullp" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="horror.js"></script>
+<script src="tanks.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -525,7 +617,8 @@ function boot(saved){
   };
   $('hero-r').onclick=()=>pick('r');$('hero-o').onclick=()=>pick('o');
   $('play').onclick=()=>{wake();begin()};
-  const scary=saved=>{mode('off');$('hud').hidden=true;ac?.suspend();Horror.open({gl,touch,back(){W=0;ac?.resume();pick(S.hero);mode('menu')}},saved)};
+  const enter=(m,saved)=>{mode('off');$('hud').hidden=true;ac?.suspend();m.open({gl,touch,back(){W=0;ac?.resume();pick(S.hero);mode('menu')}},saved)},scary=saved=>enter(Horror,saved);
+  $('tanks').onclick=()=>{Tanks.wake();enter(Tanks)};
   $('horror').onclick=()=>{Horror.wake();scary()};
   $('resume').onclick=()=>{wake();mode('play')};
   $('again').onclick=$('again2').onclick=()=>{wake();begin()};
@@ -606,13 +699,14 @@ function boot(saved){
     gl.render(scene,cam);
   }
   pick(saved?.hero==='o'?'o':'r');
-  $('play').disabled=false;$('play').textContent='Играть';$('horror').disabled=!window.Horror;
+  $('play').disabled=false;$('play').textContent='Играть в паркур';$('horror').disabled=!window.Horror;$('tanks').disabled=!window.Tanks;
   if(saved?.run){S.cp=Math.min(saved.cp|0,LAST-1);S.time=+saved.time||0;S.falls=saved.falls|0;(saved.got||[]).forEach(i=>coins[i]&&(coins[i].got=true));begin(true);mode('pause')}
   if(saved?.horror&&window.Horror)scary(saved.horror);
+  if(saved?.tanks&&window.Tanks)enter(Tanks,saved.tanks);
   requestAnimationFrame(frame);
 }
 const hot=window.claude?.hot;
-hot?.snapshot?.(()=>({horror:window.Horror?.save()||null,hero:S.hero,run:S.mode==='play'||S.mode==='pause',cp:S.cp,time:S.time,falls:S.falls,got:coins.flatMap((c,i)=>c.got?[i]:[])}));
+hot?.snapshot?.(()=>({horror:window.Horror?.save()||null,tanks:window.Tanks?.save()||null,hero:S.hero,run:S.mode==='play'||S.mode==='pause',cp:S.cp,time:S.time,falls:S.falls,got:coins.flatMap((c,i)=>c.got?[i]:[])}));
 if(hot?.ready)hot.ready(boot);else boot(hot?.data);
 }
 </script>
