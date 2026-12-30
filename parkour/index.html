@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Небесный паркур</title>
-<meta name="claude:search" content="Небесный паркур: игра в браузере с тремя режимами. Паркур: 3D полоса препятствий (обби) из блоков над облаками. Хоррор «Не оборачивайся»: тёмная больница от первого лица и монстр, который двигается, пока на него не смотришь. Танки: пошаговая 2D-дуэль на двоих за одним экраном, 25 видов оружия и разрушаемая земля. Клавиатура или телефон. Roblox-style obby, first-person horror, Worms-like artillery hotseat.">
+<meta name="claude:search" content="Небесный паркур: игра в браузере с четырьмя режимами. Паркур: 3D полоса препятствий (обби) из блоков над облаками. Хоррор «Не оборачивайся»: тёмная больница от первого лица и монстр, который двигается, пока на него не смотришь. Танки: пошаговая 2D-дуэль на двоих за одним экраном, 25 видов оружия и разрушаемая земля. «Шаткий бой»: пиксельная драка на двоих с физикой тел. Roblox-style obby, first-person horror, Worms-like artillery hotseat, two-player pixel ragdoll fighting.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Dela+Gothic+One&family=Rubik:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Dela+Gothic+One&family=Press+Start+2P&family=Rubik:wght@500;700&display=swap">
 <style>
 :root{--ink:#17204a;--sun:#ffd02e;--sunlow:#d99a00;--hot:#ff4f3a;--paper:#fff;
   --t:max(12px,env(safe-area-inset-top,0px));--b:max(16px,env(safe-area-inset-bottom,0px));
@@ -34,7 +34,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:ro
 #menu h1{font-size:clamp(34px,8.4vmin,60px);text-shadow:0 4px 0 #1657a8}
 #menu header p{margin:8px 0 0;font-weight:700;text-shadow:0 1px 4px #0d3f80}
 #pick{width:min(560px,100%);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-#pick .go{grid-column:1/-1}
+#pick .go{font-size:18px;padding-inline:8px}
 #pick .hero{display:block;text-align:center;padding:12px 10px;line-height:1.3}
 .hero b{display:block;font:400 21px/1.15 "Dela Gothic One",Rubik,sans-serif}
 .hero span{display:block;font-weight:500;font-size:14px;margin-top:3px}
@@ -73,14 +73,16 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:ro
 #res div{display:flex;flex-direction:column-reverse}
 #res dt{font-size:14px}
 #res dd{margin:0;font-weight:700;font-size:24px;font-variant-numeric:tabular-nums}
-#horror,#tanks{min-height:54px;padding-inline:8px}
+#horror,#tanks,#duel{min-height:54px;padding-inline:8px}
+#duel{background:#7a3cf0;color:#fff;box-shadow:0 5px 0 #4a1f9e}
+#duel:active{box-shadow:0 2px 0 #4a1f9e}
 #tanks{background:#ff7a2e;box-shadow:0 5px 0 #b84a0c}
 #tanks:active{box-shadow:0 2px 0 #b84a0c}
 #horror{background:#0b0c0e;color:#e9e2d0;box-shadow:0 5px 0 #7d0f0b}
 #horror:active{box-shadow:0 2px 0 #7d0f0b}
 
 #full{position:fixed;top:var(--t);right:var(--r);width:48px;padding:0;display:none;place-items:center}
-body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([hidden])) #full.can,body:has(#hor:not([hidden]) #hmenu:not([hidden])) #full.can{display:grid}
+body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([hidden])) #full.can,body:has(#dl:not([hidden]) #dlstop:not([hidden])) #full.can,body:has(#hor:not([hidden]) #hmenu:not([hidden])) #full.can{display:grid}
 
 #hor{position:fixed;inset:0;color:#ddd6c4;overflow:hidden}
 #hor>div,#hpad{position:absolute;inset:0}
@@ -166,6 +168,51 @@ body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([
 #tklist small{display:block;font:500 13px/1.25 Rubik,sans-serif;color:#c3cdee}
 #tklist em{font:700 16px/1 Rubik,sans-serif;color:var(--sun)}
 #tk .over{color:var(--ink)}
+/* Шаткий бой */
+#dl{position:fixed;inset:0;overflow:hidden;color:#fff;background:#1b1430;user-select:none;-webkit-user-select:none}
+#dl,#dl button{font-family:"Press Start 2P",Rubik,monospace}
+#dlv{position:absolute;left:0;top:0;image-rendering:pixelated}
+#dlt{position:absolute;top:var(--t);left:var(--l);right:var(--r);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 44px;gap:10px;align-items:start;pointer-events:none}
+#dlt.off .dlside,#dlt.off #dlc,#dlt.off #dlmenu{visibility:hidden}
+.dlside p{margin:0 0 6px;display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;line-height:1.2;text-shadow:2px 2px 0 #1b1430}
+.dlside p b{font-weight:400;overflow:hidden;white-space:nowrap}
+.dlside p span{display:flex;gap:4px;flex:none}.dlside p span i{width:10px;height:10px;background:var(--sun);box-shadow:0 0 0 2px #1b1430}.dlside p span .no{background:#4a4068}
+.dlbar{height:16px;background:#4a4068;box-shadow:0 0 0 3px #1b1430,0 0 0 5px #ffffffd9;margin:0 5px;overflow:hidden;display:flex}
+.dlbar i{display:block;height:100%;transition:width .18s steps(5)}
+.dlbar.sm{height:6px;margin-top:9px;width:62%;box-shadow:0 0 0 2px #1b1430}.dlbar.sm i{background:#ffd84a;transition:none}
+#dls0 .dlbar i{background:#ff4b3e}#dls1 .dlbar i{background:#3d9bff}#dls0 .dlbar.sm i,#dls1 .dlbar.sm i{background:#ffd84a}
+#dls0 .dlbar{justify-content:flex-end}#dls0 .dlbar.sm{margin-left:auto}#dls1 p{flex-direction:row-reverse}
+.dlside.full .sm i{animation:dlf .3s steps(2) infinite}@keyframes dlf{50%{background:#fff}}
+#dlc{font-size:22px;min-width:52px;text-align:center;text-shadow:3px 3px 0 #1b1430;padding-top:12px}
+#dlmenu{pointer-events:auto;width:44px;min-height:44px;padding:0;display:grid;place-items:center;background:#1b1430;color:#fff;border-radius:0;box-shadow:0 0 0 2px #ffffffd9}
+#dlmenu svg{fill:none;stroke:currentColor;stroke-width:3}
+#dlsay{position:absolute;left:0;right:0;top:21%;margin:0;text-align:center;font-size:clamp(16px,3vw,24px);text-shadow:3px 3px 0 #1b1430;opacity:0;pointer-events:none;color:#ffe89a}
+#dlsay.on{opacity:1}#dlsay.big{font-size:clamp(22px,5vw,44px);color:#fff}
+#dlsay.on.big{animation:dlz .22s steps(4)}@keyframes dlz{from{transform:scale(2.2)}}
+.dlpad{position:absolute;bottom:var(--b);display:grid;grid-template-columns:repeat(3,58px);gap:7px;touch-action:none}
+.dlpad[hidden],#dlpick[hidden]{display:none}
+#dlp0{left:var(--l)}#dlp1{right:var(--r)}
+.dlpad button{height:54px;min-height:54px;padding:0;border-radius:0;font-size:9px;display:grid;place-items:center;color:#fff;touch-action:none;box-shadow:0 0 0 2px #1b1430}
+#dlp0 button{background:#a8202ad9}#dlp1 button{background:#1c4faed9}
+.dlpad button.on{filter:brightness(1.6)}
+.dlpad svg{width:24px;fill:none;stroke:currentColor;stroke-width:4;pointer-events:none}
+.dlpad [data-k=pow]{opacity:.55}.dlpad.full [data-k=pow]{opacity:1;background:var(--sun)!important;color:#1b1430}
+#dlpick{position:absolute;left:0;right:0;bottom:0;padding:10px var(--r) var(--b) var(--l);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 14px;max-width:920px;margin:auto}
+.dlq{background:#1b1430f2;box-shadow:0 0 0 3px #ff4b3e;padding:12px;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:10px 8px;align-items:center}
+.dlq+.dlq{box-shadow:0 0 0 3px #3d9bff}
+.dlq div{text-align:center;display:grid;gap:7px;align-content:center;min-height:98px}
+.dlq div b{font-weight:400;font-size:15px;line-height:1.2}.dlq div span{font-size:9px;line-height:1.4;color:#ffd84a}
+.dlq div small{font:500 13px/1.3 Rubik,sans-serif;color:#d9d2f0}.dlq div em{font-style:normal;color:#fff}
+#dlpick button{border-radius:0;min-height:44px;font-size:11px;line-height:1.3;padding:6px 8px;background:#4a4068;color:#fff;box-shadow:none}
+.dlq>button svg{width:22px;fill:none;stroke:currentColor;stroke-width:4;display:block;margin:auto}
+#dlpick .rd{grid-column:1/-1}#dlr0{background:#c22c28}#dlr1{background:#2563c4}#dlpick .rd[aria-pressed=true]{background:#2f9e55}
+#dlfoot{grid-column:1/-1;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;align-items:center}
+#dlhint{position:absolute;top:var(--t);left:var(--l);right:var(--r);margin:0;text-align:center;font:500 14px/1.4 Rubik,sans-serif;text-shadow:0 2px 0 #1b1430}
+#dlpick[hidden]~#dlhint{display:none}
+#dl .over{color:var(--ink)}#dl .over section{border-radius:0}#dl .over button{border-radius:0;font-size:13px}#dl .over h2{font-size:20px;line-height:1.4;font-family:inherit}#dl .over p{font-family:Rubik,sans-serif}
+@media(max-width:720px){#dlt{gap:7px}.dlside p{font-size:9px}.dlbar{height:12px}#dlc{font-size:15px;min-width:34px}#dlpick{gap:8px 10px}.dlq{padding:8px;grid-template-columns:1fr 1fr;gap:8px}.dlq div{grid-column:1/-1;grid-row:1;min-height:132px}.dlq div b{font-size:12px}.dlpad{grid-template-columns:repeat(3,54px);gap:6px}}
+@media(max-height:460px){.dlq{padding:8px;gap:6px 8px}.dlq div{min-height:78px;gap:4px}.dlq div small{font-size:12px}#dlpick{gap:7px 12px;padding-top:4px}#dlhint{font-size:12px}}
+
 @media(max-width:720px) and (min-height:461px){
   .side{padding:6px 8px 8px}.side p{font-size:13px;gap:4px}#tkw{min-width:0;padding:6px 7px}#tkwind svg{width:46px}
   #tkp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -184,7 +231,7 @@ body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([
   #hor h2{font-size:56px}
   #menu{flex-direction:row;align-items:flex-end;gap:16px}
   #menu header{align-self:flex-start;text-align:left;flex:1}
-  #pick{width:min(430px,54%);gap:10px;grid-template-columns:repeat(6,minmax(0,1fr))}#pick .hero{grid-column:span 3}#pick .go,#horror,#tanks{grid-column:span 2;font-size:16px;padding-inline:6px}#pick .go{min-height:54px}
+  #pick{width:min(430px,54%);gap:10px}#pick .go,#horror,#tanks,#duel{font-size:16px;padding-inline:6px;min-height:50px}
 }
 @media(prefers-reduced-motion:reduce){#toast,#keys{transition:none}}
 </style>
@@ -200,6 +247,7 @@ body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([
     <button class="go" id="play" disabled>Загрузка…</button>
     <button id="horror" disabled>Хоррор</button>
     <button id="tanks" disabled>Танки на двоих</button>
+    <button id="duel" disabled>Бой на двоих</button>
   </div>
 </div>
 
@@ -280,11 +328,33 @@ body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([
   <div class="over" id="tkend" hidden><section role="dialog" aria-label="Итог боя"><h2 id="tkwt"></h2><p id="tkws"></p><button class="go" id="tkmore">Ещё бой</button><button id="tkleave">Выйти в меню</button></section></div>
 </div>
 
+<div id="dl" hidden>
+  <canvas id="dlv" aria-label="Арена"></canvas>
+  <div id="dlt">
+    <div class="dlside" id="dls0"><p><b id="dln0"></b><span id="dlw0"></span></p><div class="dlbar"><i id="dlh0"></i></div><div class="dlbar sm"><i id="dlm0"></i></div></div>
+    <div id="dlc">60</div>
+    <div class="dlside" id="dls1"><p><b id="dln1"></b><span id="dlw1"></span></p><div class="dlbar"><i id="dlh1"></i></div><div class="dlbar sm"><i id="dlm1"></i></div></div>
+    <button id="dlmenu" aria-label="Пауза"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+  <p id="dlsay" role="status"></p>
+  <div class="dlpad" id="dlp0" hidden><button data-k="u" aria-label="Прыжок"><svg viewBox="0 0 24 24"><path d="M4 15l8-8 8 8"/></svg></button><button data-k="d" aria-label="Блок"><svg viewBox="0 0 24 24"><path d="M4 9l8 8 8-8"/></svg></button><button data-k="hit">Удар</button><button data-k="l" aria-label="Влево"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button data-k="r" aria-label="Вправо"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button><button data-k="pow">Сила</button></div>
+  <div class="dlpad" id="dlp1" hidden><button data-k="u" aria-label="Прыжок"><svg viewBox="0 0 24 24"><path d="M4 15l8-8 8 8"/></svg></button><button data-k="d" aria-label="Блок"><svg viewBox="0 0 24 24"><path d="M4 9l8 8 8-8"/></svg></button><button data-k="hit">Удар</button><button data-k="l" aria-label="Влево"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button data-k="r" aria-label="Вправо"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button><button data-k="pow">Сила</button></div>
+  <div id="dlpick" hidden>
+    <section class="dlq" aria-label="Красный игрок"><button id="dla0" aria-label="Предыдущий боец"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div id="dlq0"></div><button id="dlb0" aria-label="Следующий боец"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button><button class="rd" id="dlr0">Выбрать</button></section>
+    <section class="dlq" aria-label="Синий игрок"><button id="dla1" aria-label="Предыдущий боец"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div id="dlq1"></div><button id="dlb1" aria-label="Следующий боец"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button><button class="rd" id="dlr1">Выбрать</button></section>
+    <div id="dlfoot"><button id="dlland"></button><button id="dlback">Выйти в меню</button></div>
+  </div>
+  <p id="dlhint"></p>
+  <div class="over" id="dlstop" hidden><section role="dialog" aria-label="Пауза"><h2>Пауза</h2><button class="go" id="dlgo">Продолжить</button><button id="dlnew">Сменить бойцов</button><button id="dlsnd" aria-pressed="true">Выключить звук</button><button id="dlquit">Выйти в меню</button></section></div>
+  <div class="over" id="dlend" hidden><section role="dialog" aria-label="Итог боя"><h2 id="dlet"></h2><p id="dles"></p><button class="go" id="dlmore">Реванш</button><button id="dlswap">Сменить бойцов</button><button id="dlleave">Выйти в меню</button></section></div>
+</div>
+
 <button id="full" aria-label="Во весь экран" title="Во весь экран"><svg width="24" height="24" viewBox="0 0 24 24"><path id="fullp" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="horror.js"></script>
 <script src="tanks.js"></script>
+<script src="fight.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -620,6 +690,7 @@ function boot(saved){
   $('play').onclick=()=>{wake();begin()};
   const enter=(m,saved)=>{mode('off');$('hud').hidden=true;ac?.suspend();m.open({gl,touch,back(){W=0;ac?.resume();pick(S.hero);mode('menu')}},saved)},scary=saved=>enter(Horror,saved);
   $('tanks').onclick=()=>{Tanks.wake();enter(Tanks)};
+  $('duel').onclick=()=>{Duel.wake();enter(Duel)};
   $('horror').onclick=()=>{Horror.wake();scary()};
   $('resume').onclick=()=>{wake();mode('play')};
   $('again').onclick=$('again2').onclick=()=>{wake();begin()};
@@ -700,14 +771,15 @@ function boot(saved){
     gl.render(scene,cam);
   }
   pick(saved?.hero==='o'?'o':'r');
-  $('play').disabled=false;$('play').textContent='Играть в паркур';$('horror').disabled=!window.Horror;$('tanks').disabled=!window.Tanks;
+  $('play').disabled=false;$('play').textContent='Играть в паркур';$('horror').disabled=!window.Horror;$('tanks').disabled=!window.Tanks;$('duel').disabled=!window.Duel;
   if(saved?.run){S.cp=Math.min(saved.cp|0,LAST-1);S.time=+saved.time||0;S.falls=saved.falls|0;(saved.got||[]).forEach(i=>coins[i]&&(coins[i].got=true));begin(true);mode('pause')}
   if(saved?.horror&&window.Horror)scary(saved.horror);
   if(saved?.tanks&&window.Tanks)enter(Tanks,saved.tanks);
+  if(saved?.duel&&window.Duel)enter(Duel,saved.duel);
   requestAnimationFrame(frame);
 }
 const hot=window.claude?.hot;
-hot?.snapshot?.(()=>({horror:window.Horror?.save()||null,tanks:window.Tanks?.save()||null,hero:S.hero,run:S.mode==='play'||S.mode==='pause',cp:S.cp,time:S.time,falls:S.falls,got:coins.flatMap((c,i)=>c.got?[i]:[])}));
+hot?.snapshot?.(()=>({horror:window.Horror?.save()||null,tanks:window.Tanks?.save()||null,duel:window.Duel?.save()||null,hero:S.hero,run:S.mode==='play'||S.mode==='pause',cp:S.cp,time:S.time,falls:S.falls,got:coins.flatMap((c,i)=>c.got?[i]:[])}));
 if(hot?.ready)hot.ready(boot);else boot(hot?.data);
 }
 </script>
