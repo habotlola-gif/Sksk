@@ -151,12 +151,12 @@ body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([
 #tkturn{pointer-events:auto;color:#fff;box-shadow:none}
 #tkturn{top:calc(var(--t) + 74px);left:var(--l);transform:none;min-height:44px;padding-block:0}
 #tkeye{position:absolute;right:var(--r);top:calc(var(--t) + 74px);width:auto;padding:0 14px;min-height:44px;background:#17204ad9;color:#fff;box-shadow:none;font-size:14px;touch-action:none}
-#tkbag{position:absolute;inset:0;background:#0b1233b3;display:grid;place-items:center;padding:12px}
-#tkbag section{background:var(--ink);border-radius:18px;padding:14px;width:min(980px,100%);max-height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px}
+#tkbag{position:absolute;inset:0;background:#0b1233b3;display:flex;align-items:center;justify-content:center;padding:var(--t) 12px max(12px,env(safe-area-inset-bottom,0px))}
+#tkbag section{background:var(--ink);border-radius:18px;padding:14px;width:min(980px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px}
 #tkbag header{display:flex;justify-content:space-between;align-items:center;gap:10px}
 #tkbag h2{font-size:24px}
 #tkbag header button{min-height:44px;background:#34407c;color:#fff;box-shadow:none}
-#tklist{overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:8px;overscroll-behavior:contain}
+#tklist{flex:0 1 auto;min-height:0;overflow:hidden auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;scrollbar-color:var(--sun) #26315f;padding:3px 6px 3px 3px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:8px;overscroll-behavior:contain}
 #tklist button{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;padding:8px 12px;min-height:60px;background:#26315f;color:#fff;box-shadow:none;touch-action:pan-y}
 #tklist button[aria-pressed=true]{background:#46539a;box-shadow:inset 0 0 0 3px var(--sun)}
 #tklist button:disabled{opacity:.35}

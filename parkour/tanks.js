@@ -263,7 +263,7 @@ const hooks={
 const show=m=>{G.mode=m;$('tkstop').hidden=m!=='pause';$('tkend').hidden=m!=='end';$('tkbag').hidden=true;hush=false;keys.clear();held.clear();dir=0;aimId=null;peek=false;const b={pause:'tkgo',end:'tkmore'}[m];if(b)$(b).focus({preventScroll:true});else document.activeElement?.blur?.()};
 const turnUp=d=>{const t=me();if(G.phase!=='aim')return;t.ang=clamp(t.ang+(t.ang>90?-d:d),-35,215);hooks.aim()},power=d=>{const t=me();if(G.phase!=='aim')return;t.pow=clamp(t.pow+d,5,100);hooks.aim()};
 const keyAim=dt=>{const t=me();if(G.phase!=='aim'||hush)return;const f=keys.has('ShiftLeft')?12:46,a=(keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0),p=(keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0);if(a){t.ang=clamp(t.ang+a*f*dt,-35,215);hooks.aim()}if(p){t.pow=clamp(t.pow+p*f*dt,5,100);hooks.aim()}};
-const bag=v=>{hush=v;$('tkbag').hidden=!v;if(!v){document.activeElement?.blur?.();return}const t=me();$('tklist').innerHTML=ARMS.map((a,i)=>`<button data-i="${i}" ${t.ammo[i]?'':'disabled'} aria-pressed="${i===t.arm}">${a.i}<span><b>${a.n}</b><small>${a.d}</small></span><em>${cnt(t.ammo[i])}</em></button>`).join('');$('tklist').scrollTop=0};
+const bag=v=>{hush=v;$('tkbag').hidden=!v;if(!v){document.activeElement?.blur?.();return}const t=me();$('tklist').innerHTML=ARMS.map((a,i)=>`<button data-i="${i}" ${t.ammo[i]?'':'disabled'} aria-pressed="${i===t.arm}">${a.i}<span><b>${a.n}</b><small>${a.d}</small></span><em>${cnt(t.ammo[i])}</em></button>`).join('');$('tklist').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'})};
 const swap=d=>{const t=me();if(G.phase!=='aim')return;let i=t.arm;do i=(i+d+ARMS.length)%ARMS.length;while(!t.ammo[i]);t.arm=i;S('click');hooks.hud()};
 let bound=false;
 function bind(){
