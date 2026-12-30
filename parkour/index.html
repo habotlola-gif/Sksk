@@ -76,6 +76,9 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:ro
 #horror{grid-column:1/-1;background:#0b0c0e;color:#e9e2d0;box-shadow:0 5px 0 #7d0f0b;min-height:54px}
 #horror:active{box-shadow:0 2px 0 #7d0f0b}
 
+#full{position:fixed;top:var(--t);right:var(--r);width:48px;padding:0;display:none;place-items:center}
+body:has(#menu:not([hidden])) #full.can,body:has(#hor:not([hidden]) #hmenu:not([hidden])) #full.can{display:grid}
+
 #hor{position:fixed;inset:0;color:#ddd6c4;overflow:hidden}
 #hor>div,#hpad{position:absolute;inset:0}
 #hpad{touch-action:none}
@@ -185,11 +188,20 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:ro
   <div id="hend" class="ask" hidden><section role="dialog" aria-label="Конец"><h2 id="hendt"></h2><p id="hendp"></p><button class="go" id="hagain">Ещё раз</button><button id="hleave">Выйти к паркуру</button></section></div>
 </div>
 
+<button id="full" aria-label="Во весь экран" title="Во весь экран"><svg width="24" height="24" viewBox="0 0 24 24"><path id="fullp" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="horror.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
+{ /* полный экран: браузер разрешает его только по нажатию */
+  const f=$('full'),el=document.documentElement,now=()=>document.fullscreenElement||document.webkitFullscreenElement;
+  if(document.fullscreenEnabled||document.webkitFullscreenEnabled)f.classList.add('can');
+  f.onclick=()=>{try{const q=now()?(document.exitFullscreen||document.webkitExitFullscreen).call(document):(el.requestFullscreen||el.webkitRequestFullscreen).call(el);q?.catch?.(()=>f.classList.remove('can'))}catch(e){f.classList.remove('can')}f.blur()};
+  const upd=()=>{const on=!!now();$('fullp').setAttribute('d',on?'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');f.title=on?'Выйти из полного экрана':'Во весь экран';f.setAttribute('aria-label',f.title)};
+  for(const e of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(e,upd);
+}
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /* ---------- Герои: имена и характеристики меняются здесь ---------- */
