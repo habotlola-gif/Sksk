@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Небесный паркур</title>
-<meta name="claude:search" content="Небесный паркур: 3D-игра в браузере, полоса препятствий (обби) из цветных блоков высоко над облаками. Игрок выбирает героя, Роджопа или Османа, и проходит восемь участков: лава, узкие балки, движущиеся платформы, вертушки, хрупкие плитки, батуты. Есть чекпоинты, монеты, таймер и рекорды. Управление с клавиатуры или пальцем на телефоне. A blocky Roblox-style obby parkour platformer.">
+<meta name="claude:search" content="Небесный паркур: 3D-игра в браузере с двумя режимами. Паркур: полоса препятствий (обби) из цветных блоков над облаками, герои Роджоп и Осман, чекпоинты, монеты, рекорды. Хоррор «Не оборачивайся»: тёмная больница от первого лица, фонарик, пять предохранителей и монстр, который двигается, пока на него не смотришь. Клавиатура или телефон. A blocky Roblox-style obby plus a first-person horror game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Rubik:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Dela+Gothic+One&family=Rubik:wght@500;700&display=swap">
 <style>
 :root{--ink:#17204a;--sun:#ffd02e;--sunlow:#d99a00;--hot:#ff4f3a;--paper:#fff;
   --t:max(12px,env(safe-area-inset-top,0px));--b:max(16px,env(safe-area-inset-bottom,0px));
@@ -73,7 +73,45 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:ro
 #res div{display:flex;flex-direction:column-reverse}
 #res dt{font-size:14px}
 #res dd{margin:0;font-weight:700;font-size:24px;font-variant-numeric:tabular-nums}
+#horror{grid-column:1/-1;background:#0b0c0e;color:#e9e2d0;box-shadow:0 5px 0 #7d0f0b;min-height:54px}
+#horror:active{box-shadow:0 2px 0 #7d0f0b}
+
+#hor{position:fixed;inset:0;color:#ddd6c4;overflow:hidden}
+#hor>div,#hpad{position:absolute;inset:0}
+#hpad{touch-action:none}
+#hgrain{inset:-60px!important;width:calc(100% + 120px);height:calc(100% + 120px);pointer-events:none}
+#hvig{pointer-events:none;background:radial-gradient(ellipse at center,#0000 38%,#000c 100%)}
+#hblack{pointer-events:none;opacity:0;background:#000}
+#hor button{background:#d8d0bb;color:#14110d;box-shadow:none;border-radius:4px}
+#hor button:active{transform:none;background:#fff}
+#hor button:focus-visible{outline-color:#d8d0bb}
+#hor button.go{background:#8f120d;color:#fff}
+#hor button.go:active{background:#b51811}
+#hor h2{font:700 clamp(58px,15vmin,120px)/.88 "Amatic SC",Rubik,sans-serif}
+#hor #hmenu{display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:12px;padding:var(--t) var(--r) calc(var(--b) + 14px) max(var(--l),6vw);pointer-events:none;background:linear-gradient(0deg,#000d,#0000 62%)}
+#hmenu>*{pointer-events:auto}
+#hmenu p{margin:0;max-width:34em}
+#hmenu .row{display:flex;flex-wrap:wrap;gap:10px}
+#hmenu .go{min-width:170px}
+#hhud{pointer-events:none}
+#hfuse{position:absolute;top:calc(var(--t) + 14px);left:var(--l);display:flex;gap:7px}
+#hfuse i{width:11px;height:24px;border-radius:3px;border:2px solid #ddd6c480}
+#hfuse i.on{background:#ffb347;border-color:#ffb347}
+#hpause{position:absolute;top:var(--t);right:var(--r);width:48px;padding:0;display:grid;place-items:center;pointer-events:auto;background:#0009!important;color:#ddd6c4!important}
+#hrun{position:absolute;left:50%;bottom:calc(var(--b) + 6px);width:150px;margin-left:-75px;height:4px;background:#ddd6c433;opacity:0;transition:opacity .4s}
+#hrun i{display:block;height:100%;background:#ddd6c4}
+#hrun.low i{background:#b51811}
+#hkeys{position:absolute;left:var(--l);bottom:var(--b);font-size:14px;transition:opacity .8s;background:#000a;padding:6px 10px;border-radius:4px}
+#hstick{position:absolute;left:calc(var(--l) + 12px);bottom:calc(var(--b) + 14px);width:124px;height:124px;border-radius:50%;border:2px solid #ddd6c44d}
+#hstick i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:#ddd6c459}
+#hsay{position:absolute;left:16px;right:16px;bottom:23%;margin:0;text-align:center;font-weight:700;font-size:18px;opacity:0;transition:opacity .4s;text-shadow:0 0 8px #000,0 0 3px #000;pointer-events:none;text-wrap:balance}
+#hsay.on{opacity:1}
+#hor .ask{display:grid;place-items:center;background:#000c;padding:16px;overflow:auto}
+.ask section{display:grid;gap:12px;width:min(420px,100%);text-align:center}
+.ask p{margin:0 0 8px}
+#hend[data-win=false]{background:#000!important}
 @media(max-height:460px){
+  #hor h2{font-size:56px}
   #menu{flex-direction:row;align-items:flex-end;gap:16px}
   #menu header{align-self:flex-start;text-align:left;flex:1}
   #pick{width:min(400px,52%);gap:10px}
@@ -90,6 +128,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:ro
     <button class="hero" id="hero-r" aria-pressed="true"><b>Роджоп</b><span id="rec-r">Быстрее бегает</span></button>
     <button class="hero" id="hero-o" aria-pressed="false"><b>Осман</b><span id="rec-o">Выше прыгает</span></button>
     <button class="go" id="play" disabled>Загрузка…</button>
+    <button id="horror" disabled>Второй режим: хоррор</button>
   </div>
 </div>
 
@@ -124,7 +163,30 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:ro
   <button id="swap2">Сменить героя</button>
 </section></div>
 
+<div id="hor" hidden>
+  <div id="hview"><div id="hpad"></div></div>
+  <div id="hgrain"></div><div id="hvig"></div>
+  <div id="hblack"></div>
+  <div id="hhud" hidden>
+    <div id="hfuse" role="img"></div>
+    <div id="hrun"><i></i></div>
+    <div id="hkeys">WASD: идти. Shift: бежать. Мышь: смотреть. Esc: пауза</div>
+    <div id="hstick" hidden><i></i></div>
+    <button id="hpause" aria-label="Пауза"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+  <p id="hsay" role="status"></p>
+  <div id="hmenu">
+    <h2>Не оборачивайся</h2>
+    <p>Больница закрыта двенадцать лет. Найди пять предохранителей и открой выход. Ты здесь не один: оно двигается, только пока ты на него не смотришь.</p>
+    <p>Внимание: темнота, громкие звуки и резкие испуги. Лучше в наушниках. <span id="hbest"></span></p>
+    <div class="row"><button class="go" id="hgo">Войти</button><button id="hback">Вернуться к паркуру</button></div>
+  </div>
+  <div id="hstop" class="ask" hidden><section role="dialog" aria-label="Пауза"><h2>Оно ждёт</h2><button class="go" id="hresume">Продолжить</button><button id="hsnd" aria-pressed="true">Выключить звук</button><button id="hquit">Выйти к паркуру</button></section></div>
+  <div id="hend" class="ask" hidden><section role="dialog" aria-label="Конец"><h2 id="hendt"></h2><p id="hendp"></p><button class="go" id="hagain">Ещё раз</button><button id="hleave">Выйти к паркуру</button></section></div>
+</div>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="horror.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -451,6 +513,8 @@ function boot(saved){
   };
   $('hero-r').onclick=()=>pick('r');$('hero-o').onclick=()=>pick('o');
   $('play').onclick=()=>{wake();begin()};
+  const scary=saved=>{mode('off');$('hud').hidden=true;ac?.suspend();Horror.open({gl,touch,back(){W=0;ac?.resume();pick(S.hero);mode('menu')}},saved)};
+  $('horror').onclick=()=>{Horror.wake();scary()};
   $('resume').onclick=()=>{wake();mode('play')};
   $('again').onclick=$('again2').onclick=()=>{wake();begin()};
   $('swap').onclick=$('swap2').onclick=()=>{pick(S.hero);mode('menu')};
@@ -491,7 +555,7 @@ function boot(saved){
   const size=()=>{const w=innerWidth,h=innerHeight;if(w===W&&h===Hh)return;W=w;Hh=h;gl.setPixelRatio(Math.min(devicePixelRatio||1,touch?1.75:2));gl.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?74:60;cam.updateProjectionMatrix()};
   const eye=new THREE.Vector3(),aim=new THREE.Vector3(),mid=new THREE.Vector3();let prev=performance.now(),shown='';
   function frame(now){
-    requestAnimationFrame(frame);size();
+    requestAnimationFrame(frame);if(S.mode==='off'){prev=now;return}size();
     const dt=Math.min(.05,(now-prev)/1000);prev=now;const run=S.mode==='play'||S.mode==='won';
     if(S.mode==='play')read();
     if(run){const n=Math.ceil(dt*120)||1;for(let i=0;i<n;i++){const t=S.time;step(dt/n);if(S.mode==='won')S.time=t}}
@@ -507,7 +571,7 @@ function boot(saved){
     if(S.mode==='menu'){
       /* герои стоят точно над своими карточками */
       const g=$('pick').getBoundingClientRect(),roof=Hh<=460?4:$('menu').firstElementChild.getBoundingClientRect().bottom,gap=g.width/2;
-      const unit=Math.max((Hh<=460?3.7:2.9)/((g.y-roof)*.9),1.9/gap),dist=unit*Hh/(2*Math.tan(cam.fov*Math.PI/360)),cx=g.x+g.width/2-W/2,pivot=(g.y-26-Hh/2)*unit;
+      const unit=Math.max((Hh<=460?3.7:3.15)/((g.y-roof)*.9),1.9/gap),dist=unit*Hh/(2*Math.tan(cam.fov*Math.PI/360)),cx=g.x+g.width/2-W/2,pivot=(g.y-26-Hh/2)*unit;
       cam.position.set(0,Math.max(.35,pivot+.35),dist);cam.lookAt(0,pivot,0);
       ['r','o'].forEach((k,i)=>{const h=men[k],sel=k===S.hero;h.root.visible=true;h.root.position.set((cx+(i?1:-1)*gap/2)*unit,0,0);h.root.rotation.y=(i?-1:1)*.12;h.root.scale.setScalar(1);pose(h,{run:0,wave:sel,hop:sel&&!calm},dt)});
       blob.visible=false;mid.set(0,0,0);
@@ -530,12 +594,13 @@ function boot(saved){
     gl.render(scene,cam);
   }
   pick(saved?.hero==='o'?'o':'r');
-  $('play').disabled=false;$('play').textContent='Играть';
+  $('play').disabled=false;$('play').textContent='Играть';$('horror').disabled=!window.Horror;
   if(saved?.run){S.cp=Math.min(saved.cp|0,LAST-1);S.time=+saved.time||0;S.falls=saved.falls|0;(saved.got||[]).forEach(i=>coins[i]&&(coins[i].got=true));begin(true);mode('pause')}
+  if(saved?.horror&&window.Horror)scary(saved.horror);
   requestAnimationFrame(frame);
 }
 const hot=window.claude?.hot;
-hot?.snapshot?.(()=>({hero:S.hero,run:S.mode==='play'||S.mode==='pause',cp:S.cp,time:S.time,falls:S.falls,got:coins.flatMap((c,i)=>c.got?[i]:[])}));
+hot?.snapshot?.(()=>({horror:window.Horror?.save()||null,hero:S.hero,run:S.mode==='play'||S.mode==='pause',cp:S.cp,time:S.time,falls:S.falls,got:coins.flatMap((c,i)=>c.got?[i]:[])}));
 if(hot?.ready)hot.ready(boot);else boot(hot?.data);
 }
 </script>
