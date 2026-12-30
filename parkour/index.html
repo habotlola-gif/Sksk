@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Небесный паркур</title>
-<meta name="claude:search" content="Небесный паркур: игра в браузере с четырьмя режимами. Паркур: 3D полоса препятствий (обби) из блоков над облаками. Хоррор «Не оборачивайся»: тёмная больница от первого лица и монстр, который двигается, пока на него не смотришь. Танки: пошаговая 2D-дуэль на двоих за одним экраном, 25 видов оружия и разрушаемая земля. «Шаткий бой»: пиксельная драка на двоих с физикой тел. Roblox-style obby, first-person horror, Worms-like artillery hotseat, two-player pixel ragdoll fighting.">
+<meta name="claude:search" content="Небесный паркур: игра в браузере с пятью режимами. Паркур: 3D полоса препятствий (обби) из блоков над облаками. Хоррор «Не оборачивайся»: тёмная больница от первого лица и монстр, который двигается, пока на него не смотришь. Танки: пошаговая 2D-дуэль на двоих за одним экраном, 25 видов оружия и разрушаемая земля. «Шаткий бой»: пиксельная драка на двоих с физикой тел. «Сонные гонки»: 3D-гонки на кроватях, одному или вдвоём. Obby, first-person horror, artillery hotseat, two-player ragdoll fighting, split-screen kart racing.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Dela+Gothic+One&family=Press+Start+2P&family=Rubik:wght@500;700&display=swap">
@@ -73,7 +73,9 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:ro
 #res div{display:flex;flex-direction:column-reverse}
 #res dt{font-size:14px}
 #res dd{margin:0;font-weight:700;font-size:24px;font-variant-numeric:tabular-nums}
-#horror,#tanks,#duel{min-height:54px;padding-inline:8px}
+#horror,#tanks,#duel,#race{min-height:54px;padding-inline:8px}
+#race{grid-column:1/-1;background:#ff5fa0;color:#2a0d2e;box-shadow:0 5px 0 #b32a68}
+#race:active{box-shadow:0 2px 0 #b32a68}
 #duel{background:#7a3cf0;color:#fff;box-shadow:0 5px 0 #4a1f9e}
 #duel:active{box-shadow:0 2px 0 #4a1f9e}
 #tanks{background:#ff7a2e;box-shadow:0 5px 0 #b84a0c}
@@ -82,7 +84,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:ro
 #horror:active{box-shadow:0 2px 0 #7d0f0b}
 
 #full{position:fixed;top:var(--t);right:var(--r);width:48px;padding:0;display:none;place-items:center}
-body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([hidden])) #full.can,body:has(#dl:not([hidden]) #dlstop:not([hidden])) #full.can,body:has(#hor:not([hidden]) #hmenu:not([hidden])) #full.can{display:grid}
+body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([hidden])) #full.can,body:has(#dl:not([hidden]) #dlstop:not([hidden])) #full.can,body:has(#rc:not([hidden]) :is(#rcmenu,#rcstop):not([hidden])) #full.can,body:has(#hor:not([hidden]) #hmenu:not([hidden])) #full.can{display:grid}
 
 #hor{position:fixed;inset:0;color:#ddd6c4;overflow:hidden}
 #hor>div,#hpad{position:absolute;inset:0}
@@ -168,6 +170,100 @@ body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([
 #tklist small{display:block;font:500 13px/1.25 Rubik,sans-serif;color:#c3cdee}
 #tklist em{font:700 16px/1 Rubik,sans-serif;color:var(--sun)}
 #tk .over{color:var(--ink)}
+/* Сонные гонки */
+#rc{position:fixed;inset:0;overflow:hidden;color:#fff;pointer-events:none;--night:#2a1f5e;--pink:#ff5fa0;--cream:#fff8ea}
+#rc button{pointer-events:auto}
+#rcmenu header{position:absolute;top:var(--t);left:var(--l);right:var(--r);text-align:center}
+body:has(#full.can) #rcmenu header{padding-inline:58px}
+body:has(#rc:not([hidden])) #full{right:auto;left:var(--l)}
+#rcmenu h1{font-size:clamp(28px,7.4vmin,52px);text-shadow:0 4px 0 #6a2f8a}
+#rcbed{position:absolute;left:50%;bottom:var(--b);transform:translateX(-50%);width:min(560px,calc(100% - 24px));max-height:calc(100% - 90px);overflow:auto;pointer-events:auto;touch-action:pan-y;
+  background:var(--cream);color:var(--night);border-radius:26px;padding:16px;box-shadow:0 8px 0 #6a2f8a;display:grid;gap:10px}
+#rcbed::before{content:"";position:absolute;inset:6px;border:2px dashed #e39ac0;border-radius:20px;pointer-events:none}
+.rcseg{display:grid;grid-template-columns:82px;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;position:relative;align-items:center}
+.rcseg span{font-size:14px;font-weight:700}
+#rcbed .rcseg button{padding:6px 2px;font-size:14px;background:#eadcf6;color:var(--night);box-shadow:none;min-height:46px}
+#rcbed .rcseg button[aria-pressed=true]{background:var(--night);color:#fff}
+#rcwho{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;position:relative}
+.rcq{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;align-items:center;background:#fff;border-radius:16px;padding:8px 6px}
+#rcp0{box-shadow:inset 0 0 0 3px #ffb09f}#rcp1{box-shadow:inset 0 0 0 3px #9fe0e2}
+#rcbed .rcq button{padding:0;display:grid;place-items:center;background:#eadcf6;box-shadow:none;min-height:56px;color:var(--night)}
+.rcq svg{width:22px;height:22px}
+.rcq div{text-align:center;line-height:1.2}
+.rcq b{display:block;font:400 18px/1.15 "Dela Gothic One",Rubik,sans-serif}
+.rcq span{display:block;font-size:13px;margin:2px 0 5px}
+.rcq i{display:grid;grid-template-columns:66px minmax(0,1fr);gap:6px;align-items:center;font-style:normal;font-size:12px;text-align:left}
+.rcq em{font-style:normal}.rcq u{display:block;height:7px;border-radius:4px;background:#eadcf6;overflow:hidden}.rcq s{display:block;height:100%;border-radius:4px;background:var(--pink)}
+#rcwho:has(#rcp1:not([hidden])) .rcq{grid-template-columns:1fr 1fr}
+#rcwho:has(#rcp1:not([hidden])) .rcq div{grid-column:1/-1;grid-row:1}
+#rcwho:has(#rcp1:not([hidden])) .rcq button{min-height:44px}
+#rcgoes{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;position:relative}
+#rcbed #rcstart{background:var(--pink);color:#2a0d2e;box-shadow:0 5px 0 #b32a68;min-height:54px}
+#rcbed #rcback{background:#eadcf6;box-shadow:0 5px 0 #b9a0d4;color:var(--night)}
+#rcnote{margin:0;font-size:14px;text-align:center;position:relative}
+#rchud .half{position:absolute;inset:0;overflow:hidden}
+[data-view=side] #rch0{right:50%}[data-view=side] #rch1{left:50%;border-left:4px solid var(--night)}
+[data-view=stack] #rch0{bottom:50%}[data-view=stack] #rch1{top:50%;border-top:4px solid var(--night)}
+#rchud .pl{position:absolute;left:var(--l);top:var(--t);display:flex;align-items:baseline;gap:6px;text-shadow:0 3px 0 var(--night),0 0 8px var(--night);font-weight:700}
+#rchud .pl b{font:400 clamp(44px,12vmin,76px)/.95 "Dela Gothic One",Rubik,sans-serif}
+#rchud .lp{position:absolute;left:var(--l);top:calc(var(--t) + clamp(46px,12.5vmin,80px));font-size:15px;font-weight:700;line-height:1.3;text-shadow:0 1px 3px var(--night),0 0 8px var(--night);font-variant-numeric:tabular-nums}
+#rchud .lp span{display:block}
+#rchud .slot{position:absolute;left:50%;top:var(--t);transform:translateX(-50%);text-align:center}
+#rchud .slot small{font-size:14px;font-weight:700;text-shadow:0 1px 3px var(--night),0 0 8px var(--night)}
+#rchud .it{width:64px;height:64px;border-radius:20px;background:#2a1f5eb8;border:3px dashed #ffffff90;display:grid;place-items:center;position:relative;margin:auto}
+#rchud .it.on{background:var(--cream);border:3px solid var(--pink);color:var(--night)}
+#rchud .it.roll{color:#fff;border-style:solid}
+#rchud .it svg{width:42px;height:42px;stroke-width:1.8}
+#rchud .it b{position:absolute;right:-8px;bottom:-6px;background:var(--night);color:#fff;border-radius:12px;font-size:14px;padding:3px 7px}
+#rchud .say,#rchud .bad,#rcbig{position:absolute;left:8px;right:8px;margin:0;text-align:center;font:400 clamp(20px,5vmin,34px)/1.1 "Dela Gothic One",Rubik,sans-serif;text-shadow:0 3px 0 var(--night),0 0 12px var(--night)}
+#rchud .say{top:34%;opacity:0}#rchud .say.on{animation:rcsay 1.5s both}
+#rchud .bad{top:46%;color:#ffe08a}
+#rcbig{top:22%;font-size:clamp(50px,15vmin,120px);opacity:0;transition:opacity .2s}#rcbig.on{opacity:1}
+#rctip{position:absolute;left:50%;top:58%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);margin:0;padding:8px 16px;border-radius:14px;background:var(--cream);color:var(--night);font-weight:700;font-size:15px;text-align:center}
+@keyframes rcsay{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.06)}22%,75%{opacity:1;transform:none}100%{opacity:0}}
+#rchud .ch{opacity:0;position:absolute;left:50%;bottom:var(--b);width:min(180px,34%);height:12px;transform:translateX(-50%);border-radius:8px;background:#2a1f5e80;overflow:hidden}
+#rchud .ch i{display:block;height:100%;width:0;border-radius:8px;transition:width .12s}
+#rcmap{position:absolute;inset:auto;top:var(--t);right:calc(var(--r) + 58px);width:112px;height:112px;touch-action:auto}
+#rcpause{position:absolute;top:var(--t);right:var(--r);width:48px;padding:0;display:grid;place-items:center;border-radius:14px;color:var(--night);box-shadow:0 4px 0 #b9a0d4}
+[data-view=side] #rcpause{right:50%;margin-right:-24px}[data-view=side] #rcmap{right:50%;margin-right:-48px;top:calc(var(--t) + 56px);width:96px;height:96px}
+[data-view=stack] #rcpause{right:50%;margin-right:-24px;top:50%;margin-top:-22px}[data-view=stack] #rcmap{right:var(--r);width:96px;height:96px}
+.rcpad{position:absolute;left:var(--l);right:var(--r);bottom:var(--b);display:none;grid-template-columns:repeat(2,minmax(0,78px)) minmax(0,1fr) repeat(2,minmax(0,78px));gap:8px;pointer-events:none;touch-action:none}
+.touch .rcpad{display:grid}
+#rc .rcpad button{height:74px;padding:0;display:grid;place-items:center;font-size:14px;background:#2a1f5eb8;color:#fff;border:3px solid #ffffffa0;box-shadow:none;border-radius:22px;touch-action:none}
+#rc .rcpad button.on{background:var(--pink);color:#2a0d2e}
+.rcpad svg{width:34px;height:34px}
+.touch #rchud .ch{bottom:calc(var(--b) + 86px)}
+[data-view=side] .rcpad{left:10px;right:10px;gap:6px;grid-template-columns:repeat(2,minmax(0,64px)) minmax(0,1fr) repeat(2,minmax(0,64px))}
+[data-view=side] #rch0 .rcpad{left:var(--l)}[data-view=side] #rch1 .rcpad{right:var(--r)}
+[data-view=side] #rch1 :is(.pl,.lp){left:auto;right:var(--r);text-align:right}
+[data-view=stack] #rctip{top:79%}
+[data-view=stack] #rch1 .slot{left:auto;right:var(--r);transform:none}
+[data-view=stack] .rcpad{grid-template-columns:repeat(2,minmax(0,62px)) minmax(0,1fr) repeat(2,minmax(0,62px))}
+[data-view=stack] #rch0 .rcpad,[data-view=stack] #rch0 .ch{--b:14px}[data-view=stack] #rch1{--t:12px}
+[data-view=stack] #rc .rcpad button,[data-view=stack] .rcpad button{height:62px}
+#rclist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+#rclist li{display:grid;grid-template-columns:22px 16px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 10px;border-radius:10px;font-variant-numeric:tabular-nums}
+#rclist li.me{background:#2a1f5e;color:#fff}
+#rclist i{width:16px;height:16px;border-radius:6px}#rclist em{font-style:normal;font-weight:700}
+#rc .over{pointer-events:auto;color:var(--night)}
+#rcload{position:absolute;inset:0;display:grid;place-items:center;background:var(--night);font:400 28px/1.2 "Dela Gothic One",Rubik,sans-serif}
+@media(orientation:portrait){[data-view=one] #rcmap{right:var(--r);top:calc(var(--t) + 58px);width:96px;height:96px}}
+@media(orientation:landscape){
+  #rcmenu header{right:calc(min(430px,54%) + 24px);text-align:left}
+  #rcbed{left:auto;right:var(--r);top:50%;bottom:auto;transform:translateY(-50%);width:min(430px,54%);max-height:calc(100% - 20px)}
+}
+@media(max-height:460px){
+  #rcbed{gap:7px;padding:12px}#rcbed .rcseg button{min-height:42px;font-size:13px}
+  #rcbed #rcstart{min-height:46px;font-size:18px;padding-block:6px}#rcbed #rcback{min-height:46px;padding-block:6px}
+  .rcq{padding:5px}.rcq span{margin:0 0 2px;font-size:12px}#rcbed .rcq button{min-height:44px}#rcnote{font-size:13px}
+  #rcwho:has(#rcp1:not([hidden])) .rcq{grid-template-columns:36px minmax(0,1fr) 36px}
+  #rcwho:has(#rcp1:not([hidden])) .rcq div{grid-column:2;grid-row:1}#rcwho:has(#rcp1:not([hidden])) .rcq i,#rcwho:has(#rcp1:not([hidden])) .rcq span{display:none}
+  #rchud .it{width:52px;height:52px;border-radius:16px}#rchud .it svg{width:34px;height:34px}#rchud .slot small{font-size:12px}
+  #rcend section{width:min(640px,100%);grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:18px;padding:16px 18px}
+  #rcend #rclist{grid-column:1;grid-row:1/5}#rcend h2{font-size:26px}
+  #rc .rcpad button{height:62px}.touch #rchud .ch{bottom:calc(var(--b) + 72px)}
+}
+
 /* Шаткий бой */
 #dl{position:fixed;inset:0;overflow:hidden;color:#fff;background:#1b1430;user-select:none;-webkit-user-select:none}
 #dl,#dl button{font-family:"Press Start 2P",Rubik,monospace}
@@ -231,7 +327,8 @@ body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([
   #hor h2{font-size:56px}
   #menu{flex-direction:row;align-items:flex-end;gap:16px}
   #menu header{align-self:flex-start;text-align:left;flex:1}
-  #pick{width:min(430px,54%);gap:10px}#pick .go,#horror,#tanks,#duel{font-size:16px;padding-inline:6px;min-height:50px}
+  #pick{width:min(520px,63%);gap:10px 8px;grid-template-columns:repeat(3,minmax(0,1fr))}#pick .go,#horror,#tanks,#duel,#race{font-size:15px;padding-inline:6px;min-height:50px}
+  #pick .hero b{font-size:18px}#pick .hero span{font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){#toast,#keys{transition:none}}
 </style>
@@ -248,6 +345,7 @@ body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([
     <button id="horror" disabled>Хоррор</button>
     <button id="tanks" disabled>Танки на двоих</button>
     <button id="duel" disabled>Бой на двоих</button>
+    <button id="race" disabled>Сонные гонки</button>
   </div>
 </div>
 
@@ -349,12 +447,37 @@ body:has(#menu:not([hidden])) #full.can,body:has(#tk:not([hidden]) #tkstop:not([
   <div class="over" id="dlend" hidden><section role="dialog" aria-label="Итог боя"><h2 id="dlet"></h2><p id="dles"></p><button class="go" id="dlmore">Реванш</button><button id="dlswap">Сменить бойцов</button><button id="dlleave">Выйти в меню</button></section></div>
 </div>
 
+<div id="rc" data-view="one" hidden>
+  <div id="rchud" hidden>
+    <div class="half" id="rch0"></div><div class="half" id="rch1" hidden></div>
+    <canvas id="rcmap" width="240" height="240" aria-label="Карта трассы"></canvas>
+    <p id="rcbig" role="status"></p>
+    <p id="rctip" hidden></p>
+    <button id="rcpause" aria-label="Пауза"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+  <div id="rcmenu" hidden>
+    <header><h1>Сонные гонки</h1></header>
+    <div id="rcbed">
+      <div class="rcseg" role="group" aria-label="Сколько игроков"><span aria-hidden="true">Игроки</span><button data-set="pl:1">Один</button><button data-set="pl:2">Вдвоём</button></div>
+      <div id="rcwho"><section class="rcq" id="rcp0" aria-label="Первый игрок"><button id="rca0" aria-label="Предыдущий гонщик"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div id="rcq0"></div><button id="rcb0" aria-label="Следующий гонщик"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></section><section class="rcq" id="rcp1" aria-label="Второй игрок"><button id="rca1" aria-label="Предыдущий гонщик"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div id="rcq1"></div><button id="rcb1" aria-label="Следующий гонщик"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></section></div>
+      <div class="rcseg" role="group" aria-label="Трасса"><span aria-hidden="true">Трасса</span><button data-set="tr:0">Облака</button><button data-set="tr:1">Кухня</button><button data-set="tr:2">Море</button><button data-set="tr:3">Кубок</button></div>
+      <div class="rcseg" role="group" aria-label="Соперники"><span aria-hidden="true">Соперники</span><button data-set="lvl:0">Лёгкие</button><button data-set="lvl:1">Обычные</button><button data-set="lvl:2">Сильные</button></div>
+      <div id="rcgoes"><button class="go" id="rcstart">Поехали!</button><button id="rcback">Выйти</button></div>
+      <p id="rcnote"></p>
+    </div>
+  </div>
+  <div class="over" id="rcstop" hidden><section role="dialog" aria-label="Пауза"><h2>Пауза</h2><button class="go" id="rcgo">Продолжить</button><button id="rcnew">Начать заново</button><button id="rcsnd" aria-pressed="true">Выключить звук</button><button id="rcquit">Выйти из гонки</button></section></div>
+  <div class="over" id="rcend" hidden><section role="dialog" aria-label="Итог гонки"><h2 id="rcet"></h2><p id="rces"></p><ol id="rclist"></ol><button class="go" id="rcmore">Ещё раз</button><button id="rcleave">Выйти из гонки</button></section></div>
+  <div id="rcload" hidden>Засыпаем…</div>
+</div>
+
 <button id="full" aria-label="Во весь экран" title="Во весь экран"><svg width="24" height="24" viewBox="0 0 24 24"><path id="fullp" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="horror.js"></script>
 <script src="tanks.js"></script>
 <script src="fight.js"></script>
+<script src="race.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -691,6 +814,7 @@ function boot(saved){
   const enter=(m,saved)=>{mode('off');$('hud').hidden=true;ac?.suspend();m.open({gl,touch,back(){W=0;ac?.resume();pick(S.hero);mode('menu')}},saved)},scary=saved=>enter(Horror,saved);
   $('tanks').onclick=()=>{Tanks.wake();enter(Tanks)};
   $('duel').onclick=()=>{Duel.wake();enter(Duel)};
+  $('race').onclick=()=>{Race.wake();enter(Race)};
   $('horror').onclick=()=>{Horror.wake();scary()};
   $('resume').onclick=()=>{wake();mode('play')};
   $('again').onclick=$('again2').onclick=()=>{wake();begin()};
@@ -771,15 +895,16 @@ function boot(saved){
     gl.render(scene,cam);
   }
   pick(saved?.hero==='o'?'o':'r');
-  $('play').disabled=false;$('play').textContent='Играть в паркур';$('horror').disabled=!window.Horror;$('tanks').disabled=!window.Tanks;$('duel').disabled=!window.Duel;
+  $('play').disabled=false;$('play').textContent='Играть в паркур';$('horror').disabled=!window.Horror;$('tanks').disabled=!window.Tanks;$('duel').disabled=!window.Duel;$('race').disabled=!window.Race;
   if(saved?.run){S.cp=Math.min(saved.cp|0,LAST-1);S.time=+saved.time||0;S.falls=saved.falls|0;(saved.got||[]).forEach(i=>coins[i]&&(coins[i].got=true));begin(true);mode('pause')}
   if(saved?.horror&&window.Horror)scary(saved.horror);
   if(saved?.tanks&&window.Tanks)enter(Tanks,saved.tanks);
   if(saved?.duel&&window.Duel)enter(Duel,saved.duel);
+  if(saved?.race&&window.Race)enter(Race,saved.race);
   requestAnimationFrame(frame);
 }
 const hot=window.claude?.hot;
-hot?.snapshot?.(()=>({horror:window.Horror?.save()||null,tanks:window.Tanks?.save()||null,duel:window.Duel?.save()||null,hero:S.hero,run:S.mode==='play'||S.mode==='pause',cp:S.cp,time:S.time,falls:S.falls,got:coins.flatMap((c,i)=>c.got?[i]:[])}));
+hot?.snapshot?.(()=>({horror:window.Horror?.save()||null,tanks:window.Tanks?.save()||null,duel:window.Duel?.save()||null,race:window.Race?.save()||null,hero:S.hero,run:S.mode==='play'||S.mode==='pause',cp:S.cp,time:S.time,falls:S.falls,got:coins.flatMap((c,i)=>c.got?[i]:[])}));
 if(hot?.ready)hot.ready(boot);else boot(hot?.data);
 }
 </script>
