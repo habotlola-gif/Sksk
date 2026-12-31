@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Жила: заведения Дагестана без сайта</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<canvas id="map" aria-hidden="true"></canvas>
+<div id="zoom" class="glass" role="group" aria-label="Масштаб карты">
+  <button type="button" data-z="in" aria-label="Приблизить"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
+  <button type="button" data-z="out" aria-label="Отдалить"><svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg></button>
+  <button type="button" data-z="fit" aria-label="Показать весь подбор"><svg viewBox="0 0 20 20"><path d="M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4"/></svg></button>
+</div>
+
+<main>
+  <section id="pick" class="glass" aria-labelledby="ttl">
+    <header>
+      <h1 id="ttl">Жила</h1>
+      <p>Заведения Дагестана, которым нужен сайт</p>
+    </header>
+
+    <div class="grp">
+      <h2 id="h-city">Где искать</h2>
+      <div class="chips" id="cities" role="group" aria-labelledby="h-city"></div>
+      <div class="sug">
+        <input id="town" type="text" autocomplete="off" spellcheck="false" placeholder="Другой город или село" aria-label="Другой город или село" role="combobox" aria-expanded="false" aria-controls="towns" aria-autocomplete="list">
+        <ul id="towns" role="listbox" aria-label="Подсказки" hidden></ul>
+      </div>
+    </div>
+
+    <div class="grp">
+      <h2 id="h-niche">Кого искать</h2>
+      <div class="chips" id="niches" role="group" aria-labelledby="h-niche"></div>
+      <p class="hint" id="nicheHint" aria-live="polite"></p>
+    </div>
+
+    <div class="grp">
+      <h2 id="h-src">На каких картах</h2>
+      <div class="chips" id="sources" role="group" aria-labelledby="h-src"></div>
+      <p class="hint" id="srcHint" aria-live="polite"></p>
+    </div>
+
+    <div class="go">
+      <button type="button" id="go" disabled><span>Загружаю базу</span></button>
+      <p id="status" role="status"></p>
+    </div>
+  </section>
+
+  <section id="res" class="glass" aria-labelledby="resT" hidden>
+    <header class="top">
+      <div>
+        <h2 id="resT" tabindex="-1"></h2>
+        <p id="resS"></p>
+      </div>
+      <div class="acts">
+        <button type="button" id="grow" class="ghost" aria-pressed="false">Развернуть</button>
+        <button type="button" id="csv" class="ghost">CSV</button>
+        <button type="button" id="xlsx" class="solid">Скачать таблицу</button>
+      </div>
+    </header>
+    <div class="flt">
+      <div class="chips" id="states" role="group" aria-label="Состояние сайта"></div>
+      <div class="chips" id="toggles" role="group" aria-label="Дополнительные условия"></div>
+      <div class="chips" id="facets" role="group" aria-label="Ниши в результатах"></div>
+      <div class="tools">
+        <label class="find"><span class="sr">Найти в результатах</span><input id="q" type="search" placeholder="Название, улица, телефон"></label>
+        <label class="sort">Сортировка
+          <select id="sort"><option value="v">по потенциалу</option><option value="n">по названию</option><option value="city">по городу</option></select>
+        </label>
+        <button type="button" id="ping" class="ghost" data-tip="Откроет каждый указанный сайт с вашего устройства. Владельцу сломанного сайта новый продать проще всего"></button>
+      </div>
+    </div>
+    <div class="scroll" id="scroll" tabindex="-1">
+      <table>
+        <thead><tr><th scope="col">Потенциал</th><th scope="col">Заведение</th><th scope="col">Где</th><th scope="col">Телефон</th><th scope="col">Сайт</th><th scope="col">Отметка</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="more"></div>
+      <div id="empty" hidden></div>
+    </div>
+  </section>
+</main>
+
+<aside id="card" class="glass" role="dialog" aria-labelledby="cardT" hidden></aside>
+<div id="tip" role="tooltip" hidden></div>
+<div id="toast" role="status"></div>
+<script>/*JS*/</script>
+</body>
+</html>
